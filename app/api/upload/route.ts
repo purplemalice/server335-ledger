@@ -1,15 +1,21 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+function cleanUrl(raw?: string): string {
+  if (!raw) return "";
+  const match = raw.match(/https:\/\/[a-zA-Z0-9.-]+\.supabase\.co/);
+  return match ? match[0] : raw.trim();
+}
+
 export async function POST(req: Request) {
   const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
   );
 
   const { adminPassword, eventName, snapshotType, rows } = await req.json();
 
-  if (adminPassword !== process.env.ADMIN_PASSWORD) {
+  if (adminPassword !== (process.env.ADMIN_PASSWORD || "").trim()) {
     return NextResponse.json({ error: "Invalid password" }, { status: 401 });
   }
 

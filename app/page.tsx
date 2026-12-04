@@ -8,14 +8,20 @@ import LedgerClient from "./LedgerClient";
 
 export const dynamic = "force-dynamic";
 
+function cleanUrl(raw?: string): string {
+  if (!raw) return "";
+  const match = raw.match(/https:\/\/[a-zA-Z0-9.-]+\.supabase\.co/);
+  return match ? match[0] : raw.trim();
+}
+
 export default async function HomePage({
   searchParams,
 }: {
   searchParams: Promise<{ event?: string }>;
 }) {
   try {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const supabaseUrl = cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
 
     if (!supabaseUrl || !supabaseKey) {
       return (
@@ -25,7 +31,7 @@ export default async function HomePage({
               Missing Vercel Environment Variables
             </h1>
             <p className="text-sm mb-2">
-              NEXT_PUBLIC_SUPABASE_URL: {supabaseUrl ? "Set" : "MISSING"}
+              NEXT_PUBLIC_SUPABASE_URL: {supabaseUrl || "MISSING"}
             </p>
             <p className="text-sm">
               SUPABASE_SERVICE_ROLE_KEY: {supabaseKey ? "Set" : "MISSING"}
