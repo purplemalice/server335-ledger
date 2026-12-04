@@ -13,119 +13,141 @@ export default async function HomePage({
 }: {
   searchParams: Promise<{ event?: string }>;
 }) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!supabaseUrl || !supabaseKey) {
-    return (
-      <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
-        <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
-          <h1 className="text-lg font-bold text-red-700 mb-2">
-            Missing Vercel Environment Variables
-          </h1>
-          <p className="text-sm mb-2">
-            NEXT_PUBLIC_SUPABASE_URL: {supabaseUrl ? "Set" : "MISSING"}
-          </p>
-          <p className="text-sm">
-            SUPABASE_SERVICE_ROLE_KEY: {supabaseKey ? "Set" : "MISSING"}
-          </p>
+    if (!supabaseUrl || !supabaseKey) {
+      return (
+        <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
+          <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
+            <h1 className="text-lg font-bold text-red-700 mb-2">
+              Missing Vercel Environment Variables
+            </h1>
+            <p className="text-sm mb-2">
+              NEXT_PUBLIC_SUPABASE_URL: {supabaseUrl ? "Set" : "MISSING"}
+            </p>
+            <p className="text-sm">
+              SUPABASE_SERVICE_ROLE_KEY: {supabaseKey ? "Set" : "MISSING"}
+            </p>
+          </div>
         </div>
-      </div>
+      );
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseKey);
+
+    let eventParam: string | undefined;
+    try {
+      const resolvedParams = await searchParams;
+      eventParam = resolvedParams?.event;
+    } catch {
+      eventParam = undefined;
+    }
+
+    const { data: events, error: eventsErr } = await supabase
+      .from("events")
+      .select("id, name")
+      .eq("server_id", 335)
+      .order("id", { ascending: false });
+
+    if (eventsErr) {
+      return (
+        <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
+          <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
+            <h1 className="text-lg font-bold text-red-700 mb-2">
+              Supabase Query Error
+            </h1>
+            <pre className="text-xs bg-red-50 p-3 rounded overflow-x-auto">
+              {JSON.stringify(eventsErr, null, 2)}
+            </pre>
+          </div>
+        </div>
+      );
+    }
+
+    const eventList = events ?? [];
+    const selectedEventId = eventParam
+      ? Number(eventParam)
+      : eventList[0]?.id ?? null;
+
+    let alliances: AllianceDelta[] = [];
+
+    if (selectedEventId) {
+      const { data: snapshots } = await supabase
+        .from("snapshots")
+        .select("id, label, captured_at")
+        .eq("event_id", selectedEventId)
+        .order("id", { ascending: true });
+
+      if (snapshots && snapshots.length > 0) {
+        const startSnap =
+          snapshots.find((s) => s.label === "start") || snapshots[0];
+        const endSnap =
+          [...snapshots].reverse().find((s) => s.label === "end") ||
+          snapshots[snapshots.length - 1];
+
+        const { data: startRows } = await supabase
+          .from("member_readings")
+          .select("*")
+          .eq("snapshot_id", startSnap.id);
+
+        const { data: endRows } = await supabase
+          .from("member_readings")
+          .select("*")
+          .eq("snapshot_id", endSnap.id);
+
+        const mapRow = (r: Record<string, unknown>): MemberReading => ({
+          playerId: String(r.player_id),
+          playerName: String(r.player_name),
+          allianceId: String(r.alliance_id),
+          allianceName: String(r.alliance_name),
+          might: Number(r.might),
+          kills: Number(r.kills),
+        });
+
+        const startMembers = (startRows ?? []).map(mapRow);
+        const endMembers = (endRows ?? []).map(mapRow);
+
+        const allianceIds = new Set([
+          ...startMembers.map((m) => m.allianceId),
+          ...endMembers.map((m) => m.allianceId),
+        ]);
+
+        alliances = Array.from(allianceIds)
+          .map((tag) => {
+            const sM = startMembers.filter((m) => m.allianceId === tag);
+            const eM = endMembers.filter((m) => m.allianceId === tag);
+            const name = eM[0]?.allianceName || sM[0]?.allianceName || tag;
+            return calculateAllianceEventDelta(
+              { allianceId: tag, tag, name },
+              sM,
+              eM
+            );
+          })
+          .sort((a, b) => b.organicKillsDelta - a.organicKillsDelta);
+      }
+    }
+
+    return (
+      <LedgerClient
+        events={eventList}
+        selectedEventId={selectedEventId}
+        alliances={alliances}
+      />
     );
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseKey);
-
-  const resolvedParams = await searchParams;
-  const { data: events, error: eventsErr } = await supabase
-    .from("events")
-    .select("id, name")
-    .eq("server_id", 335)
-    .order("id", { ascending: false });
-
-  if (eventsErr) {
+  } catch (err) {
     return (
       <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
         <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
           <h1 className="text-lg font-bold text-red-700 mb-2">
-            Supabase Query Error
+            Caught Server Error
           </h1>
-          <pre className="text-xs bg-red-50 p-3 rounded overflow-x-auto">
-            {JSON.stringify(eventsErr, null, 2)}
+          <pre className="text-xs bg-red-50 p-3 rounded overflow-x-auto whitespace-pre-wrap">
+            {err instanceof Error ? `${err.message}\n\n${err.stack}` : String(err)}
           </pre>
         </div>
       </div>
     );
   }
-
-  const eventList = events ?? [];
-  const selectedEventId = resolvedParams.event
-    ? Number(resolvedParams.event)
-    : eventList[0]?.id ?? null;
-
-  let alliances: AllianceDelta[] = [];
-
-  if (selectedEventId) {
-    const { data: snapshots } = await supabase
-      .from("snapshots")
-      .select("id, label, captured_at")
-      .eq("event_id", selectedEventId)
-      .order("id", { ascending: true });
-
-    if (snapshots && snapshots.length > 0) {
-      const startSnap =
-        snapshots.find((s) => s.label === "start") || snapshots[0];
-      const endSnap =
-        [...snapshots].reverse().find((s) => s.label === "end") ||
-        snapshots[snapshots.length - 1];
-
-      const { data: startRows } = await supabase
-        .from("member_readings")
-        .select("*")
-        .eq("snapshot_id", startSnap.id);
-
-      const { data: endRows } = await supabase
-        .from("member_readings")
-        .select("*")
-        .eq("snapshot_id", endSnap.id);
-
-      const mapRow = (r: Record<string, unknown>): MemberReading => ({
-        playerId: String(r.player_id),
-        playerName: String(r.player_name),
-        allianceId: String(r.alliance_id),
-        allianceName: String(r.alliance_name),
-        might: Number(r.might),
-        kills: Number(r.kills),
-      });
-
-      const startMembers = (startRows ?? []).map(mapRow);
-      const endMembers = (endRows ?? []).map(mapRow);
-
-      const allianceIds = new Set([
-        ...startMembers.map((m) => m.allianceId),
-        ...endMembers.map((m) => m.allianceId),
-      ]);
-
-      alliances = Array.from(allianceIds)
-        .map((tag) => {
-          const sM = startMembers.filter((m) => m.allianceId === tag);
-          const eM = endMembers.filter((m) => m.allianceId === tag);
-          const name = eM[0]?.allianceName || sM[0]?.allianceName || tag;
-          return calculateAllianceEventDelta(
-            { allianceId: tag, tag, name },
-            sM,
-            eM
-          );
-        })
-        .sort((a, b) => b.organicKillsDelta - a.organicKillsDelta);
-    }
-  }
-
-  return (
-    <LedgerClient
-      events={eventList}
-      selectedEventId={selectedEventId}
-      alliances={alliances}
-    />
-  );
 }
