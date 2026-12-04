@@ -4,7 +4,11 @@ import {
   AllianceDelta,
   MemberReading,
 } from "@/lib/ledger";
-import LedgerClient, { KvkScoreInfo } from "./LedgerClient";
+import LedgerClient, {
+  KvkScoreInfo,
+  SnapshotTimelineItem,
+  EventSummaryItem,
+} from "./LedgerClient";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +21,7 @@ function cleanUrl(raw?: string): string {
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ event?: string }>;
+  searchParams: Promise<{ event?: string; compare?: string }>;
 }) {
   try {
     const supabaseUrl = cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
@@ -41,11 +45,14 @@ export default async function HomePage({
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     let eventParam: string | undefined;
+    let compareParam: string | undefined;
     try {
       const resolvedParams = await searchParams;
       eventParam = resolvedParams?.event;
+      compareParam = resolvedParams?.compare;
     } catch {
       eventParam = undefined;
+      compareParam = undefined;
     }
 
     const { data: events, error: eventsErr } = await supabase
@@ -74,14 +81,39 @@ export default async function HomePage({
       ? Number(eventParam)
       : eventList[0]?.id ?? null;
 
-    let alliances: AllianceDelta[] = [];
-    let kvkByAlliance: Record<string, KvkScoreInfo> = {};
+    const compareEventId = compareParam ? Number(compareParam) : null;
 
-    if (selectedEventId) {
+    const { data: allSnapshotsRaw } = await supabase
+      .from("snapshots")
+      .select("id, event_id, label, captured_at")
+      .order("id", { ascending: true });
+
+    const allSnapshots = allSnapshotsRaw ?? [];
+
+    const eventSummaries: EventSummaryItem[] = eventList.map((ev) => {
+      const snaps = allSnapshots.filter((s) => s.event_id === ev.id);
+      return {
+        id: ev.id,
+        name: ev.name,
+        snapshotCount: snaps.length,
+        startAt: snaps[0]?.captured_at ?? null,
+        endAt: snaps[snaps.length - 1]?.captured_at ?? null,
+      };
+    });
+
+    async function loadEventData(evId: number | null) {
+      let alliances: AllianceDelta[] = [];
+      let kvkByAlliance: Record<string, KvkScoreInfo> = {};
+      let timelineSnapshots: SnapshotTimelineItem[] = [];
+
+      if (!evId) {
+        return { alliances, kvkByAlliance, timelineSnapshots };
+      }
+
       const { data: kvkRows } = await supabase
         .from("kvk_scores")
         .select("*")
-        .eq("event_id", selectedEventId);
+        .eq("event_id", evId);
 
       for (const k of kvkRows ?? []) {
         kvkByAlliance[String(k.alliance_id)] = {
@@ -93,40 +125,44 @@ export default async function HomePage({
         };
       }
 
-      const { data: snapshots } = await supabase
-        .from("snapshots")
-        .select("id, label, captured_at")
-        .eq("event_id", selectedEventId)
-        .order("id", { ascending: true });
+      const snapshots = allSnapshots.filter((s) => s.event_id === evId);
 
-      if (snapshots && snapshots.length > 0) {
+      if (snapshots.length > 0) {
+        const snapIds = snapshots.map((s) => s.id);
+        const { data: allRows } = await supabase
+          .from("member_readings")
+          .select("*")
+          .in("snapshot_id", snapIds);
+
+        const rowsBySnap = new Map<number, MemberReading[]>();
+        for (const r of allRows ?? []) {
+          const sid = Number(r.snapshot_id);
+          if (!rowsBySnap.has(sid)) rowsBySnap.set(sid, []);
+          rowsBySnap.get(sid)!.push({
+            playerId: String(r.player_id),
+            playerName: String(r.player_name),
+            allianceId: String(r.alliance_id),
+            allianceName: String(r.alliance_name),
+            might: Number(r.might),
+            kills: Number(r.kills),
+          });
+        }
+
+        timelineSnapshots = snapshots.map((s) => ({
+          id: s.id,
+          label: s.label,
+          capturedAt: s.captured_at,
+          readings: rowsBySnap.get(s.id) ?? [],
+        }));
+
         const startSnap =
           snapshots.find((s) => s.label === "start") || snapshots[0];
         const endSnap =
           [...snapshots].reverse().find((s) => s.label === "end") ||
           snapshots[snapshots.length - 1];
 
-        const { data: startRows } = await supabase
-          .from("member_readings")
-          .select("*")
-          .eq("snapshot_id", startSnap.id);
-
-        const { data: endRows } = await supabase
-          .from("member_readings")
-          .select("*")
-          .eq("snapshot_id", endSnap.id);
-
-        const mapRow = (r: Record<string, unknown>): MemberReading => ({
-          playerId: String(r.player_id),
-          playerName: String(r.player_name),
-          allianceId: String(r.alliance_id),
-          allianceName: String(r.alliance_name),
-          might: Number(r.might),
-          kills: Number(r.kills),
-        });
-
-        const startMembers = (startRows ?? []).map(mapRow);
-        const endMembers = (endRows ?? []).map(mapRow);
+        const startMembers = rowsBySnap.get(startSnap.id) ?? [];
+        const endMembers = rowsBySnap.get(endSnap.id) ?? [];
 
         const allianceIds = new Set([
           ...startMembers.map((m) => m.allianceId),
@@ -145,22 +181,34 @@ export default async function HomePage({
             );
           })
           .sort((a, b) => {
-            const kvkA = kvkByAlliance[a.allianceId]?.kvkPoints ?? 0;
-            const kvkB = kvkByAlliance[b.allianceId]?.kvkPoints ?? 0;
             if (b.organicKillsDelta !== a.organicKillsDelta) {
               return b.organicKillsDelta - a.organicKillsDelta;
             }
-            return kvkB - kvkA;
+            const kvkA = kvkByAlliance[a.allianceId]?.kvkPoints ?? 0;
+            const kvkB = kvkByAlliance[b.allianceId]?.kvkPoints ?? 0;
+            if (kvkB !== kvkA) return kvkB - kvkA;
+            return b.endMight - a.endMight;
           });
       }
+
+      return { alliances, kvkByAlliance, timelineSnapshots };
     }
+
+    const primaryData = await loadEventData(selectedEventId);
+    const compareData = compareEventId
+      ? await loadEventData(compareEventId)
+      : null;
 
     return (
       <LedgerClient
         events={eventList}
+        eventSummaries={eventSummaries}
         selectedEventId={selectedEventId}
-        alliances={alliances}
-        kvkByAlliance={kvkByAlliance}
+        compareEventId={compareEventId}
+        alliances={primaryData.alliances}
+        compareAlliances={compareData?.alliances ?? null}
+        kvkByAlliance={primaryData.kvkByAlliance}
+        timelineSnapshots={primaryData.timelineSnapshots}
       />
     );
   } catch (err) {

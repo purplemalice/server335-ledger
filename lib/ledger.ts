@@ -23,13 +23,19 @@ export interface AllianceDelta {
   organicKillsDelta: number;
   joinedKillsDelta: number;
   leftKillsDelta: number;
+  startMembersCount: number;
+  endMembersCount: number;
   membersJoined: number;
   membersLeft: number;
   activeKillersCount: number;
   memberBreakdown: Array<{
     playerId: string;
     playerName: string;
+    startMight: number;
+    endMight: number;
     mightDelta: number;
+    startKills: number;
+    endKills: number;
     killsDelta: number;
     status: "stayed" | "joined" | "left";
   }>;
@@ -67,7 +73,11 @@ export function calculateAllianceEventDelta(
       memberBreakdown.push({
         playerId,
         playerName: endM.playerName,
+        startMight: startM.might,
+        endMight: endM.might,
         mightDelta: mDelta,
+        startKills: startM.kills,
+        endKills: endM.kills,
         killsDelta: kDelta,
         status: "stayed",
       });
@@ -79,7 +89,11 @@ export function calculateAllianceEventDelta(
       memberBreakdown.push({
         playerId,
         playerName: endM.playerName,
+        startMight: 0,
+        endMight: endM.might,
         mightDelta: endM.might,
+        startKills: 0,
+        endKills: endM.kills,
         killsDelta: endM.kills,
         status: "joined",
       });
@@ -95,7 +109,11 @@ export function calculateAllianceEventDelta(
       memberBreakdown.push({
         playerId,
         playerName: startM.playerName,
+        startMight: startM.might,
+        endMight: 0,
         mightDelta: -startM.might,
+        startKills: startM.kills,
+        endKills: 0,
         killsDelta: -startM.kills,
         status: "left",
       });
@@ -121,6 +139,8 @@ export function calculateAllianceEventDelta(
     organicKillsDelta,
     joinedKillsDelta,
     leftKillsDelta,
+    startMembersCount: startMembers.length,
+    endMembersCount: endMembers.length,
     membersJoined,
     membersLeft,
     activeKillersCount,
