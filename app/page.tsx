@@ -6,16 +6,18 @@ import {
 } from "@/lib/ledger";
 import LedgerClient from "./LedgerClient";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+export const dynamic = "force-dynamic";
 
 export default async function HomePage({
   searchParams,
 }: {
   searchParams: Promise<{ event?: string }>;
 }) {
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+
   const resolvedParams = await searchParams;
   const { data: events } = await supabase
     .from("events")
