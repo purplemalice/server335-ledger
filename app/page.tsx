@@ -13,17 +13,50 @@ export default async function HomePage({
 }: {
   searchParams: Promise<{ event?: string }>;
 }) {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    return (
+      <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
+        <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
+          <h1 className="text-lg font-bold text-red-700 mb-2">
+            Missing Vercel Environment Variables
+          </h1>
+          <p className="text-sm mb-2">
+            NEXT_PUBLIC_SUPABASE_URL: {supabaseUrl ? "Set" : "MISSING"}
+          </p>
+          <p className="text-sm">
+            SUPABASE_SERVICE_ROLE_KEY: {supabaseKey ? "Set" : "MISSING"}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseKey);
 
   const resolvedParams = await searchParams;
-  const { data: events } = await supabase
+  const { data: events, error: eventsErr } = await supabase
     .from("events")
     .select("id, name")
     .eq("server_id", 335)
     .order("id", { ascending: false });
+
+  if (eventsErr) {
+    return (
+      <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
+        <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
+          <h1 className="text-lg font-bold text-red-700 mb-2">
+            Supabase Query Error
+          </h1>
+          <pre className="text-xs bg-red-50 p-3 rounded overflow-x-auto">
+            {JSON.stringify(eventsErr, null, 2)}
+          </pre>
+        </div>
+      </div>
+    );
+  }
 
   const eventList = events ?? [];
   const selectedEventId = resolvedParams.event
