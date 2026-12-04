@@ -3,6 +3,14 @@
 import React, { useState } from "react";
 import { AllianceDelta } from "@/lib/ledger";
 
+export interface KvkScoreInfo {
+  kvkRank: number | null;
+  kvkPoints: number;
+  battlePoints: number;
+  kvkWeek: string;
+  kvkStage: string;
+}
+
 function formatCompact(num: number, exact = false): string {
   if (exact) return num.toLocaleString();
   const abs = Math.abs(num);
@@ -17,10 +25,12 @@ export default function LedgerClient({
   events,
   selectedEventId,
   alliances,
+  kvkByAlliance = {},
 }: {
   events: Array<{ id: number; name: string }>;
   selectedEventId: number | null;
   alliances: AllianceDelta[];
+  kvkByAlliance?: Record<string, KvkScoreInfo>;
 }) {
   const [exactNumbers, setExactNumbers] = useState(false);
   const [expandedAlliance, setExpandedAlliance] = useState<string | null>(null);
@@ -29,9 +39,52 @@ export default function LedgerClient({
   const [adminPassword, setAdminPassword] = useState("");
   const [eventName, setEventName] = useState("KvK · Round 1");
   const [snapshotType, setSnapshotType] = useState("start");
+  const [kvkWeek, setKvkWeek] = useState("");
   const [csvText, setCsvText] = useState("");
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [syncingApi, setSyncingApi] = useState(false);
+
+  async function handleLastAsylumSync() {
+    if (!adminPassword.trim()) {
+      setUploadStatus("Error: Enter your Admin Password first.");
+      return;
+    }
+    if (!eventName.trim()) {
+      setUploadStatus("Error: Enter an Event Name first.");
+      return;
+    }
+
+    setSyncingApi(true);
+    setUploadStatus("Pulling all Server 335 alliances, rosters, and KvK results from LastAsylum.gg...");
+
+    try {
+      const res = await fetch("/api/sync-lastasylum", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          adminPassword,
+          eventName,
+          snapshotType,
+          kvkWeek,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setUploadStatus(`Error: ${data.error || "LastAsylum sync failed"}`);
+      } else {
+        setUploadStatus(
+          `Synced ${data.alliancesSynced} alliances, ${data.playersSynced} players, and ${data.kvkAlliancesSynced} KvK rankings! Refreshing...`
+        );
+        setTimeout(() => window.location.reload(), 1200);
+      }
+    } catch (err) {
+      setUploadStatus(`Error: ${err instanceof Error ? err.message : "Unknown error"}`);
+    } finally {
+      setSyncingApi(false);
+    }
+  }
 
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
@@ -98,27 +151,23 @@ export default function LedgerClient({
             onClick={() => setShowUpload(!showUpload)}
             className="px-3 py-1 text-xs bg-[#f4efe6] text-[#5a2338] font-sans font-semibold rounded hover:bg-[#e6dec8]"
           >
-            {showUpload ? "Close Upload" : "+ Officer Upload"}
+            {showUpload ? "Close Sync / Upload" : "+ Officer Sync / Upload"}
           </button>
         </div>
       </header>
 
       {showUpload && (
-        <section className="max-w-3xl mx-auto mt-6 p-5 bg-[#faf6ee] border border-[#b8aa96] rounded shadow-sm font-sans text-sm">
-          <h2 className="font-bold text-base mb-2 text-[#5a2338]">
-            Upload Server 335 Snapshot (CSV)
-          </h2>
-          <p className="text-xs text-[#6e6257] mb-3">
-            Export your Google Sheet tab as CSV or paste columns:{" "}
-            <code className="bg-[#efe8da] px-1 rounded">
-              alliance_tag,alliance_name,player_id,player_name,might,kills
-            </code>
-          </p>
-          <form onSubmit={handleUpload} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <section className="max-w-3xl mx-auto mt-6 p-5 bg-[#faf6ee] border border-[#b8aa96] rounded shadow-sm font-sans text-sm space-y-5">
+          <div>
+            <h2 className="font-bold text-base mb-1 text-[#5a2338]">
+              1. One-Click Sync from LastAsylum.gg (All Server 335 + KvK)
+            </h2>
+            <p className="text-xs text-[#6e6257] mb-3">
+              Pulls all Server 335 alliances, full member rosters (Might & Kills), and KvK alliance & battle rankings automatically.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-3">
               <input
                 type="password"
-                required
                 placeholder="Admin Password"
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
@@ -126,7 +175,6 @@ export default function LedgerClient({
               />
               <input
                 type="text"
-                required
                 placeholder="Event Name (e.g. KvK 12/06)"
                 value={eventName}
                 onChange={(e) => setEventName(e.target.value)}
@@ -140,30 +188,60 @@ export default function LedgerClient({
                 <option value="start">START Snapshot</option>
                 <option value="end">END Snapshot</option>
               </select>
+              <input
+                type="text"
+                placeholder="KvK Week (optional YYYY-MM-DD)"
+                value={kvkWeek}
+                onChange={(e) => setKvkWeek(e.target.value)}
+                className="border border-[#b8aa96] rounded px-2.5 py-1.5 bg-white text-xs"
+              />
             </div>
-            <textarea
-              rows={5}
-              required
-              placeholder={`alliance_tag,alliance_name,player_id,player_name,might,kills\nNODC,NODC Alliance,101,HamPanties,125000000,4500000`}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              className="w-full border border-[#b8aa96] rounded p-2 font-mono text-xs bg-white"
-            />
-            <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={handleLastAsylumSync}
+              disabled={syncingApi || submitting}
+              className="px-4 py-2 bg-[#234d38] text-white rounded font-semibold hover:bg-[#1a3a2a] disabled:opacity-50"
+            >
+              {syncingApi
+                ? "Syncing Server 335 & KvK..."
+                : `Sync All Server 335 + KvK (${snapshotType.toUpperCase()})`}
+            </button>
+          </div>
+
+          {uploadStatus && (
+            <div className="p-2.5 rounded bg-[#efe8da] border border-[#d6cbb8] text-xs font-medium text-[#5a2338]">
+              {uploadStatus}
+            </div>
+          )}
+
+          <div className="border-t border-[#d6cbb8] pt-4">
+            <h3 className="font-bold text-sm mb-1 text-[#5a2338]">
+              2. Manual CSV Backup Upload
+            </h3>
+            <p className="text-xs text-[#6e6257] mb-2">
+              Columns:{" "}
+              <code className="bg-[#efe8da] px-1 rounded">
+                alliance_tag,alliance_name,player_id,player_name,might,kills
+              </code>
+            </p>
+            <form onSubmit={handleUpload} className="space-y-2.5">
+              <textarea
+                rows={4}
+                required
+                placeholder={`alliance_tag,alliance_name,player_id,player_name,might,kills\nNODC,NODC Alliance,101,HamPanties,125000000,4500000`}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                className="w-full border border-[#b8aa96] rounded p-2 font-mono text-xs bg-white"
+              />
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || syncingApi}
                 className="px-4 py-1.5 bg-[#5a2338] text-white rounded font-semibold hover:bg-[#471b2c] disabled:opacity-50"
               >
-                {submitting ? "Uploading..." : "Save Snapshot"}
+                {submitting ? "Uploading..." : "Save Manual CSV Snapshot"}
               </button>
-              {uploadStatus && (
-                <span className="text-xs font-medium text-[#5a2338]">
-                  {uploadStatus}
-                </span>
-              )}
-            </div>
-          </form>
+            </form>
+          </div>
         </section>
       )}
 
@@ -193,8 +271,8 @@ export default function LedgerClient({
         {alliances.length === 0 ? (
           <div className="p-8 text-center bg-[#faf6ee] border border-[#d6cbb8] rounded text-[#6e6257]">
             No snapshot data found for Server 335 yet. Click{" "}
-            <strong>+ Officer Upload</strong> in the top right to upload your
-            first START and END CSV snapshots.
+            <strong>+ Officer Sync / Upload</strong> in the top right to pull
+            your first live Server 335 + KvK snapshot from LastAsylum.gg.
           </div>
         ) : (
           <div className="divide-y divide-[#d6cbb8] border border-[#d6cbb8] bg-[#faf6ee] rounded">
@@ -204,13 +282,30 @@ export default function LedgerClient({
                 a.startMight > 0
                   ? ((a.totalMightDelta / a.startMight) * 100).toFixed(1)
                   : "0.0";
+              const kvk = kvkByAlliance[a.allianceId];
 
               return (
                 <div key={a.allianceId} className="p-4">
                   <div className="grid grid-cols-12 items-center gap-2">
                     <div className="col-span-5 font-semibold text-base">
-                      <span className="text-[#7a6e63] mr-2">#{idx + 1}</span>
-                      [{a.tag}] {a.name}
+                      <div>
+                        <span className="text-[#7a6e63] mr-2">#{idx + 1}</span>
+                        [{a.tag}] {a.name}
+                      </div>
+                      {kvk && kvk.kvkPoints > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-2 text-xs font-sans font-normal text-[#5a2338]">
+                          <span className="bg-[#efe8da] px-2 py-0.5 rounded">
+                            KvK{kvk.kvkRank ? ` #${kvk.kvkRank}` : ""}:{" "}
+                            <strong>{formatCompact(kvk.kvkPoints, exactNumbers)}</strong> pts
+                          </span>
+                          {kvk.battlePoints > 0 && (
+                            <span className="bg-[#efe8da] px-2 py-0.5 rounded">
+                              Battle:{" "}
+                              <strong>{formatCompact(kvk.battlePoints, exactNumbers)}</strong>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="col-span-3 text-right">

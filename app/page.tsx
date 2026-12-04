@@ -4,7 +4,7 @@ import {
   AllianceDelta,
   MemberReading,
 } from "@/lib/ledger";
-import LedgerClient from "./LedgerClient";
+import LedgerClient, { KvkScoreInfo } from "./LedgerClient";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +30,8 @@ export default async function HomePage({
             <h1 className="text-lg font-bold text-red-700 mb-2">
               Missing Vercel Environment Variables
             </h1>
-            <p className="text-sm mb-2">
-              NEXT_PUBLIC_SUPABASE_URL: {supabaseUrl || "MISSING"}
-            </p>
             <p className="text-sm">
-              SUPABASE_SERVICE_ROLE_KEY: {supabaseKey ? "Set" : "MISSING"}
+              Check NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel.
             </p>
           </div>
         </div>
@@ -78,8 +75,24 @@ export default async function HomePage({
       : eventList[0]?.id ?? null;
 
     let alliances: AllianceDelta[] = [];
+    let kvkByAlliance: Record<string, KvkScoreInfo> = {};
 
     if (selectedEventId) {
+      const { data: kvkRows } = await supabase
+        .from("kvk_scores")
+        .select("*")
+        .eq("event_id", selectedEventId);
+
+      for (const k of kvkRows ?? []) {
+        kvkByAlliance[String(k.alliance_id)] = {
+          kvkRank: k.kvk_rank ?? null,
+          kvkPoints: Number(k.kvk_points) || 0,
+          battlePoints: Number(k.battle_points) || 0,
+          kvkWeek: k.kvk_week || "",
+          kvkStage: k.kvk_stage || "",
+        };
+      }
+
       const { data: snapshots } = await supabase
         .from("snapshots")
         .select("id, label, captured_at")
@@ -131,7 +144,14 @@ export default async function HomePage({
               eM
             );
           })
-          .sort((a, b) => b.organicKillsDelta - a.organicKillsDelta);
+          .sort((a, b) => {
+            const kvkA = kvkByAlliance[a.allianceId]?.kvkPoints ?? 0;
+            const kvkB = kvkByAlliance[b.allianceId]?.kvkPoints ?? 0;
+            if (b.organicKillsDelta !== a.organicKillsDelta) {
+              return b.organicKillsDelta - a.organicKillsDelta;
+            }
+            return kvkB - kvkA;
+          });
       }
     }
 
@@ -140,6 +160,7 @@ export default async function HomePage({
         events={eventList}
         selectedEventId={selectedEventId}
         alliances={alliances}
+        kvkByAlliance={kvkByAlliance}
       />
     );
   } catch (err) {
