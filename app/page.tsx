@@ -132,7 +132,8 @@ export default async function HomePage({
         const { data: allRows } = await supabase
           .from("member_readings")
           .select("*")
-          .in("snapshot_id", snapIds);
+          .in("snapshot_id", snapIds)
+          .limit(20000);
 
         const rowsBySnap = new Map<number, MemberReading[]>();
         for (const r of allRows ?? []) {

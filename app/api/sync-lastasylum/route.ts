@@ -86,7 +86,10 @@ export async function POST(req: Request) {
       }
     }
 
-    for (const row of kvkAlliancesData?.rows ?? kvkAlliancesData?.board ?? []) {
+    for (const row of [
+      ...(kvkAlliancesData?.rows ?? kvkAlliancesData?.board ?? []),
+      ...(kvkBattleData?.rows ?? kvkBattleData?.board ?? []),
+    ]) {
       if (row?.id && !allianceMap.has(String(row.id))) {
         allianceMap.set(String(row.id), {
           id: String(row.id),
