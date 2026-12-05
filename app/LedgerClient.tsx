@@ -175,6 +175,41 @@ export default function LedgerClient({
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [syncingApi, setSyncingApi] = useState(false);
+  const [backfillingCastles, setBackfillingCastles] = useState(false);
+
+  async function handleBackfillCastles() {
+    if (!adminPassword.trim()) {
+      setUploadStatus("Error: Enter your Admin Password first.");
+      return;
+    }
+    setBackfillingCastles(true);
+    let totalUpdated = 0;
+    try {
+      while (true) {
+        setUploadStatus(`Fetching player castle levels from LastAsylum.gg (${totalUpdated} updated so far)...`);
+        const res = await fetch("/api/backfill-castles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ adminPassword }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setUploadStatus(`Error: ${data.error || "Castle backfill failed"}`);
+          break;
+        }
+        totalUpdated += data.updatedCount || 0;
+        if (!data.remaining || data.remaining <= 0 || data.updatedCount === 0) {
+          setUploadStatus(`Done! Updated castle levels for ${totalUpdated} players. Refreshing...`);
+          setTimeout(() => window.location.reload(), 1000);
+          break;
+        }
+      }
+    } catch (err) {
+      setUploadStatus(`Error: ${err instanceof Error ? err.message : "Unknown error"}`);
+    } finally {
+      setBackfillingCastles(false);
+    }
+  }
 
   useEffect(() => {
     setToSnapIdx(Math.max(0, timelineSnapshots.length - 1));
@@ -696,16 +731,28 @@ export default function LedgerClient({
                   className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] text-xs"
                 />
               </div>
-              <button
-                type="button"
-                onClick={handleLastAsylumSync}
-                disabled={syncingApi || submitting}
-                className="px-4 py-2 bg-[#10b981] text-[#062419] rounded-lg font-bold hover:bg-[#34d399] disabled:opacity-50 transition"
-              >
-                {syncingApi
-                  ? "Syncing Server 335 & KvK..."
-                  : `Sync All Server 335 + KvK (${snapshotType.toUpperCase()})`}
-              </button>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleLastAsylumSync}
+                  disabled={syncingApi || submitting || backfillingCastles}
+                  className="px-4 py-2 bg-[#10b981] text-[#062419] rounded-lg font-bold hover:bg-[#34d399] disabled:opacity-50 transition"
+                >
+                  {syncingApi
+                    ? "Syncing Server 335 & KvK..."
+                    : `Sync All Server 335 + KvK (${snapshotType.toUpperCase()})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBackfillCastles}
+                  disabled={syncingApi || submitting || backfillingCastles}
+                  className="px-4 py-2 bg-[#fbbf24] text-[#291002] rounded-lg font-bold hover:bg-[#fcd34d] disabled:opacity-50 transition"
+                >
+                  {backfillingCastles
+                    ? "Fetching Castle Numbers..."
+                    : "🏰 Populate Numbered Castle Pics"}
+                </button>
+              </div>
             </div>
 
             {uploadStatus && (
