@@ -145,7 +145,7 @@ export default async function HomePage({
             allianceName: String(r.alliance_name),
             might: Number(r.might),
             kills: Number(r.kills),
-            avatarUrl: r.avatar_url ? String(r.avatar_url) : null,
+            castleLevel: r.castle_level ? Number(r.castle_level) : null,
           });
         }
 

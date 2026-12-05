@@ -31,6 +31,27 @@ export interface EventSummaryItem {
   endAt: string | null;
 }
 
+interface LivePlayerDetail {
+  id: string;
+  name: string;
+  server: number;
+  power: number;
+  kills: number;
+  damage?: number | null;
+  castle?: number | null;
+  level?: number | null;
+  vip?: number | null;
+  likes?: number | null;
+  city?: { server?: number; x?: number; y?: number } | null;
+  alliance?: { tag?: string; name?: string; rank?: number; activity?: number } | null;
+  squads?: Array<{
+    team: number;
+    power: number;
+    raven?: number;
+    heroes?: Array<{ id: number; level: number; star: number; quality: number }>;
+  }>;
+}
+
 type ActiveTab = "ledger" | "events" | "alliances" | "players" | "fight-clock";
 type ChangeTab = "might-up" | "might-down" | "kills-up";
 
@@ -61,35 +82,39 @@ function formatServerTime(iso: string | null): string {
   }
 }
 
-function PlayerAvatar({
-  name,
-  avatarUrl,
+function CastleBadge({
+  castleLevel,
   size = "sm",
 }: {
-  name: string;
-  avatarUrl?: string | null;
+  castleLevel?: number | null;
   size?: "sm" | "lg";
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const lv = castleLevel ?? null;
   const dim = size === "lg" ? "w-14 h-14 text-lg" : "w-7 h-7 text-[11px]";
 
-  if (avatarUrl && !imgFailed) {
-    return (
-      <img
-        src={avatarUrl}
-        alt={name}
-        onError={() => setImgFailed(true)}
-        className={`${dim} rounded-md object-cover border border-[#f59e0b]/70 bg-[#180713] shrink-0 shadow-sm`}
-      />
-    );
+  // Tiered metallic frame matching laptracker-inky.vercel.app (Gold for Lv30+, Purple for 28-29, Emerald/Rose for <=27)
+  let frameStyle = "border-[#f472b6] bg-gradient-to-br from-[#4a1f3f] to-[#180713] text-white";
+  if (lv && lv >= 30) {
+    frameStyle = "border-[#fbbf24] bg-gradient-to-br from-[#78350f] via-[#451a03] to-[#180713] text-[#fde68a]";
+  } else if (lv && lv >= 28) {
+    frameStyle = "border-[#c084fc] bg-gradient-to-br from-[#581c87] to-[#1e082e] text-[#f3e8ff]";
+  } else if (lv && lv >= 25) {
+    frameStyle = "border-[#34d399] bg-gradient-to-br from-[#064e3b] to-[#180713] text-[#a7f3d0]";
   }
 
   return (
     <div
-      className={`${dim} rounded-md border border-[#f59e0b]/60 bg-gradient-to-br from-[#4a1f3f] to-[#180713] flex items-center justify-center shrink-0 shadow-sm overflow-hidden`}
-      title={name}
+      className={`${dim} rounded-md border-2 ${frameStyle} flex flex-col items-center justify-center shrink-0 shadow-sm font-black leading-none`}
+      title={lv ? `Castle Lv.${lv}` : "Server 335 Player"}
     >
-      <PlagueDoctorMask className={size === "lg" ? "w-11 h-11" : "w-5 h-5"} />
+      {lv ? (
+        <>
+          <span className="text-[7px] uppercase tracking-tighter opacity-75">LV</span>
+          <span>{lv}</span>
+        </>
+      ) : (
+        <PlagueDoctorMask className={size === "lg" ? "w-10 h-10" : "w-5 h-5"} />
+      )}
     </div>
   );
 }
@@ -115,6 +140,9 @@ export default function LedgerClient({
 }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("ledger");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [livePlayerDetail, setLivePlayerDetail] = useState<LivePlayerDetail | null>(null);
+  const [loadingPlayerDetail, setLoadingPlayerDetail] = useState(false);
+
   const [exactNumbers, setExactNumbers] = useState(false);
   const [expandedAlliance, setExpandedAlliance] = useState<string | null>(null);
   const [splitPopover, setSplitPopover] = useState<string | null>(null);
@@ -172,6 +200,34 @@ export default function LedgerClient({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  // Fetch live LastAsylum player details (Castle, VIP, Damage, Coordinates, Squads) whenever a player is opened
+  useEffect(() => {
+    if (!selectedPlayerId) {
+      setLivePlayerDetail(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingPlayerDetail(true);
+    setLivePlayerDetail(null);
+
+    fetch(`/api/player-detail?id=${encodeURIComponent(selectedPlayerId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && data.id) {
+          setLivePlayerDetail(data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingPlayerDetail(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPlayerId]);
+
   function openPlayerPage(playerId: string) {
     setSelectedPlayerId(playerId);
     const url = new URL(window.location.href);
@@ -198,7 +254,7 @@ export default function LedgerClient({
     }
 
     setSyncingApi(true);
-    setUploadStatus("Pulling all Server 335 alliances, rosters, PFPs, and KvK results from LastAsylum.gg...");
+    setUploadStatus("Pulling all Server 335 alliances, rosters, castle levels, and KvK results from LastAsylum.gg...");
 
     try {
       const res = await fetch("/api/sync-lastasylum", {
@@ -270,7 +326,7 @@ export default function LedgerClient({
     const list: Array<{
       playerId: string;
       playerName: string;
-      avatarUrl?: string | null;
+      castleLevel?: number | null;
       allianceTag: string;
       allianceName: string;
       startMight: number;
@@ -287,7 +343,7 @@ export default function LedgerClient({
         list.push({
           playerId: m.playerId,
           playerName: m.playerName,
-          avatarUrl: m.avatarUrl ?? null,
+          castleLevel: m.castleLevel ?? null,
           allianceTag: a.tag,
           allianceName: a.name,
           startMight: m.startMight,
@@ -389,7 +445,7 @@ export default function LedgerClient({
     const rows: Array<{
       playerId: string;
       playerName: string;
-      avatarUrl?: string | null;
+      castleLevel?: number | null;
       allianceTag: string;
       killsGained: number;
       mightEnd: number;
@@ -404,7 +460,7 @@ export default function LedgerClient({
       rows.push({
         playerId: r.playerId,
         playerName: r.playerName,
-        avatarUrl: r.avatarUrl ?? prev?.avatarUrl ?? null,
+        castleLevel: r.castleLevel ?? prev?.castleLevel ?? null,
         allianceTag: r.allianceId,
         killsGained: gained,
         mightEnd: r.might,
@@ -602,7 +658,7 @@ export default function LedgerClient({
                 1. One-Click Sync from LastAsylum.gg (All Server 335 + KvK)
               </h2>
               <p className="text-xs text-[#e4c7dc] mb-3">
-                Pulls all Server 335 alliances, full member rosters (Might, Kills &amp; PFPs), and KvK alliance &amp; battle rankings.
+                Pulls all Server 335 alliances, full member rosters (Might, Kills &amp; Castle Levels), and KvK alliance &amp; battle rankings.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-3">
                 <input
@@ -722,13 +778,14 @@ export default function LedgerClient({
               </label>
             </div>
 
-            {/* Player Hero Card with PFP */}
+            {/* Player Hero Card with Castle Badge & Live LastAsylum Data */}
             <div className="p-6 bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
-                  <PlayerAvatar
-                    name={selectedPlayerProfile.playerName}
-                    avatarUrl={selectedPlayerProfile.avatarUrl}
+                  <CastleBadge
+                    castleLevel={
+                      livePlayerDetail?.castle ?? selectedPlayerProfile.castleLevel
+                    }
                     size="lg"
                   />
                   <div>
@@ -762,6 +819,47 @@ export default function LedgerClient({
                         {selectedPlayerProfile.allianceTotalMembers}
                       </span>
                     </div>
+
+                    {/* Live LastAsylum Extended Stats Row */}
+                    {loadingPlayerDetail ? (
+                      <div className="mt-3 text-xs text-[#f9a8d4] animate-pulse">
+                        Loading live Castle, VIP, Damage &amp; Squad stats from LastAsylum.gg...
+                      </div>
+                    ) : (
+                      livePlayerDetail && (
+                        <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                          {livePlayerDetail.castle && (
+                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
+                              🏰 Castle <strong>Lv.{livePlayerDetail.castle}</strong>
+                            </span>
+                          )}
+                          {livePlayerDetail.vip && (
+                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-[#fde68a]">
+                              👑 VIP <strong>{livePlayerDetail.vip}</strong>
+                            </span>
+                          )}
+                          {typeof livePlayerDetail.damage === "number" && (
+                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
+                              💥 Damage:{" "}
+                              <strong>{formatCompact(livePlayerDetail.damage, exactNumbers)}</strong>
+                            </span>
+                          )}
+                          {typeof livePlayerDetail.likes === "number" && (
+                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
+                              ❤️ Likes: <strong>{livePlayerDetail.likes.toLocaleString()}</strong>
+                            </span>
+                          )}
+                          {livePlayerDetail.city?.x != null && livePlayerDetail.city?.y != null && (
+                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-emerald-300">
+                              📍 Map:{" "}
+                              <strong>
+                                #335 · {livePlayerDetail.city.x}, {livePlayerDetail.city.y}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                      )
+                    )}
                   </div>
                 </div>
                 <PlagueDoctorMask className="w-12 h-12 shrink-0 hidden sm:block" />
@@ -773,7 +871,10 @@ export default function LedgerClient({
                     Current Might
                   </div>
                   <div className="text-xl font-bold text-white mt-1">
-                    {formatCompact(selectedPlayerProfile.endMight, exactNumbers)}
+                    {formatCompact(
+                      livePlayerDetail?.power ?? selectedPlayerProfile.endMight,
+                      exactNumbers
+                    )}
                   </div>
                 </div>
 
@@ -800,7 +901,10 @@ export default function LedgerClient({
                     Total Kills
                   </div>
                   <div className="text-xl font-bold text-white mt-1">
-                    {formatCompact(selectedPlayerProfile.endKills, exactNumbers)}
+                    {formatCompact(
+                      livePlayerDetail?.kills ?? selectedPlayerProfile.endKills,
+                      exactNumbers
+                    )}
                   </div>
                 </div>
 
@@ -813,6 +917,37 @@ export default function LedgerClient({
                   </div>
                 </div>
               </div>
+
+              {/* Live Squads Summary if available */}
+              {livePlayerDetail?.squads && livePlayerDetail.squads.length > 0 && (
+                <div className="mt-5 pt-4 border-t border-[#5c274e]">
+                  <div className="text-xs font-bold uppercase text-[#f9a8d4] mb-2">
+                    Observed Squads ({livePlayerDetail.squads.filter((s) => s.team < 100).length})
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {livePlayerDetail.squads
+                      .filter((s) => s.team < 100)
+                      .map((sq) => (
+                        <div
+                          key={sq.team}
+                          className="p-2.5 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs"
+                        >
+                          <div className="flex justify-between font-bold text-white">
+                            <span>Squad {sq.team + 1}</span>
+                            <span className="text-emerald-300">
+                              {formatCompact(sq.power, exactNumbers)}
+                            </span>
+                          </div>
+                          {sq.raven && (
+                            <div className="text-[11px] text-[#e4c7dc] mt-0.5">
+                              Raven Lv.{sq.raven} · {sq.heroes?.length ?? 0} heroes
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg overflow-hidden">
@@ -1255,10 +1390,7 @@ export default function LedgerClient({
                                       <tr key={m.playerId}>
                                         <td className="py-1.5 font-medium">
                                           <div className="flex items-center gap-2">
-                                            <PlayerAvatar
-                                              name={m.playerName}
-                                              avatarUrl={m.avatarUrl}
-                                            />
+                                            <CastleBadge castleLevel={m.castleLevel} />
                                             <button
                                               type="button"
                                               onClick={() => openPlayerPage(m.playerId)}
@@ -1382,10 +1514,7 @@ export default function LedgerClient({
                               <li key={m.playerId} className="flex items-center justify-between gap-2">
                                 <span className="flex items-center gap-2 truncate">
                                   <strong className="text-[#f9a8d4]">{i + 1}.</strong>
-                                  <PlayerAvatar
-                                    name={m.playerName}
-                                    avatarUrl={m.avatarUrl}
-                                  />
+                                  <CastleBadge castleLevel={m.castleLevel} />
                                   <button
                                     type="button"
                                     onClick={() => openPlayerPage(m.playerId)}
@@ -1538,10 +1667,7 @@ export default function LedgerClient({
                             >
                               <div className="flex items-center gap-2 truncate">
                                 <span className="text-[#f9a8d4] font-bold w-6 shrink-0">{rank}</span>
-                                <PlayerAvatar
-                                  name={row.playerName}
-                                  avatarUrl={row.avatarUrl}
-                                />
+                                <CastleBadge castleLevel={row.castleLevel} />
                                 <button
                                   type="button"
                                   onClick={() => openPlayerPage(row.playerId)}
@@ -1735,10 +1861,7 @@ export default function LedgerClient({
                                       <td className="py-1.5 text-[#f9a8d4]">{mIdx + 1}</td>
                                       <td className="py-1.5 font-semibold">
                                         <div className="flex items-center gap-2">
-                                          <PlayerAvatar
-                                            name={m.playerName}
-                                            avatarUrl={m.avatarUrl}
-                                          />
+                                          <CastleBadge castleLevel={m.castleLevel} />
                                           <button
                                             type="button"
                                             onClick={() => openPlayerPage(m.playerId)}
@@ -1832,10 +1955,7 @@ export default function LedgerClient({
                           <td className="py-2 px-3 text-[#f9a8d4]">{idx + 1}</td>
                           <td className="py-2 px-3 font-semibold">
                             <div className="flex items-center gap-2">
-                              <PlayerAvatar
-                                name={p.playerName}
-                                avatarUrl={p.avatarUrl}
-                              />
+                              <CastleBadge castleLevel={p.castleLevel} />
                               <button
                                 type="button"
                                 onClick={() => openPlayerPage(p.playerId)}

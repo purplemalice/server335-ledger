@@ -7,26 +7,6 @@ function cleanUrl(raw?: string): string {
   return match ? match[0] : raw.trim();
 }
 
-function extractAvatarUrl(m: Record<string, unknown>): string | null {
-  const candidates = [
-    m.avatar,
-    m.avatarUrl,
-    m.avatar_url,
-    m.icon,
-    m.portrait,
-    m.pfp,
-    m.image,
-  ];
-  for (const c of candidates) {
-    if (typeof c === "string" && c.trim().length > 0) {
-      const val = c.trim();
-      if (val.startsWith("http")) return val;
-      if (val.startsWith("/")) return `https://lastasylum.gg${val}`;
-    }
-  }
-  return null;
-}
-
 export async function POST(req: Request) {
   try {
     const { adminPassword, eventName, snapshotType, kvkWeek } = await req.json();
@@ -113,7 +93,7 @@ export async function POST(req: Request) {
         player_name: string;
         might: number;
         kills: number;
-        avatar_url: string | null;
+        castle_level: number | null;
       }
     >();
 
@@ -143,6 +123,7 @@ export async function POST(req: Request) {
         if (!Array.isArray(detail.roster)) continue;
         for (const m of detail.roster) {
           if (!m?.id) continue;
+          const castleNum = Number(m.castle ?? m.level);
           memberRowsMap.set(String(m.id), {
             alliance_id: tag,
             alliance_name: name,
@@ -150,7 +131,7 @@ export async function POST(req: Request) {
             player_name: String(m.name || m.id).trim(),
             might: Number(m.power) || 0,
             kills: Number(m.kills) || 0,
-            avatar_url: extractAvatarUrl(m),
+            castle_level: Number.isFinite(castleNum) && castleNum > 0 ? castleNum : null,
           });
         }
       }
