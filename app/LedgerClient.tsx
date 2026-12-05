@@ -990,30 +990,88 @@ export default function LedgerClient({
               {/* Live Squads Summary if available */}
               {livePlayerDetail?.squads && livePlayerDetail.squads.length > 0 && (
                 <div className="mt-5 pt-4 border-t border-[#5c274e]">
-                  <div className="text-xs font-bold uppercase text-[#f9a8d4] mb-2">
-                    Observed Squads ({livePlayerDetail.squads.filter((s) => s.team < 100).length})
+                  <div className="text-xs font-bold uppercase text-[#f9a8d4] mb-2.5">
+                    Observed Squads ({livePlayerDetail.squads.filter((s: any) => Number(s.team) < 100).length})
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     {livePlayerDetail.squads
-                      .filter((s) => s.team < 100)
-                      .map((sq) => (
-                        <div
-                          key={sq.team}
-                          className="p-2.5 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs"
-                        >
-                          <div className="flex justify-between font-bold text-white">
-                            <span>Squad {sq.team + 1}</span>
-                            <span className="text-emerald-300">
-                              {formatCompact(sq.power, exactNumbers)}
-                            </span>
-                          </div>
-                          {sq.raven && (
-                            <div className="text-[11px] text-[#e4c7dc] mt-0.5">
-                              Raven Lv.{sq.raven} · {sq.heroes?.length ?? 0} heroes
+                      .filter((s: any) => Number(s.team) < 100)
+                      .map((sq: any, idx: number) => {
+                        const heroesList = Array.isArray(sq.heroes) ? sq.heroes : [];
+                        const troopsList = Array.isArray(sq.troops) ? sq.troops : [];
+                        const totalTroops = troopsList.reduce(
+                          (acc: number, t: any) => acc + (Number(t.count) || 0),
+                          0
+                        );
+                        return (
+                          <div
+                            key={sq.team ?? idx}
+                            className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs space-y-2"
+                          >
+                            <div className="flex justify-between items-center font-bold text-white">
+                              <span>Squad {Number(sq.team ?? idx) + 1}</span>
+                              <span className="text-emerald-300">
+                                {sq.power != null
+                                  ? formatCompact(Number(sq.power), exactNumbers)
+                                  : "N/A"}
+                              </span>
                             </div>
-                          )}
-                        </div>
-                      ))}
+
+                            <div className="text-[11px] text-[#e4c7dc]">
+                              {sq.raven != null ? `Raven Lv. ${sq.raven}` : "No Raven"} ·{" "}
+                              {heroesList.length} heroes
+                              {totalTroops > 0
+                                ? ` · ${formatCompact(totalTroops, exactNumbers)} troops`
+                                : ""}
+                            </div>
+
+                            {heroesList.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-[#421a37]">
+                                {heroesList.map((h: any, hIdx: number) => {
+                                  const rawStar = Number(h.star) || 0;
+                                  const isRed = rawStar > 25;
+                                  const starCount =
+                                    rawStar > 0
+                                      ? Math.ceil((isRed ? rawStar - 25 : rawStar) / 5)
+                                      : 0;
+                                  return (
+                                    <span
+                                      key={hIdx}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#33142b] border border-[#6b305b] text-[10px] text-white"
+                                    >
+                                      <span className="text-[#e4c7dc] font-mono">
+                                        #{h.id}
+                                      </span>
+                                      {h.level != null && (
+                                        <span className="font-semibold">Lv.{h.level}</span>
+                                      )}
+                                      {starCount > 0 && (
+                                        <span
+                                          className={
+                                            isRed
+                                              ? "text-rose-400 font-bold"
+                                              : "text-amber-300 font-bold"
+                                          }
+                                        >
+                                          ★{starCount}
+                                        </span>
+                                      )}
+                                      {Number(h.awaken) > 0 && (
+                                        <span className="text-sky-300">A{h.awaken}</span>
+                                      )}
+                                      {Number(h.exclusiveStar) > 0 && (
+                                        <span className="text-purple-300">
+                                          EW+{h.exclusiveStar}
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
               )}
