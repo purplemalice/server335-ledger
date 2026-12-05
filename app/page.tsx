@@ -129,12 +129,22 @@ export default async function HomePage({
 
       if (snapshots.length > 0) {
         const snapIds = snapshots.map((s) => s.id);
-        const { data: allRows } = await supabase
-          .from("member_readings")
-          .select("*")
-          .in("snapshot_id", snapIds)
-          .order("id", { ascending: false })
-          .limit(50000);
+        // Paginate past Supabase PostgREST 1,000-row hard cap so top alliances are never truncated
+        const allRows: Record<string, unknown>[] = [];
+        let pageFrom = 0;
+        const pageSize = 1000;
+        while (true) {
+          const { data: pageData, error: pageErr } = await supabase
+            .from("member_readings")
+            .select("*")
+            .in("snapshot_id", snapIds)
+            .order("id", { ascending: true })
+            .range(pageFrom, pageFrom + pageSize - 1);
+          if (pageErr || !pageData || pageData.length === 0) break;
+          allRows.push(...pageData);
+          if (pageData.length < pageSize) break;
+          pageFrom += pageSize;
+        }
 
         const rowsBySnap = new Map<number, MemberReading[]>();
         for (const r of allRows ?? []) {
