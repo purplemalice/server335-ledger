@@ -1,15 +1,20 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+export const dynamic = "force-dynamic";
+
 function cleanUrl(raw?: string): string {
   if (!raw) return "";
   const match = raw.match(/https:\/\/[a-zA-Z0-9.-]+\.supabase\.co/);
   return match ? match[0] : raw.trim();
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export async function POST(req: Request) {
   try {
-    const { adminPassword, eventName, snapshotType, kvkWeek } = await req.json();
+    const { adminPassword, eventName, snapshotType, kvkWeek, extraAllianceIds } =
+      await req.json();
 
     if (adminPassword !== (process.env.ADMIN_PASSWORD || "").trim()) {
       return NextResponse.json({ error: "Invalid password" }, { status: 401 });
@@ -23,30 +28,22 @@ export async function POST(req: Request) {
       );
     }
 
-    const headers = {
-      "X-API-Key": laKey,
-      Accept: "application/json",
-    };
-
+    const headers = { "X-API-Key": laKey, Accept: "application/json" };
     const weekParam = kvkWeek?.trim()
       ? `&week=${encodeURIComponent(kvkWeek.trim())}`
       : "";
 
-    const [serverAlliancesRes, boardsRes, kvkAlliancesRes, kvkBattleRes] = await Promise.all([
-      fetch("https://lastasylum.gg/api/v1/servers/335/alliances?limit=32", {
-        headers,
-        cache: "no-store",
-      }).catch(() => null),
-      fetch("https://lastasylum.gg/api/v1/servers/335/boards?limit=32", {
+    const [boardsRes, kvkAlliancesRes, kvkBattleRes] = await Promise.all([
+      fetch("https://lastasylum.gg/api/v1/servers/335/boards", {
         headers,
         cache: "no-store",
       }),
       fetch(
-        `https://lastasylum.gg/api/v1/servers/335/kvk?board=alliances&limit=32${weekParam}`,
+        `https://lastasylum.gg/api/v1/servers/335/kvk?board=alliances${weekParam}`,
         { headers, cache: "no-store" }
       ),
       fetch(
-        `https://lastasylum.gg/api/v1/servers/335/kvk?board=battle&limit=32${weekParam}`,
+        `https://lastasylum.gg/api/v1/servers/335/kvk?board=battle${weekParam}`,
         { headers, cache: "no-store" }
       ),
     ]);
@@ -59,34 +56,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const serverAlliancesData =
-      serverAlliancesRes && serverAlliancesRes.ok
-        ? await serverAlliancesRes.json()
-        : null;
     const boards = await boardsRes.json();
     const kvkAlliancesData = kvkAlliancesRes.ok ? await kvkAlliancesRes.json() : null;
     const kvkBattleData = kvkBattleRes.ok ? await kvkBattleRes.json() : null;
 
-    // Build a lookup of castle levels from server power/kills boards if present
-    const boardCastleMap = new Map<string, number>();
-    for (const p of [
-      ...(boards?.players?.power ?? []),
-      ...(boards?.players?.kills ?? []),
-    ]) {
-      const c = Number(p?.castle ?? p?.castleLevel ?? p?.level);
-      if (p?.id && Number.isFinite(c) && c > 0) {
-        boardCastleMap.set(String(p.id), c);
-      }
-    }
-
     const allianceMap = new Map<string, { id: string; tag: string; name: string }>();
 
-    const directAlliances = Array.isArray(serverAlliancesData)
-      ? serverAlliancesData
-      : serverAlliancesData?.alliances ?? serverAlliancesData?.rows ?? [];
-
     for (const a of [
-      ...directAlliances,
       ...(boards?.alliances?.power ?? []),
       ...(boards?.alliances?.kills ?? []),
     ]) {
@@ -112,6 +88,81 @@ export async function POST(req: Request) {
       }
     }
 
+    for (const p of [
+      ...(boards?.players?.power ?? []),
+      ...(boards?.players?.kills ?? []),
+    ]) {
+      const aid = p?.alliance?.id ?? p?.allianceId ?? p?.alliance_id;
+      if (aid && !allianceMap.has(String(aid))) {
+        allianceMap.set(String(aid), {
+          id: String(aid),
+          tag: String(p?.alliance?.tag || p?.allianceTag || "UNK"),
+          name: String(p?.alliance?.name || p?.allianceName || "Unknown"),
+        });
+      }
+    }
+
+    // Probe LastAsylum search endpoint for additional Server 335 alliances up to 32
+    if (allianceMap.size < 32) {
+      const searchQueries = ["a", "e", "s", "t", "r", "o"];
+      for (const q of searchQueries) {
+        if (allianceMap.size >= 32) break;
+        try {
+          const sRes = await fetch(
+            `https://lastasylum.gg/api/v1/search?q=${encodeURIComponent(q)}&type=alliances`,
+            { headers, cache: "no-store" }
+          );
+          if (sRes.ok) {
+            const sData = await sRes.json();
+            const list = Array.isArray(sData)
+              ? sData
+              : sData?.alliances ?? sData?.results ?? [];
+            for (const item of list) {
+              const srv = Number(item?.server ?? item?.serverId ?? item?.server_id);
+              if (srv === 335 && item?.id && !allianceMap.has(String(item.id))) {
+                allianceMap.set(String(item.id), {
+                  id: String(item.id),
+                  tag: String(item.tag || item.name || "UNK"),
+                  name: String(item.name || "Unknown"),
+                });
+              }
+            }
+          }
+        } catch {
+          // ignore search probe errors
+        }
+        await sleep(300);
+      }
+    }
+
+    const combinedRaw = `${process.env.EXTRA_ALLIANCE_IDS || ""},${extraAllianceIds || ""}`;
+    for (const s of combinedRaw.split(/[\s,]+/)) {
+      const m = s.match(/(\d{4,})/);
+      const eid = m ? m[1] : s.trim();
+      if (eid && !allianceMap.has(eid)) {
+        allianceMap.set(eid, { id: eid, tag: "UNK", name: "Unknown" });
+      }
+    }
+
+    const supabase = createClient(
+      cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
+      (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
+    );
+
+    // Carry forward known castle_level values
+    const { data: existingCastles } = await supabase
+      .from("member_readings")
+      .select("player_id, castle_level")
+      .gt("castle_level", 0)
+      .limit(10000);
+
+    const knownCastles = new Map<string, number>();
+    for (const row of existingCastles ?? []) {
+      if (row.player_id && row.castle_level) {
+        knownCastles.set(String(row.player_id), Number(row.castle_level));
+      }
+    }
+
     const memberRowsMap = new Map<
       string,
       {
@@ -127,8 +178,9 @@ export async function POST(req: Request) {
 
     const allianceIdToTag = new Map<string, string>();
     const allianceList = Array.from(allianceMap.values()).slice(0, 32);
-    const batchSize = 5;
 
+    // Pace requests (3 per second) so LastAsylum's 60 req/min limit is never triggered
+    const batchSize = 3;
     for (let i = 0; i < allianceList.length; i += batchSize) {
       const batch = allianceList.slice(i, i + batchSize);
       const results = await Promise.all(
@@ -152,9 +204,12 @@ export async function POST(req: Request) {
         for (const m of detail.roster) {
           if (!m?.id) continue;
           const pid = String(m.id).trim();
-          const castleNum = Number(
-            m.castle ?? m.castleLevel ?? m.castle_level ?? m.level ?? boardCastleMap.get(pid)
-          );
+          const rawCastle = Number(m.castle ?? m.castleLevel ?? m.castle_level ?? m.level);
+          const resolvedCastle =
+            Number.isFinite(rawCastle) && rawCastle > 0
+              ? rawCastle
+              : knownCastles.get(pid) ?? null;
+
           memberRowsMap.set(pid, {
             alliance_id: tag,
             alliance_name: name,
@@ -162,24 +217,23 @@ export async function POST(req: Request) {
             player_name: String(m.name || m.id).trim(),
             might: Number(m.power) || 0,
             kills: Number(m.kills) || 0,
-            castle_level: Number.isFinite(castleNum) && castleNum > 0 ? castleNum : null,
+            castle_level: resolvedCastle,
           });
         }
       }
+      if (i + batchSize < allianceList.length) await sleep(650);
     }
 
     const allMembers = Array.from(memberRowsMap.values());
     if (allMembers.length === 0) {
       return NextResponse.json(
-        { error: "No alliance members returned from LastAsylum.gg for Server 335." },
-        { status: 404 }
+        {
+          error:
+            "LastAsylum.gg returned 0 roster members (likely 60 req/min rate limit or invalid API key). Wait 60 seconds and try again.",
+        },
+        { status: 429 }
       );
     }
-
-    const supabase = createClient(
-      cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
-      (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
-    );
 
     const { data: event, error: eventErr } = await supabase
       .from("events")
