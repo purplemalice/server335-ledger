@@ -1031,9 +1031,7 @@ export default function LedgerClient({
                                   const rawStar = Number(h.star) || 0;
                                   const isRed = rawStar > 25;
                                   const starCount =
-                                    rawStar > 0
-                                      ? Math.ceil((isRed ? rawStar - 25 : rawStar) / 5)
-                                      : 0;
+                                    rawStar > 0 ? Math.ceil(rawStar / 5) : 0;
                                   return (
                                     <div
                                       key={hIdx}
