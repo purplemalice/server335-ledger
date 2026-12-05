@@ -82,6 +82,21 @@ function formatServerTime(iso: string | null): string {
   }
 }
 
+function formatYourTime(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
 function CastleBadge({
   castleLevel,
   size = "sm",
@@ -1136,57 +1151,72 @@ export default function LedgerClient({
                   </div>
                 )}
 
-                <div className="py-4 space-y-3 border-b border-[#5c274e] font-sans text-xs">
-                  <div className="font-serif italic text-sm text-[#f9a8d4]">
-                    KvK results &amp; event breakdown
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <a
-                      href="#biggest-changes"
-                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
-                    >
-                      Biggest changes ↓
-                    </a>
-                    <a
-                      href="#kills-by-time"
-                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
-                    >
-                      Kills by time ↓
-                    </a>
-                    <a
-                      href="#server-pulse"
-                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
-                    >
-                      Server pulse ↓
-                    </a>
+                <div className="py-4 border-b border-[#5c274e] font-sans text-xs grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div className="lg:col-span-7 space-y-3">
+                    <div className="font-serif italic text-sm text-[#f9a8d4]">
+                      KvK results &amp; event breakdown
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href="#biggest-changes"
+                        className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                      >
+                        Biggest changes ↓
+                      </a>
+                      <a
+                        href="#kills-by-time"
+                        className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                      >
+                        Kills by time ↓
+                      </a>
+                      <a
+                        href="#server-pulse"
+                        className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                      >
+                        Server pulse ↓
+                      </a>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4 text-[#e4c7dc] pt-1">
-                    {endSnap && (
-                      <span className="px-2.5 py-1 bg-[#33142b] border border-[#5c274e] rounded-lg text-white">
-                        ✓ Last updated at {formatServerTime(endSnap.capturedAt)} UTC
-                      </span>
-                    )}
+                  {/* Boxed Status Card on Right matching laptracker-inky */}
+                  <div className="lg:col-span-5 p-3.5 bg-[#33142b] border border-[#6b305b] rounded-xl shadow space-y-2">
+                    <div className="flex items-start gap-2 text-white font-semibold border-b border-[#5c274e] pb-2">
+                      <span className="text-emerald-300 font-bold">✓</span>
+                      <div>
+                        <div>
+                          Last updated at{" "}
+                          <span className="text-[#f9a8d4]">
+                            {endSnap ? `${formatYourTime(endSnap.capturedAt)} your time` : "—"}
+                          </span>
+                        </div>
+                        {endSnap && (
+                          <div className="text-[11px] font-normal text-[#e4c7dc]">
+                            ({formatServerTime(endSnap.capturedAt)} UTC ·{" "}
+                            {timelineSnapshots.length} reading
+                            {timelineSnapshots.length === 1 ? "" : "s"})
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
                     {startSnap && endSnap && (
-                      <span>
+                      <div className="text-[11px] text-[#e4c7dc]">
                         <strong className="text-white">START</strong>{" "}
-                        {formatServerTime(startSnap.capturedAt)} →{" "}
+                        {formatYourTime(startSnap.capturedAt)} →{" "}
                         <strong className="text-white">END</strong>{" "}
-                        {formatServerTime(endSnap.capturedAt)} UTC (
-                        {timelineSnapshots.length} reading
-                        {timelineSnapshots.length === 1 ? "" : "s"})
-                      </span>
+                        {formatYourTime(endSnap.capturedAt)}
+                      </div>
                     )}
-                  </div>
 
-                  <div className="flex flex-wrap gap-4 text-[11px] text-[#e4c7dc]">
-                    <span>▲ Up</span>
-                    <span>▼ Down</span>
-                    <span>= Same</span>
-                    <span># Rank</span>
-                    <span>
-                      * Includes member changes: tap <strong className="text-white">*</strong> for the split
-                    </span>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#e4c7dc] pt-0.5">
+                      <span>▲ Up</span>
+                      <span>▼ Down</span>
+                      <span>= Same</span>
+                      <span># Rank</span>
+                      <span>
+                        * Member changes: tap <strong className="text-white">*</strong>
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -1485,6 +1515,12 @@ export default function LedgerClient({
                           </div>
                         );
                       })}
+                    </div>
+                    <div className="px-4 py-2.5 bg-[#2a1023] border-t border-[#5c274e] font-sans text-xs text-[#e4c7dc] flex flex-wrap items-center justify-between gap-2">
+                      <span>Next scheduled auto-update at <strong className="text-white">9:00 PM EST</strong> (02:00 UTC)</span>
+                      {endSnap && (
+                        <span>Last synced: <strong className="text-[#f9a8d4]">{formatYourTime(endSnap.capturedAt)}</strong></span>
+                      )}
                     </div>
                   </div>
                 )}
