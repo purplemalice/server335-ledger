@@ -1035,36 +1035,67 @@ export default function LedgerClient({
                                       ? Math.ceil((isRed ? rawStar - 25 : rawStar) / 5)
                                       : 0;
                                   return (
-                                    <span
+                                    <div
                                       key={hIdx}
-                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#33142b] border border-[#6b305b] text-[10px] text-white"
+                                      title={`Hero #${h.id}${h.level != null ? ` · Lv.${h.level}` : ""}${starCount > 0 ? ` · ${starCount} ${isRed ? "Red" : "Gold"} Stars` : ""}`}
+                                      className="inline-flex items-center gap-1.5 pr-2 pl-1 py-1 rounded-lg bg-[#33142b] border border-[#6b305b] text-[10px] text-white"
                                     >
-                                      <span className="text-[#e4c7dc] font-mono">
-                                        #{h.id}
-                                      </span>
-                                      {h.level != null && (
-                                        <span className="font-semibold">Lv.{h.level}</span>
-                                      )}
-                                      {starCount > 0 && (
+                                      <div className="relative w-7 h-7 rounded-md overflow-hidden bg-[#1a0815] border border-[#833b70] flex items-center justify-center shrink-0">
+                                        <img
+                                          src={`https://lastasylum.gg/images/heroes/${h.id}.webp`}
+                                          alt={`Hero ${h.id}`}
+                                          className="w-full h-full object-cover"
+                                          onError={(e) => {
+                                            const img = e.currentTarget;
+                                            if (!img.dataset.triedPng) {
+                                              img.dataset.triedPng = "1";
+                                              img.src = `https://lastasylum.gg/images/heroes/${h.id}.png`;
+                                            } else if (!img.dataset.triedAlt) {
+                                              img.dataset.triedAlt = "1";
+                                              img.src = `https://lastasylum.gg/assets/heroes/${h.id}.png`;
+                                            } else {
+                                              img.style.display = "none";
+                                              const fallback = img.nextElementSibling as HTMLElement | null;
+                                              if (fallback) fallback.style.display = "flex";
+                                            }
+                                          }}
+                                        />
                                         <span
-                                          className={
-                                            isRed
-                                              ? "text-rose-400 font-bold"
-                                              : "text-amber-300 font-bold"
-                                          }
+                                          style={{ display: "none" }}
+                                          className="w-full h-full items-center justify-center text-[9px] font-mono text-[#e4c7dc]"
                                         >
-                                          ★{starCount}
+                                          {String(h.id).slice(-2)}
                                         </span>
-                                      )}
-                                      {Number(h.awaken) > 0 && (
-                                        <span className="text-sky-300">A{h.awaken}</span>
-                                      )}
-                                      {Number(h.exclusiveStar) > 0 && (
-                                        <span className="text-purple-300">
-                                          EW+{h.exclusiveStar}
-                                        </span>
-                                      )}
-                                    </span>
+                                      </div>
+                                      <div className="flex flex-col leading-tight">
+                                        {h.level != null && (
+                                          <span className="font-semibold text-white">
+                                            Lv.{h.level}
+                                          </span>
+                                        )}
+                                        <div className="flex items-center gap-1">
+                                          {starCount > 0 && (
+                                            <span
+                                              className={
+                                                isRed
+                                                  ? "text-rose-400 font-bold"
+                                                  : "text-amber-300 font-bold"
+                                              }
+                                            >
+                                              ★{starCount}
+                                            </span>
+                                          )}
+                                          {Number(h.awaken) > 0 && (
+                                            <span className="text-sky-300">A{h.awaken}</span>
+                                          )}
+                                          {Number(h.exclusiveStar) > 0 && (
+                                            <span className="text-purple-300">
+                                              EW+{h.exclusiveStar}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
                                   );
                                 })}
                               </div>
