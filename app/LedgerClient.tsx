@@ -1097,32 +1097,42 @@ export default function LedgerClient({
                                       title={`Hero #${h.id}${h.level != null ? ` · Lv.${h.level}` : ""}${starCount > 0 ? ` · ${starCount} ${isRed ? "Red" : "Gold"} Stars` : ""}`}
                                       className="inline-flex items-center gap-1.5 pr-2 pl-1 py-1 rounded-lg bg-[#33142b] border border-[#6b305b] text-[10px] text-white"
                                     >
-                                      <div className="relative w-7 h-7 rounded-md overflow-hidden bg-[#1a0815] border border-[#833b70] flex items-center justify-center shrink-0">
-                                        <img
-                                          src={`https://vwqufcewokfoxejtdkau.supabase.co/storage/v1/object/public/heroes/$`}
-                                          alt={`Hero ${h.id}`}
-                                          className="w-full h-full object-cover"
-                                          onError={(e) => {
-                                            const img = e.currentTarget;
-                                            if (!img.dataset.triedPng) {
-                                              img.dataset.triedPng = "1";
-                                              img.src = `https://lastasylum.gg/images/heroes/${h.id}.png`;
-                                            } else if (!img.dataset.triedAlt) {
-                                              img.dataset.triedAlt = "1";
-                                              img.src = `https://lastasylum.gg/assets/heroes/${h.id}.png`;
-                                            } else {
-                                              img.style.display = "none";
-                                              const fallback = img.nextElementSibling as HTMLElement | null;
-                                              if (fallback) fallback.style.display = "flex";
-                                            }
-                                          }}
-                                        />
-                                        <span
-                                          style={{ display: "none" }}
-                                          className="w-full h-full items-center justify-center text-[9px] font-mono text-[#e4c7dc]"
-                                        >
-                                          {String(h.id).slice(-2)}
-                                        </span>
+                                   <div className="relative w-7 h-7 rounded-md overflow-hidden bg-[#1a0815] border border-[#833b70] flex items-center justify-center shrink-0">
+  <img
+    key={`${h.id}-${heroImgBust}`}
+    src={`https://vwqufcewokfoxejtdkau.supabase.co/storage/v1/object/public/heroes/${h.id}.png${heroImgBust ? `?v=${heroImgBust}` : ""}`}
+    alt={`Hero ${h.id}`}
+    className="w-full h-full object-cover"
+    onLoad={(e) => {
+      e.currentTarget.style.display = "block";
+      const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+      if (fallback) fallback.style.display = "none";
+    }}
+    onError={(e) => {
+      const img = e.currentTarget;
+      if (!img.dataset.triedWebp) {
+        img.dataset.triedWebp = "1";
+        img.src = `https://lastasylum.gg/images/heroes/${h.id}.webp`;
+      } else if (!img.dataset.triedPng) {
+        img.dataset.triedPng = "1";
+        img.src = `https://lastasylum.gg/images/heroes/${h.id}.png`;
+      } else if (!img.dataset.triedAlt) {
+        img.dataset.triedAlt = "1";
+        img.src = `https://lastasylum.gg/assets/heroes/${h.id}.png`;
+      } else {
+        img.style.display = "none";
+        const fallback = img.nextElementSibling as HTMLElement | null;
+        if (fallback) fallback.style.display = "flex";
+      }
+    }}
+  />
+  <span
+    style={{ display: "none" }}
+    className="w-full h-full items-center justify-center text-[9px] font-mono text-[#e4c7dc]"
+  >
+    {String(h.id).slice(-2)}
+  </span>
+</div>
                                       </div>
                                       <div className="flex flex-col leading-tight">
                                         {h.level != null && (
