@@ -1,1 +1,16 @@
 @import "tailwindcss";
+
+:root {
+  --plum-bg: #220d1c;
+  --plum-surface: #33142b;
+  --plum-surface-alt: #411a37;
+  --plum-header: #180713;
+  --plum-border: #5c274e;
+  --plum-text: #ffffff;
+  --plum-muted: #e4c7dc;
+}
+
+html, body {
+  background-color: var(--plum-bg) !important;
+  color: var(--plum-text) !important;
+}

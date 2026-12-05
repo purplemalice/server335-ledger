@@ -2,6 +2,11 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { AllianceDelta, MemberReading } from "@/lib/ledger";
+import {
+  CuteLighthouse,
+  CuteBlackCat,
+  CuteCalicoAndSilkie,
+} from "@/components/CuteIcons";
 
 export interface KvkScoreInfo {
   kvkRank: number | null;
@@ -379,26 +384,30 @@ export default function LedgerClient({
   const endSnap = timelineSnapshots[timelineSnapshots.length - 1];
 
   return (
-    <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] font-serif flex flex-col">
-      <header className="bg-[#3b1c26] text-[#f4efe6] px-4 sm:px-6 py-2.5 flex flex-wrap justify-between items-center gap-3">
+    <div className="min-h-screen bg-[#220d1c] text-white font-serif flex flex-col">
+      {/* Top Deep Plum Header with Cute Lighthouse Emblem */}
+      <header className="bg-[#160612] text-white px-4 sm:px-6 py-2.5 flex flex-wrap justify-between items-center gap-3">
         <div
           onDoubleClick={() => {
             setOfficerMode((prev) => !prev);
             setShowUpload((prev) => !prev);
           }}
-          className="flex items-center gap-2 font-bold tracking-wide text-base sm:text-lg select-none cursor-pointer"
+          className="flex items-center gap-2.5 font-bold tracking-wide text-base sm:text-lg select-none cursor-pointer"
         >
-          <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#f4efe6] text-[#3b1c26] text-xs font-black">
-            335
-          </span>
-          <span>Event Ledger</span>
+          <CuteLighthouse className="w-9 h-9 shrink-0" />
+          <div>
+            <div className="leading-none">Server 335</div>
+            <div className="text-[11px] font-sans font-normal text-[#e4c7dc]">
+              Event Ledger
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-sans text-xs">
           <button
             type="button"
             onClick={() => setActiveTab("players")}
-            className="px-2.5 py-1.5 rounded bg-[#4e2633] hover:bg-[#5f2f3f] text-[#f4efe6] border border-[#6e3a4b] flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-[#33142b] hover:bg-[#471d3c] text-white border border-[#6b305b] flex items-center gap-1.5 transition"
           >
             <span>🔍 Players</span>
           </button>
@@ -410,10 +419,10 @@ export default function LedgerClient({
                 const suffix = officerMode ? "&officer=1" : "";
                 window.location.href = `/?event=${e.target.value}${suffix}`;
               }}
-              className="px-2.5 py-1.5 rounded bg-[#4e2633] text-[#f4efe6] border border-[#6e3a4b] font-medium"
+              className="px-3 py-1.5 rounded-lg bg-[#33142b] text-white border border-[#6b305b] font-medium"
             >
               {events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
+                <option key={ev.id} value={ev.id} className="bg-[#220d1c] text-white">
                   {ev.name}
                 </option>
               ))}
@@ -424,7 +433,7 @@ export default function LedgerClient({
             <button
               type="button"
               onClick={() => setShowUpload(!showUpload)}
-              className="px-2.5 py-1.5 rounded bg-[#f4efe6] text-[#3b1c26] font-semibold hover:bg-[#e6dec8]"
+              className="px-3 py-1.5 rounded-lg bg-[#f472b6] text-[#180713] font-bold hover:bg-[#f9a8d4] transition"
             >
               {showUpload ? "Close Sync" : "+ Sync Data"}
             </button>
@@ -432,15 +441,18 @@ export default function LedgerClient({
         </div>
       </header>
 
+      {/* Scalloped Decorative Trim */}
       <div
-        className="h-2.5 w-full bg-[#3b1c26]"
+        className="h-3 w-full bg-[#160612]"
         style={{
-          backgroundImage: "radial-gradient(circle at 10px 10px, #f4efe6 8px, transparent 8.5px)",
-          backgroundSize: "20px 10px",
+          backgroundImage:
+            "radial-gradient(circle at 10px 11px, #220d1c 8.5px, transparent 9px)",
+          backgroundSize: "20px 11px",
         }}
       />
 
-      <nav className="border-b border-[#d6cbb8] bg-[#f4efe6] px-4 sm:px-6">
+      {/* Sub-Navigation Bar: Ledger | Events | Alliances | Players | Fight clock */}
+      <nav className="border-b border-[#5c274e] bg-[#220d1c] px-4 sm:px-6">
         <div className="max-w-5xl mx-auto flex items-center gap-5 sm:gap-7 font-sans text-sm overflow-x-auto">
           {(
             [
@@ -457,8 +469,8 @@ export default function LedgerClient({
               onClick={() => setActiveTab(tab.id)}
               className={`py-3 border-b-2 whitespace-nowrap transition-colors ${
                 activeTab === tab.id
-                  ? "border-[#3b1c26] font-bold text-[#2c2520]"
-                  : "border-transparent text-[#6e6257] hover:text-[#2c2520]"
+                  ? "border-[#f472b6] font-bold text-white"
+                  : "border-transparent text-[#e4c7dc] hover:text-white"
               }`}
             >
               {tab.label}
@@ -467,14 +479,15 @@ export default function LedgerClient({
         </div>
       </nav>
 
+      {/* Hidden Officer Sync / Upload Drawer */}
       {officerMode && showUpload && (
         <section className="max-w-5xl w-full mx-auto mt-5 px-4 sm:px-6">
-          <div className="p-5 bg-[#faf6ee] border border-[#b8aa96] rounded shadow-sm font-sans text-sm space-y-5">
+          <div className="p-5 bg-[#33142b] border border-[#6b305b] rounded-xl shadow-lg font-sans text-sm space-y-5 text-white">
             <div>
-              <h2 className="font-bold text-base mb-1 text-[#5a2338]">
+              <h2 className="font-bold text-base mb-1 text-[#f9a8d4]">
                 1. One-Click Sync from LastAsylum.gg (All Server 335 + KvK)
               </h2>
-              <p className="text-xs text-[#6e6257] mb-3">
+              <p className="text-xs text-[#e4c7dc] mb-3">
                 Pulls all Server 335 alliances, full member rosters (Might &amp; Kills), and KvK alliance &amp; battle rankings.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-3">
@@ -483,19 +496,19 @@ export default function LedgerClient({
                   placeholder="Admin Password"
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
-                  className="border border-[#b8aa96] rounded px-2.5 py-1.5 bg-white"
+                  className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab]"
                 />
                 <input
                   type="text"
                   placeholder="Event Name (e.g. KvK 12/06)"
                   value={eventName}
                   onChange={(e) => setEventName(e.target.value)}
-                  className="border border-[#b8aa96] rounded px-2.5 py-1.5 bg-white"
+                  className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab]"
                 />
                 <select
                   value={snapshotType}
                   onChange={(e) => setSnapshotType(e.target.value)}
-                  className="border border-[#b8aa96] rounded px-2.5 py-1.5 bg-white"
+                  className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white"
                 >
                   <option value="start">START Snapshot</option>
                   <option value="reading">MID-EVENT Reading</option>
@@ -506,14 +519,14 @@ export default function LedgerClient({
                   placeholder="KvK Week (optional YYYY-MM-DD)"
                   value={kvkWeek}
                   onChange={(e) => setKvkWeek(e.target.value)}
-                  className="border border-[#b8aa96] rounded px-2.5 py-1.5 bg-white text-xs"
+                  className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] text-xs"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleLastAsylumSync}
                 disabled={syncingApi || submitting}
-                className="px-4 py-2 bg-[#234d38] text-white rounded font-semibold hover:bg-[#1a3a2a] disabled:opacity-50"
+                className="px-4 py-2 bg-[#10b981] text-[#062419] rounded-lg font-bold hover:bg-[#34d399] disabled:opacity-50 transition"
               >
                 {syncingApi
                   ? "Syncing Server 335 & KvK..."
@@ -522,13 +535,13 @@ export default function LedgerClient({
             </div>
 
             {uploadStatus && (
-              <div className="p-2.5 rounded bg-[#efe8da] border border-[#d6cbb8] text-xs font-medium text-[#5a2338]">
+              <div className="p-2.5 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs font-medium text-[#f9a8d4]">
                 {uploadStatus}
               </div>
             )}
 
-            <div className="border-t border-[#d6cbb8] pt-4">
-              <h3 className="font-bold text-sm mb-1 text-[#5a2338]">
+            <div className="border-t border-[#5c274e] pt-4">
+              <h3 className="font-bold text-sm mb-1 text-[#f9a8d4]">
                 2. Manual CSV Backup Upload
               </h3>
               <form onSubmit={handleUpload} className="space-y-2.5">
@@ -538,12 +551,12 @@ export default function LedgerClient({
                   placeholder={`alliance_tag,alliance_name,player_id,player_name,might,kills\nNODC,No Discord,101,HamPanties,125000000,4500000`}
                   value={csvText}
                   onChange={(e) => setCsvText(e.target.value)}
-                  className="w-full border border-[#b8aa96] rounded p-2 font-mono text-xs bg-white"
+                  className="w-full border border-[#6b305b] rounded-lg p-2 font-mono text-xs bg-[#220d1c] text-white placeholder-[#b789ab]"
                 />
                 <button
                   type="submit"
                   disabled={submitting || syncingApi}
-                  className="px-4 py-1.5 bg-[#5a2338] text-white rounded font-semibold hover:bg-[#471b2c] disabled:opacity-50"
+                  className="px-4 py-1.5 bg-[#f472b6] text-[#180713] rounded-lg font-bold hover:bg-[#f9a8d4] disabled:opacity-50 transition"
                 >
                   {submitting ? "Uploading..." : "Save Manual CSV Snapshot"}
                 </button>
@@ -553,24 +566,34 @@ export default function LedgerClient({
         </section>
       )}
 
+      {/* Main Content Container */}
       <main className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
-        <div className="mb-6">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#2c2520]">
-            Server 335 · Event Ledger
-          </h1>
-          <p className="text-sm text-[#6e6257] font-sans mt-0.5">
-            kept by NODC &amp; Server 335 Officers · synced via LastAsylum.gg
-          </p>
+        {/* Storybook Title Banner with Cute Black Cat & Calico/Silkie Mascots */}
+        <div className="mb-6 p-5 rounded-2xl bg-[#33142b] border border-[#5c274e] shadow-md flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <CuteBlackCat className="w-14 h-14 shrink-0" />
+            <div>
+              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">
+                Server 335 · Event Ledger
+              </h1>
+              <p className="text-xs sm:text-sm text-[#e4c7dc] font-sans mt-1">
+                kept by NODC &amp; Server 335 Officers · synced via LastAsylum.gg
+              </p>
+            </div>
+          </div>
+
+          <CuteCalicoAndSilkie className="w-28 h-14 shrink-0" />
         </div>
 
+        {/* ==================== TAB 1: LEDGER ==================== */}
         {activeTab === "ledger" && (
           <div>
-            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#d6cbb8]">
+            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#5c274e]">
               <div>
-                <h2 className="text-2xl font-bold">
+                <h2 className="text-2xl font-bold text-white">
                   {currentEventObj?.name || "No Events Recorded Yet"}
                 </h2>
-                <p className="text-xs font-sans text-[#6e6257] mt-1">
+                <p className="text-xs font-sans text-[#e4c7dc] mt-1">
                   Server 335 · {alliances.length} alliances ·{" "}
                   {allMembersFlat.filter((m) => m.status !== "left").length} tracked members
                 </p>
@@ -580,20 +603,21 @@ export default function LedgerClient({
                 <button
                   type="button"
                   onClick={() => setShowComparePicker(!showComparePicker)}
-                  className={`px-3 py-1.5 border rounded font-medium flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 border rounded-lg font-medium flex items-center gap-1.5 transition ${
                     compareEventId
-                      ? "bg-[#3b1c26] text-white border-[#3b1c26]"
-                      : "bg-[#faf6ee] border-[#b8aa96] hover:bg-[#ebe3d5]"
+                      ? "bg-[#f472b6] text-[#180713] border-[#f472b6] font-bold"
+                      : "bg-[#33142b] text-white border-[#6b305b] hover:bg-[#411a37]"
                   }`}
                 >
                   <span>⇄ Compare</span>
                 </button>
 
-                <label className="px-3 py-1.5 border border-[#b8aa96] bg-[#faf6ee] rounded flex items-center gap-2 cursor-pointer hover:bg-[#ebe3d5]">
+                <label className="px-3 py-1.5 border border-[#6b305b] bg-[#33142b] text-white rounded-lg flex items-center gap-2 cursor-pointer hover:bg-[#411a37]">
                   <input
                     type="checkbox"
                     checked={exactNumbers}
                     onChange={(e) => setExactNumbers(e.target.checked)}
+                    className="accent-[#f472b6]"
                   />
                   <span>Exact numbers</span>
                 </label>
@@ -601,9 +625,9 @@ export default function LedgerClient({
             </div>
 
             {showComparePicker && (
-              <div className="mt-3 p-3 bg-[#faf6ee] border border-[#b8aa96] rounded font-sans text-xs flex flex-wrap items-center justify-between gap-3">
+              <div className="mt-3 p-3 bg-[#33142b] border border-[#6b305b] rounded-xl font-sans text-xs flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold">Compare against:</span>
+                  <span className="font-semibold text-white">Compare against:</span>
                   <select
                     value={compareEventId ?? ""}
                     onChange={(e) => {
@@ -613,7 +637,7 @@ export default function LedgerClient({
                         ? `/?event=${selectedEventId}&compare=${val}${suffix}`
                         : `/?event=${selectedEventId}${suffix}`;
                     }}
-                    className="border border-[#b8aa96] rounded px-2.5 py-1 bg-white"
+                    className="border border-[#6b305b] rounded-lg px-2.5 py-1 bg-[#220d1c] text-white"
                   >
                     <option value="">-- Select another event --</option>
                     {events
@@ -632,7 +656,7 @@ export default function LedgerClient({
                       const suffix = officerMode ? "&officer=1" : "";
                       window.location.href = `/?event=${selectedEventId}${suffix}`;
                     }}
-                    className="text-[#5a2338] underline"
+                    className="text-[#f9a8d4] underline"
                   >
                     Clear comparison
                   </button>
@@ -640,60 +664,74 @@ export default function LedgerClient({
               </div>
             )}
 
-            <div className="py-4 space-y-3 border-b border-[#d6cbb8] font-sans text-xs">
-              <div className="font-serif italic text-sm text-[#4a4038]">
+            <div className="py-4 space-y-3 border-b border-[#5c274e] font-sans text-xs">
+              <div className="font-serif italic text-sm text-[#f9a8d4]">
                 KvK results &amp; event breakdown
               </div>
               <div className="flex flex-wrap gap-2">
-                <a href="#biggest-changes" className="px-3 py-1.5 bg-[#faf6ee] border border-[#b8aa96] rounded hover:bg-[#ebe3d5]">
+                <a
+                  href="#biggest-changes"
+                  className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                >
                   Biggest changes ↓
                 </a>
-                <a href="#kills-by-time" className="px-3 py-1.5 bg-[#faf6ee] border border-[#b8aa96] rounded hover:bg-[#ebe3d5]">
+                <a
+                  href="#kills-by-time"
+                  className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                >
                   Kills by time ↓
                 </a>
-                <a href="#server-pulse" className="px-3 py-1.5 bg-[#faf6ee] border border-[#b8aa96] rounded hover:bg-[#ebe3d5]">
+                <a
+                  href="#server-pulse"
+                  className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                >
                   Server pulse ↓
                 </a>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 text-[#6e6257] pt-1">
+              <div className="flex flex-wrap items-center gap-4 text-[#e4c7dc] pt-1">
                 {endSnap && (
-                  <span className="px-2.5 py-1 bg-[#faf6ee] border border-[#d6cbb8] rounded">
+                  <span className="px-2.5 py-1 bg-[#33142b] border border-[#5c274e] rounded-lg text-white">
                     ✓ Last updated at {formatServerTime(endSnap.capturedAt)} UTC
                   </span>
                 )}
                 {startSnap && endSnap && (
                   <span>
-                    <strong>START</strong> {formatServerTime(startSnap.capturedAt)} →{" "}
-                    <strong>END</strong> {formatServerTime(endSnap.capturedAt)} UTC (
-                    {timelineSnapshots.length} reading{timelineSnapshots.length === 1 ? "" : "s"})
+                    <strong className="text-white">START</strong>{" "}
+                    {formatServerTime(startSnap.capturedAt)} →{" "}
+                    <strong className="text-white">END</strong>{" "}
+                    {formatServerTime(endSnap.capturedAt)} UTC (
+                    {timelineSnapshots.length} reading
+                    {timelineSnapshots.length === 1 ? "" : "s"})
                   </span>
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-4 text-[11px] text-[#7a6e63]">
+              <div className="flex flex-wrap gap-4 text-[11px] text-[#e4c7dc]">
                 <span>▲ Up</span>
                 <span>▼ Down</span>
                 <span>= Same</span>
                 <span># Rank</span>
-                <span>* Includes member changes: tap <strong>*</strong> for the split</span>
+                <span>
+                  * Includes member changes: tap <strong className="text-white">*</strong> for the split
+                </span>
               </div>
             </div>
 
             {alliances.length === 0 ? (
-              <div className="my-6 p-8 text-center bg-[#faf6ee] border border-[#d6cbb8] rounded text-[#6e6257]">
+              <div className="my-6 p-8 text-center bg-[#33142b] border border-[#5c274e] rounded-xl text-[#e4c7dc]">
                 No snapshot data found for Server 335 yet.
               </div>
             ) : (
-              <div className="mt-4 bg-[#faf6ee] border border-[#d6cbb8] rounded shadow-sm overflow-hidden">
-                <div className="grid grid-cols-12 px-4 py-2.5 bg-[#efe8da] border-b border-[#d6cbb8] font-sans text-[11px] font-bold uppercase tracking-wider text-[#6e6257]">
+              <div className="mt-4 bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-hidden">
+                <div className="grid grid-cols-12 px-4 py-3 bg-[#411a37] border-b border-[#5c274e] font-sans text-[11px] font-bold uppercase tracking-wider text-[#f9a8d4]">
                   <div className="col-span-5">Alliance</div>
                   <div className="col-span-3 text-right">Might</div>
                   <div className="col-span-2 text-right">Kills</div>
                   <div className="col-span-2 text-right">Members</div>
                 </div>
 
-                <div className="divide-y divide-[#d6cbb8]">
+                <div className="divide-y divide-[#5c274e]">
                   {alliances.map((a, idx) => {
                     const hasRosterChange = a.membersJoined > 0 || a.membersLeft > 0;
                     const memberNetDelta = a.membersJoined - a.membersLeft;
@@ -709,11 +747,11 @@ export default function LedgerClient({
                     const comp = compareAlliances?.find((c) => c.allianceId === a.allianceId);
 
                     return (
-                      <div key={a.allianceId} className="p-4">
+                      <div key={a.allianceId} className="p-4 hover:bg-[#3a1731] transition-colors">
                         <div className="grid grid-cols-12 items-start gap-2">
                           <div className="col-span-5">
-                            <div className="font-bold text-base leading-snug">
-                              <span className="text-[#7a6e63] font-sans text-xs mr-2">
+                            <div className="font-bold text-base leading-snug text-white">
+                              <span className="text-[#f9a8d4] font-sans text-xs mr-2">
                                 #{idx + 1} =
                               </span>
                               <button
@@ -722,22 +760,22 @@ export default function LedgerClient({
                                   setDirectoryExpandedAlliance(a.allianceId);
                                   setActiveTab("alliances");
                                 }}
-                                className="underline decoration-[#b8aa96] hover:text-[#5a2338] text-left"
+                                className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left text-white"
                               >
                                 [{a.tag}] {a.name}
                               </button>
                             </div>
 
                             {kvk && (kvk.kvkPoints > 0 || kvk.battlePoints > 0) && (
-                              <div className="mt-1.5 flex flex-wrap gap-1.5 font-sans text-[11px] text-[#5a2338]">
+                              <div className="mt-1.5 flex flex-wrap gap-1.5 font-sans text-[11px] text-white">
                                 {kvk.kvkPoints > 0 && (
-                                  <span className="bg-[#efe8da] border border-[#d6cbb8] px-2 py-0.5 rounded">
+                                  <span className="bg-[#4a1f3f] border border-[#7c376a] px-2 py-0.5 rounded-md">
                                     KvK{kvk.kvkRank ? ` #${kvk.kvkRank}` : ""}:{" "}
                                     <strong>{formatCompact(kvk.kvkPoints, exactNumbers)}</strong> pts
                                   </span>
                                 )}
                                 {kvk.battlePoints > 0 && (
-                                  <span className="bg-[#efe8da] border border-[#d6cbb8] px-2 py-0.5 rounded">
+                                  <span className="bg-[#4a1f3f] border border-[#7c376a] px-2 py-0.5 rounded-md">
                                     Battle:{" "}
                                     <strong>{formatCompact(kvk.battlePoints, exactNumbers)}</strong>
                                   </span>
@@ -745,7 +783,7 @@ export default function LedgerClient({
                               </div>
                             )}
 
-                            <div className="mt-1.5 font-sans text-xs text-[#6e6257]">
+                            <div className="mt-1.5 font-sans text-xs text-[#e4c7dc]">
                               {a.activeKillersCount} of {a.endMembersCount} members gained kills ·{" "}
                               <button
                                 type="button"
@@ -754,7 +792,7 @@ export default function LedgerClient({
                                     expandedAlliance === a.allianceId ? null : a.allianceId
                                   )
                                 }
-                                className="underline hover:text-[#2c2520]"
+                                className="underline text-[#f9a8d4] hover:text-white"
                               >
                                 {expandedAlliance === a.allianceId
                                   ? "Hide members ▲"
@@ -764,16 +802,16 @@ export default function LedgerClient({
                           </div>
 
                           <div className="col-span-3 text-right font-sans">
-                            <div className="font-bold text-sm">
+                            <div className="font-bold text-sm text-white">
                               {formatCompact(a.endMight, exactNumbers)}
                             </div>
                             <div
                               className={`text-xs ${
                                 a.totalMightDelta < 0
-                                  ? "text-red-700"
+                                  ? "text-rose-300"
                                   : a.totalMightDelta > 0
-                                  ? "text-emerald-700"
-                                  : "text-[#6e6257]"
+                                  ? "text-emerald-300"
+                                  : "text-[#e4c7dc]"
                               }`}
                             >
                               {a.totalMightDelta > 0 ? "▲ +" : a.totalMightDelta < 0 ? "▼ " : "= "}
@@ -786,26 +824,26 @@ export default function LedgerClient({
                                       splitPopover === a.allianceId ? null : a.allianceId
                                     )
                                   }
-                                  className="ml-1 px-1 bg-[#e6dec8] rounded font-bold text-[#3b1c26]"
+                                  className="ml-1 px-1.5 bg-[#5c274e] rounded font-bold text-white"
                                 >
                                   *
                                 </button>
                               )}
                             </div>
                             {comp && (
-                              <div className="text-[11px] text-[#7a6e63] mt-0.5">
+                              <div className="text-[11px] text-[#e4c7dc] mt-0.5">
                                 vs {formatCompact(comp.totalMightDelta, exactNumbers)}
                               </div>
                             )}
                           </div>
 
                           <div className="col-span-2 text-right font-sans">
-                            <div className="font-bold text-sm">
+                            <div className="font-bold text-sm text-white">
                               {formatCompact(a.endKills, exactNumbers)}
                             </div>
                             <div
                               className={`text-xs ${
-                                a.organicKillsDelta > 0 ? "text-emerald-700" : "text-[#6e6257]"
+                                a.organicKillsDelta > 0 ? "text-emerald-300" : "text-[#e4c7dc]"
                               }`}
                             >
                               {a.organicKillsDelta > 0 ? "▲ +" : "= "}
@@ -818,28 +856,28 @@ export default function LedgerClient({
                                       splitPopover === a.allianceId ? null : a.allianceId
                                     )
                                   }
-                                  className="ml-1 px-1 bg-[#e6dec8] rounded font-bold text-[#3b1c26]"
+                                  className="ml-1 px-1.5 bg-[#5c274e] rounded font-bold text-white"
                                 >
                                   *
                                 </button>
                               )}
                             </div>
                             {comp && (
-                              <div className="text-[11px] text-[#7a6e63] mt-0.5">
+                              <div className="text-[11px] text-[#e4c7dc] mt-0.5">
                                 vs +{formatCompact(comp.organicKillsDelta, exactNumbers)}
                               </div>
                             )}
                           </div>
 
                           <div className="col-span-2 text-right font-sans">
-                            <div className="font-bold text-sm">{a.endMembersCount}</div>
+                            <div className="font-bold text-sm text-white">{a.endMembersCount}</div>
                             <div
                               className={`text-xs ${
                                 memberNetDelta > 0
-                                  ? "text-emerald-700"
+                                  ? "text-emerald-300"
                                   : memberNetDelta < 0
-                                  ? "text-red-700"
-                                  : "text-[#6e6257]"
+                                  ? "text-rose-300"
+                                  : "text-[#e4c7dc]"
                               }`}
                             >
                               {memberNetDelta > 0
@@ -855,7 +893,7 @@ export default function LedgerClient({
                                   expandedAlliance === a.allianceId ? null : a.allianceId
                                 )
                               }
-                              className="mt-1.5 px-2.5 py-1 text-xs border border-[#b8aa96] rounded bg-white hover:bg-[#ebe3d5]"
+                              className="mt-1.5 px-2.5 py-1 text-xs border border-[#6b305b] rounded-lg bg-[#220d1c] text-white hover:bg-[#4a1f3f]"
                             >
                               {expandedAlliance === a.allianceId ? "Details ▲" : "Details ▾"}
                             </button>
@@ -863,52 +901,52 @@ export default function LedgerClient({
                         </div>
 
                         {hasRosterChange && splitPopover === a.allianceId && (
-                          <div className="mt-3 p-3 bg-[#efe8da] border border-[#c8bba6] rounded font-sans text-xs grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="mt-3 p-3.5 bg-[#220d1c] border border-[#6b305b] rounded-xl font-sans text-xs grid grid-cols-1 sm:grid-cols-2 gap-4 text-white">
                             <div>
-                              <div className="font-bold text-[#3b1c26] mb-1">Might split</div>
+                              <div className="font-bold text-[#f9a8d4] mb-1">Might split</div>
                               <div className="flex justify-between">
                                 <span>Total change:</span>
                                 <span>{formatCompact(a.totalMightDelta, exactNumbers)}</span>
                               </div>
                               {a.membersJoined > 0 && (
-                                <div className="flex justify-between text-emerald-800">
+                                <div className="flex justify-between text-emerald-300">
                                   <span>Came in with {a.membersJoined} who joined:</span>
                                   <span>+{formatCompact(a.joinedMightDelta, exactNumbers)}</span>
                                 </div>
                               )}
                               {a.membersLeft > 0 && (
-                                <div className="flex justify-between text-red-800">
+                                <div className="flex justify-between text-rose-300">
                                   <span>Went with {a.membersLeft} who left:</span>
                                   <span>{formatCompact(a.leftMightDelta, exactNumbers)}</span>
                                 </div>
                               )}
-                              <div className="flex justify-between font-bold border-t border-[#d6cbb8] mt-1 pt-1">
+                              <div className="flex justify-between font-bold border-t border-[#5c274e] mt-1 pt-1">
                                 <span>Without them (organic):</span>
                                 <span>{formatCompact(a.organicMightDelta, exactNumbers)}</span>
                               </div>
                             </div>
 
                             <div>
-                              <div className="font-bold text-[#3b1c26] mb-1">Kills split</div>
+                              <div className="font-bold text-[#f9a8d4] mb-1">Kills split</div>
                               <div className="flex justify-between font-bold">
                                 <span>Gained by members in both readings:</span>
-                                <span className="text-emerald-800">
+                                <span className="text-emerald-300">
                                   +{formatCompact(a.organicKillsDelta, exactNumbers)}
                                 </span>
                               </div>
                               {a.membersJoined > 0 && (
-                                <div className="flex justify-between text-[#6e6257]">
+                                <div className="flex justify-between text-[#e4c7dc]">
                                   <span>Came in with {a.membersJoined} who joined:</span>
                                   <span>+{formatCompact(a.joinedKillsDelta, exactNumbers)}</span>
                                 </div>
                               )}
                               {a.membersLeft > 0 && (
-                                <div className="flex justify-between text-[#6e6257]">
+                                <div className="flex justify-between text-[#e4c7dc]">
                                   <span>Went with {a.membersLeft} who left:</span>
                                   <span>{formatCompact(a.leftKillsDelta, exactNumbers)}</span>
                                 </div>
                               )}
-                              <div className="flex justify-between border-t border-[#d6cbb8] mt-1 pt-1">
+                              <div className="flex justify-between border-t border-[#5c274e] mt-1 pt-1">
                                 <span>Change in Total kills:</span>
                                 <span>{formatCompact(a.totalKillsDelta, exactNumbers)}</span>
                               </div>
@@ -917,10 +955,10 @@ export default function LedgerClient({
                         )}
 
                         {expandedAlliance === a.allianceId && (
-                          <div className="mt-3 pt-3 border-t border-[#e0d6c5] max-h-80 overflow-y-auto font-sans text-xs">
-                            <table className="w-full text-left">
+                          <div className="mt-3 pt-3 border-t border-[#5c274e] max-h-80 overflow-y-auto font-sans text-xs">
+                            <table className="w-full text-left text-white">
                               <thead>
-                                <tr className="text-[#7a6e63] border-b border-[#e0d6c5]">
+                                <tr className="text-[#f9a8d4] border-b border-[#5c274e]">
                                   <th className="py-1.5">Member</th>
                                   <th className="py-1.5">Status</th>
                                   <th className="py-1.5 text-right">Might</th>
@@ -929,30 +967,30 @@ export default function LedgerClient({
                                   <th className="py-1.5 text-right">Kills Δ</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#ece3d5]">
+                              <tbody className="divide-y divide-[#471d3c]">
                                 {a.memberBreakdown.map((m) => (
                                   <tr key={m.playerId}>
-                                    <td className="py-1.5 font-medium">{m.playerName}</td>
-                                    <td className="py-1.5 capitalize text-[#7a6e63]">{m.status}</td>
-                                    <td className="py-1.5 text-right">
+                                    <td className="py-1.5 font-medium text-white">{m.playerName}</td>
+                                    <td className="py-1.5 capitalize text-[#e4c7dc]">{m.status}</td>
+                                    <td className="py-1.5 text-right text-white">
                                       {formatCompact(m.endMight, exactNumbers)}
                                     </td>
                                     <td
                                       className={`py-1.5 text-right ${
                                         m.mightDelta < 0
-                                          ? "text-red-700"
+                                          ? "text-rose-300"
                                           : m.mightDelta > 0
-                                          ? "text-emerald-700"
-                                          : "text-[#7a6e63]"
+                                          ? "text-emerald-300"
+                                          : "text-[#e4c7dc]"
                                       }`}
                                     >
                                       {m.mightDelta >= 0 ? "+" : ""}
                                       {formatCompact(m.mightDelta, exactNumbers)}
                                     </td>
-                                    <td className="py-1.5 text-right">
+                                    <td className="py-1.5 text-right text-white">
                                       {formatCompact(m.endKills, exactNumbers)}
                                     </td>
-                                    <td className="py-1.5 text-right font-semibold text-emerald-800">
+                                    <td className="py-1.5 text-right font-semibold text-emerald-300">
                                       +{formatCompact(m.killsDelta, exactNumbers)}
                                     </td>
                                   </tr>
@@ -969,8 +1007,11 @@ export default function LedgerClient({
             )}
 
             {alliances.length > 0 && (
-              <section id="biggest-changes" className="mt-10 pt-6 border-t border-[#d6cbb8]">
-                <h2 className="text-xl font-bold mb-3">Biggest changes in this event</h2>
+              <section id="biggest-changes" className="mt-10 pt-6 border-t border-[#5c274e]">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-xl font-bold text-white">Biggest changes in this event</h2>
+                  <CuteBlackCat className="w-10 h-10" />
+                </div>
 
                 <div className="flex flex-wrap gap-2 font-sans text-xs mb-4">
                   {(
@@ -984,10 +1025,10 @@ export default function LedgerClient({
                       key={t.id}
                       type="button"
                       onClick={() => setChangeTab(t.id)}
-                      className={`px-3 py-1.5 rounded border font-semibold ${
+                      className={`px-3.5 py-1.5 rounded-lg border font-bold transition ${
                         changeTab === t.id
-                          ? "bg-[#3b1c26] text-white border-[#3b1c26]"
-                          : "bg-[#faf6ee] border-[#b8aa96] hover:bg-[#ebe3d5]"
+                          ? "bg-[#f472b6] text-[#180713] border-[#f472b6]"
+                          : "bg-[#33142b] text-white border-[#6b305b] hover:bg-[#411a37]"
                       }`}
                     >
                       {t.label}
@@ -996,25 +1037,25 @@ export default function LedgerClient({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="bg-[#faf6ee] border border-[#d6cbb8] rounded p-4">
-                    <h3 className="font-bold text-base mb-2 border-b border-[#e0d6c5] pb-1.5">
+                  <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 shadow">
+                    <h3 className="font-bold text-base mb-2 border-b border-[#5c274e] pb-1.5 text-[#f9a8d4]">
                       Alliances
                     </h3>
-                    <ol className="space-y-2 font-sans text-xs">
+                    <ol className="space-y-2 font-sans text-xs text-white">
                       {biggestChanges.topAlliances.map((a, i) => {
                         const val =
                           changeTab === "kills-up" ? a.organicKillsDelta : a.organicMightDelta;
                         return (
                           <li key={a.allianceId} className="flex items-center justify-between">
                             <span>
-                              <strong className="text-[#7a6e63] mr-2">{i + 1}.</strong>
+                              <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
                               <span className="font-semibold">
                                 [{a.tag}] {a.name}
                               </span>
                             </span>
                             <span
                               className={`font-bold ${
-                                val < 0 ? "text-red-700" : "text-emerald-700"
+                                val < 0 ? "text-rose-300" : "text-emerald-300"
                               }`}
                             >
                               {val >= 0 ? "▲ +" : "▼ "}
@@ -1026,23 +1067,23 @@ export default function LedgerClient({
                     </ol>
                   </div>
 
-                  <div className="bg-[#faf6ee] border border-[#d6cbb8] rounded p-4">
-                    <h3 className="font-bold text-base mb-2 border-b border-[#e0d6c5] pb-1.5">
+                  <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 shadow">
+                    <h3 className="font-bold text-base mb-2 border-b border-[#5c274e] pb-1.5 text-[#f9a8d4]">
                       Members
                     </h3>
-                    <ol className="space-y-2 font-sans text-xs">
+                    <ol className="space-y-2 font-sans text-xs text-white">
                       {biggestChanges.topMembers.map((m, i) => {
                         const val = changeTab === "kills-up" ? m.killsDelta : m.mightDelta;
                         return (
                           <li key={m.playerId} className="flex items-center justify-between gap-2">
                             <span className="truncate">
-                              <strong className="text-[#7a6e63] mr-2">{i + 1}.</strong>
+                              <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
                               <span className="font-semibold">{m.playerName}</span>{" "}
-                              <span className="text-[#7a6e63]">[{m.allianceTag}]</span>
+                              <span className="text-[#e4c7dc]">[{m.allianceTag}]</span>
                             </span>
                             <span
                               className={`font-bold whitespace-nowrap ${
-                                val < 0 ? "text-red-700" : "text-emerald-700"
+                                val < 0 ? "text-rose-300" : "text-emerald-300"
                               }`}
                             >
                               {val >= 0 ? "▲ +" : "▼ "}
@@ -1058,9 +1099,9 @@ export default function LedgerClient({
             )}
 
             {timelineSnapshots.length > 0 && (
-              <section id="kills-by-time" className="mt-10 pt-6 border-t border-[#d6cbb8]">
-                <h2 className="text-xl font-bold">Server kills by time</h2>
-                <p className="text-xs font-sans text-[#6e6257] mt-1 mb-3">
+              <section id="kills-by-time" className="mt-10 pt-6 border-t border-[#5c274e]">
+                <h2 className="text-xl font-bold text-white">Server kills by time</h2>
+                <p className="text-xs font-sans text-[#e4c7dc] mt-1 mb-3">
                   Pick two readings of this event to see the kills gained between them.
                 </p>
 
@@ -1072,7 +1113,7 @@ export default function LedgerClient({
                       setToSnapIdx(timelineSnapshots.length - 1);
                       setTimePage(1);
                     }}
-                    className="px-2.5 py-1 bg-[#faf6ee] border border-[#b8aa96] rounded hover:bg-[#ebe3d5]"
+                    className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37]"
                   >
                     Whole Event (Start → End)
                   </button>
@@ -1084,7 +1125,7 @@ export default function LedgerClient({
                         setToSnapIdx(timelineSnapshots.length - 1);
                         setTimePage(1);
                       }}
-                      className="px-2.5 py-1 bg-[#faf6ee] border border-[#b8aa96] rounded hover:bg-[#ebe3d5]"
+                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37]"
                     >
                       Latest Interval
                     </button>
@@ -1093,14 +1134,14 @@ export default function LedgerClient({
 
                 <div className="flex flex-wrap items-center gap-3 font-sans text-xs mb-4">
                   <label className="flex items-center gap-1.5">
-                    <span className="font-bold text-[#6e6257]">FROM</span>
+                    <span className="font-bold text-[#f9a8d4]">FROM</span>
                     <select
                       value={fromSnapIdx}
                       onChange={(e) => {
                         setFromSnapIdx(Number(e.target.value));
                         setTimePage(1);
                       }}
-                      className="border border-[#b8aa96] bg-[#faf6ee] rounded px-2.5 py-1.5"
+                      className="border border-[#6b305b] bg-[#33142b] text-white rounded-lg px-2.5 py-1.5"
                     >
                       {timelineSnapshots.map((s, idx) => (
                         <option key={s.id} value={idx}>
@@ -1111,14 +1152,14 @@ export default function LedgerClient({
                   </label>
 
                   <label className="flex items-center gap-1.5">
-                    <span className="font-bold text-[#6e6257]">TO</span>
+                    <span className="font-bold text-[#f9a8d4]">TO</span>
                     <select
                       value={toSnapIdx}
                       onChange={(e) => {
                         setToSnapIdx(Number(e.target.value));
                         setTimePage(1);
                       }}
-                      className="border border-[#b8aa96] bg-[#faf6ee] rounded px-2.5 py-1.5"
+                      className="border border-[#6b305b] bg-[#33142b] text-white rounded-lg px-2.5 py-1.5"
                     >
                       {timelineSnapshots.map((s, idx) => (
                         <option key={s.id} value={idx}>
@@ -1130,33 +1171,33 @@ export default function LedgerClient({
                 </div>
 
                 <div className="grid grid-cols-3 gap-3 mb-4 font-sans">
-                  <div className="p-3 bg-[#faf6ee] border border-[#d6cbb8] rounded">
-                    <div className="text-[10px] font-bold uppercase text-[#7a6e63]">
+                  <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
+                    <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
                       Kills Gained
                     </div>
-                    <div className="text-lg sm:text-xl font-bold text-emerald-800 mt-0.5">
+                    <div className="text-lg sm:text-xl font-bold text-emerald-300 mt-0.5">
                       {formatCompact(killsByTimeData.totalKills, exactNumbers)}
                     </div>
                   </div>
-                  <div className="p-3 bg-[#faf6ee] border border-[#d6cbb8] rounded">
-                    <div className="text-[10px] font-bold uppercase text-[#7a6e63]">
+                  <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
+                    <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
                       Members Counted
                     </div>
-                    <div className="text-lg sm:text-xl font-bold mt-0.5">
+                    <div className="text-lg sm:text-xl font-bold text-white mt-0.5">
                       {killsByTimeData.membersCounted.toLocaleString()}
                     </div>
                   </div>
-                  <div className="p-3 bg-[#faf6ee] border border-[#d6cbb8] rounded">
-                    <div className="text-[10px] font-bold uppercase text-[#7a6e63]">
+                  <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
+                    <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
                       Alliances Counted
                     </div>
-                    <div className="text-lg sm:text-xl font-bold mt-0.5">
+                    <div className="text-lg sm:text-xl font-bold text-white mt-0.5">
                       {killsByTimeData.alliancesCounted}
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-[#faf6ee] border border-[#d6cbb8] rounded p-4 font-sans text-xs">
+                <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 font-sans text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <input
                       type="text"
@@ -1166,14 +1207,14 @@ export default function LedgerClient({
                         setTimeMemberSearch(e.target.value);
                         setTimePage(1);
                       }}
-                      className="border border-[#b8aa96] rounded px-3 py-1.5 bg-white w-full sm:w-72"
+                      className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] w-full sm:w-72"
                     />
-                    <span className="text-[#7a6e63]">
+                    <span className="text-[#e4c7dc]">
                       Showing {pagedTimeRows.length} of {filteredTimeRows.length} players
                     </span>
                   </div>
 
-                  <div className="divide-y divide-[#ece3d5]">
+                  <div className="divide-y divide-[#471d3c]">
                     {pagedTimeRows.map((row, idx) => {
                       const rank = (timePage - 1) * pageSize + idx + 1;
                       return (
@@ -1182,17 +1223,17 @@ export default function LedgerClient({
                           className="py-2 flex items-center justify-between gap-2"
                         >
                           <div className="truncate">
-                            <span className="text-[#7a6e63] font-bold mr-2.5">{rank}</span>
-                            <span className="font-semibold text-[#2c2520]">
+                            <span className="text-[#f9a8d4] font-bold mr-2.5">{rank}</span>
+                            <span className="font-semibold text-white">
                               {row.playerName}
                             </span>{" "}
-                            <span className="text-[#6e6257]">[{row.allianceTag}]</span>
+                            <span className="text-[#e4c7dc]">[{row.allianceTag}]</span>
                           </div>
                           <div className="whitespace-nowrap text-right">
-                            <span className="font-bold text-emerald-800 mr-2">
+                            <span className="font-bold text-emerald-300 mr-2">
                               +{formatCompact(row.killsGained, exactNumbers)}
                             </span>
-                            <span className="text-[#7a6e63]">
+                            <span className="text-[#e4c7dc]">
                               Might − {formatCompact(row.mightEnd, exactNumbers)}
                             </span>
                           </div>
@@ -1202,12 +1243,12 @@ export default function LedgerClient({
                   </div>
 
                   {totalTimePages > 1 && (
-                    <div className="mt-3 pt-3 border-t border-[#e0d6c5] flex items-center justify-between">
+                    <div className="mt-3 pt-3 border-t border-[#5c274e] flex items-center justify-between text-white">
                       <button
                         type="button"
                         disabled={timePage <= 1}
                         onClick={() => setTimePage((p) => Math.max(1, p - 1))}
-                        className="px-2.5 py-1 border border-[#b8aa96] rounded disabled:opacity-40"
+                        className="px-3 py-1 border border-[#6b305b] bg-[#220d1c] rounded-lg disabled:opacity-40"
                       >
                         ‹ Previous
                       </button>
@@ -1218,7 +1259,7 @@ export default function LedgerClient({
                         type="button"
                         disabled={timePage >= totalTimePages}
                         onClick={() => setTimePage((p) => Math.min(totalTimePages, p + 1))}
-                        className="px-2.5 py-1 border border-[#b8aa96] rounded disabled:opacity-40"
+                        className="px-3 py-1 border border-[#6b305b] bg-[#220d1c] rounded-lg disabled:opacity-40"
                       >
                         Next ›
                       </button>
@@ -1228,18 +1269,21 @@ export default function LedgerClient({
               </section>
             )}
 
-            <section id="server-pulse" className="mt-10 pt-6 border-t border-[#d6cbb8]">
-              <h2 className="text-xl font-bold">Server pulse</h2>
-              <p className="text-xs font-sans text-[#6e6257] mt-1 mb-4">
+            <section id="server-pulse" className="mt-10 pt-6 border-t border-[#5c274e]">
+              <div className="flex items-center justify-between mb-1">
+                <h2 className="text-xl font-bold text-white">Server pulse</h2>
+                <CuteLighthouse className="w-8 h-8" />
+              </div>
+              <p className="text-xs font-sans text-[#e4c7dc] mb-4">
                 Kills gained across Server 335 in each captured snapshot interval.
               </p>
 
               {serverPulseIntervals.length === 0 ? (
-                <div className="p-4 bg-[#faf6ee] border border-[#d6cbb8] rounded font-sans text-xs text-[#6e6257]">
+                <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl font-sans text-xs text-[#e4c7dc]">
                   Capture at least 2 readings (e.g. START and MID-EVENT / END) to display interval kill activity bars here.
                 </div>
               ) : (
-                <div className="bg-[#faf6ee] border border-[#d6cbb8] rounded p-4 space-y-2.5 font-sans text-xs">
+                <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 space-y-2.5 font-sans text-xs text-white">
                   {serverPulseIntervals.map((iv, i) => {
                     const widthPct = Math.max(
                       3,
@@ -1249,12 +1293,12 @@ export default function LedgerClient({
                       <div key={i}>
                         <div className="flex justify-between mb-1">
                           <span className="font-medium">{iv.label}</span>
-                          <span className="font-bold text-emerald-800">
+                          <span className="font-bold text-emerald-300">
                             +{formatCompact(iv.killsGained, exactNumbers)} kills ({iv.alliancesRead} alliances)
                           </span>
                         </div>
-                        <div className="w-full h-3 bg-[#ebe3d5] rounded overflow-hidden">
-                          <div className="h-full bg-[#5a2338]" style={{ width: `${widthPct}%` }} />
+                        <div className="w-full h-3 bg-[#220d1c] rounded-full overflow-hidden">
+                          <div className="h-full bg-[#f472b6]" style={{ width: `${widthPct}%` }} />
                         </div>
                       </div>
                     );
@@ -1266,19 +1310,19 @@ export default function LedgerClient({
         )}
 
         {activeTab === "events" && (
-          <div className="bg-[#faf6ee] border border-[#d6cbb8] rounded shadow-sm overflow-hidden font-sans text-sm">
-            <div className="px-4 py-3 bg-[#efe8da] border-b border-[#d6cbb8] font-bold">
+          <div className="bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-hidden font-sans text-sm text-white">
+            <div className="px-4 py-3 bg-[#411a37] border-b border-[#5c274e] font-bold text-[#f9a8d4]">
               Recorded Server 335 Events ({eventSummaries.length})
             </div>
-            <div className="divide-y divide-[#d6cbb8]">
+            <div className="divide-y divide-[#5c274e]">
               {eventSummaries.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#f5efe2]"
+                  className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#3a1731]"
                 >
                   <div>
-                    <div className="font-bold text-base font-serif">{ev.name}</div>
-                    <div className="text-xs text-[#6e6257] mt-0.5">
+                    <div className="font-bold text-base font-serif text-white">{ev.name}</div>
+                    <div className="text-xs text-[#e4c7dc] mt-0.5">
                       START: {formatServerTime(ev.startAt)} · END: {formatServerTime(ev.endAt)} ·{" "}
                       {ev.snapshotCount} reading{ev.snapshotCount === 1 ? "" : "s"}
                     </div>
@@ -1289,7 +1333,7 @@ export default function LedgerClient({
                       const suffix = officerMode ? "&officer=1" : "";
                       window.location.href = `/?event=${ev.id}${suffix}`;
                     }}
-                    className="px-3 py-1.5 text-xs bg-[#3b1c26] text-white rounded font-semibold hover:bg-[#522735]"
+                    className="px-3.5 py-1.5 text-xs bg-[#f472b6] text-[#180713] rounded-lg font-bold hover:bg-[#f9a8d4]"
                   >
                     Open Ledger →
                   </button>
@@ -1300,11 +1344,11 @@ export default function LedgerClient({
         )}
 
         {activeTab === "alliances" && (
-          <div className="space-y-3 font-sans">
-            <div className="text-xs text-[#6e6257]">
+          <div className="space-y-3 font-sans text-white">
+            <div className="text-xs text-[#e4c7dc]">
               Showing all {alliances.length} tracked alliances on Server 335
             </div>
-            <div className="divide-y divide-[#d6cbb8] border border-[#d6cbb8] bg-[#faf6ee] rounded shadow-sm">
+            <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl shadow-lg">
               {alliances.map((a, idx) => {
                 const kvk = kvkByAlliance[a.allianceId];
                 const isOpen = directoryExpandedAlliance === a.allianceId;
@@ -1313,21 +1357,21 @@ export default function LedgerClient({
                   <div key={a.allianceId} className="p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <div className="font-serif font-bold text-lg">
-                          <span className="text-[#7a6e63] font-sans text-xs mr-2">
+                        <div className="font-serif font-bold text-lg text-white">
+                          <span className="text-[#f9a8d4] font-sans text-xs mr-2">
                             #{idx + 1}
                           </span>
                           [{a.tag}] {a.name}
                         </div>
-                        <div className="text-xs text-[#6e6257] mt-0.5">
-                          Might: <strong>{formatCompact(a.endMight, exactNumbers)}</strong> · Kills:{" "}
-                          <strong>{formatCompact(a.endKills, exactNumbers)}</strong> · Members:{" "}
-                          <strong>{a.endMembersCount}</strong>
+                        <div className="text-xs text-[#e4c7dc] mt-0.5">
+                          Might: <strong className="text-white">{formatCompact(a.endMight, exactNumbers)}</strong> · Kills:{" "}
+                          <strong className="text-white">{formatCompact(a.endKills, exactNumbers)}</strong> · Members:{" "}
+                          <strong className="text-white">{a.endMembersCount}</strong>
                           {kvk && kvk.kvkPoints > 0 && (
                             <>
                               {" "}
                               · KvK Score:{" "}
-                              <strong className="text-[#5a2338]">
+                              <strong className="text-[#f9a8d4]">
                                 {formatCompact(kvk.kvkPoints, exactNumbers)}
                               </strong>
                             </>
@@ -1340,17 +1384,17 @@ export default function LedgerClient({
                         onClick={() =>
                           setDirectoryExpandedAlliance(isOpen ? null : a.allianceId)
                         }
-                        className="px-3 py-1.5 text-xs border border-[#b8aa96] bg-white rounded hover:bg-[#ebe3d5]"
+                        className="px-3 py-1.5 text-xs border border-[#6b305b] bg-[#220d1c] text-white rounded-lg hover:bg-[#4a1f3f]"
                       >
                         {isOpen ? "Hide Roster ▲" : `View Full Roster (${a.endMembersCount}) ▾`}
                       </button>
                     </div>
 
                     {isOpen && (
-                      <div className="mt-3 pt-3 border-t border-[#e0d6c5] max-h-96 overflow-y-auto text-xs">
-                        <table className="w-full text-left">
+                      <div className="mt-3 pt-3 border-t border-[#5c274e] max-h-96 overflow-y-auto text-xs">
+                        <table className="w-full text-left text-white">
                           <thead>
-                            <tr className="text-[#7a6e63] border-b border-[#e0d6c5]">
+                            <tr className="text-[#f9a8d4] border-b border-[#5c274e]">
                               <th className="py-1.5">#</th>
                               <th className="py-1.5">Player</th>
                               <th className="py-1.5 text-right">Might</th>
@@ -1358,13 +1402,13 @@ export default function LedgerClient({
                               <th className="py-1.5 text-right">Event Kills Δ</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[#ece3d5]">
+                          <tbody className="divide-y divide-[#471d3c]">
                             {[...a.memberBreakdown]
                               .filter((m) => m.status !== "left")
                               .sort((x, y) => y.endMight - x.endMight)
                               .map((m, mIdx) => (
                                 <tr key={m.playerId}>
-                                  <td className="py-1.5 text-[#7a6e63]">{mIdx + 1}</td>
+                                  <td className="py-1.5 text-[#f9a8d4]">{mIdx + 1}</td>
                                   <td className="py-1.5 font-semibold">{m.playerName}</td>
                                   <td className="py-1.5 text-right">
                                     {formatCompact(m.endMight, exactNumbers)}
@@ -1372,7 +1416,7 @@ export default function LedgerClient({
                                   <td className="py-1.5 text-right">
                                     {formatCompact(m.endKills, exactNumbers)}
                                   </td>
-                                  <td className="py-1.5 text-right font-semibold text-emerald-800">
+                                  <td className="py-1.5 text-right font-semibold text-emerald-300">
                                     +{formatCompact(m.killsDelta, exactNumbers)}
                                   </td>
                                 </tr>
@@ -1389,21 +1433,21 @@ export default function LedgerClient({
         )}
 
         {activeTab === "players" && (
-          <div className="space-y-4 font-sans text-xs">
-            <div className="p-4 bg-[#faf6ee] border border-[#d6cbb8] rounded flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-4 font-sans text-xs text-white">
+            <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl flex flex-wrap items-center justify-between gap-3">
               <input
                 type="text"
                 placeholder="Search player name or alliance tag..."
                 value={playerSearch}
                 onChange={(e) => setPlayerSearch(e.target.value)}
-                className="border border-[#b8aa96] rounded px-3 py-1.5 bg-white w-full sm:w-64"
+                className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] w-full sm:w-64"
               />
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={playerAllianceFilter}
                   onChange={(e) => setPlayerAllianceFilter(e.target.value)}
-                  className="border border-[#b8aa96] rounded px-2.5 py-1.5 bg-white"
+                  className="border border-[#6b305b] rounded-lg px-2.5 py-1.5 bg-[#220d1c] text-white"
                 >
                   <option value="ALL">All Alliances ({alliances.length})</option>
                   {alliances.map((a) => (
@@ -1418,7 +1462,7 @@ export default function LedgerClient({
                   onChange={(e) =>
                     setPlayerSort(e.target.value as "might" | "kills" | "killsDelta")
                   }
-                  className="border border-[#b8aa96] rounded px-2.5 py-1.5 bg-white"
+                  className="border border-[#6b305b] rounded-lg px-2.5 py-1.5 bg-[#220d1c] text-white"
                 >
                   <option value="might">Sort by Might</option>
                   <option value="kills">Sort by Total Kills</option>
@@ -1427,14 +1471,14 @@ export default function LedgerClient({
               </div>
             </div>
 
-            <div className="text-[#6e6257]">
+            <div className="text-[#e4c7dc]">
               Showing {directoryPlayers.length.toLocaleString()} Server 335 players
             </div>
 
-            <div className="bg-[#faf6ee] border border-[#d6cbb8] rounded shadow-sm overflow-x-auto">
-              <table className="w-full text-left">
+            <div className="bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-x-auto">
+              <table className="w-full text-left text-white">
                 <thead>
-                  <tr className="bg-[#efe8da] border-b border-[#d6cbb8] text-[11px] uppercase text-[#6e6257]">
+                  <tr className="bg-[#411a37] border-b border-[#5c274e] text-[11px] uppercase text-[#f9a8d4]">
                     <th className="py-2.5 px-3">#</th>
                     <th className="py-2.5 px-3">Player</th>
                     <th className="py-2.5 px-3">Alliance</th>
@@ -1443,12 +1487,12 @@ export default function LedgerClient({
                     <th className="py-2.5 px-3 text-right">Event Kills Δ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ece3d5]">
+                <tbody className="divide-y divide-[#471d3c]">
                   {directoryPlayers.slice(0, 250).map((p, idx) => (
-                    <tr key={p.playerId} className="hover:bg-[#f5efe2]">
-                      <td className="py-2 px-3 text-[#7a6e63]">{idx + 1}</td>
+                    <tr key={p.playerId} className="hover:bg-[#3a1731]">
+                      <td className="py-2 px-3 text-[#f9a8d4]">{idx + 1}</td>
                       <td className="py-2 px-3 font-semibold">{p.playerName}</td>
-                      <td className="py-2 px-3 text-[#5a2338] font-medium">
+                      <td className="py-2 px-3 text-[#f9a8d4] font-medium">
                         [{p.allianceTag}]
                       </td>
                       <td className="py-2 px-3 text-right">
@@ -1457,7 +1501,7 @@ export default function LedgerClient({
                       <td className="py-2 px-3 text-right">
                         {formatCompact(p.endKills, exactNumbers)}
                       </td>
-                      <td className="py-2 px-3 text-right font-semibold text-emerald-800">
+                      <td className="py-2 px-3 text-right font-semibold text-emerald-300">
                         +{formatCompact(p.killsDelta, exactNumbers)}
                       </td>
                     </tr>
@@ -1465,7 +1509,7 @@ export default function LedgerClient({
                 </tbody>
               </table>
               {directoryPlayers.length > 250 && (
-                <div className="p-3 text-center text-[#6e6257] border-t border-[#d6cbb8]">
+                <div className="p-3 text-center text-[#e4c7dc] border-t border-[#5c274e]">
                   Showing top 250 matches — use search or alliance filter above to narrow down further.
                 </div>
               )}
@@ -1474,23 +1518,26 @@ export default function LedgerClient({
         )}
 
         {activeTab === "fight-clock" && (
-          <div className="space-y-4 font-sans text-sm">
-            <div className="p-4 bg-[#faf6ee] border border-[#d6cbb8] rounded">
-              <h2 className="font-serif font-bold text-xl mb-1">Server 335 Fight Clock</h2>
-              <p className="text-xs text-[#6e6257]">
-                Compare snapshot windows and fight activity across all recorded Server 335 events.
-              </p>
+          <div className="space-y-4 font-sans text-sm text-white">
+            <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl flex items-center justify-between">
+              <div>
+                <h2 className="font-serif font-bold text-xl mb-1 text-white">Server 335 Fight Clock</h2>
+                <p className="text-xs text-[#e4c7dc]">
+                  Compare snapshot windows and fight activity across all recorded Server 335 events.
+                </p>
+              </div>
+              <CuteCalicoAndSilkie className="w-24 h-12 shrink-0" />
             </div>
 
-            <div className="divide-y divide-[#d6cbb8] border border-[#d6cbb8] bg-[#faf6ee] rounded">
+            <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl">
               {eventSummaries.map((ev) => (
                 <div
                   key={ev.id}
                   className="p-4 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
-                    <div className="font-serif font-bold text-base">{ev.name}</div>
-                    <div className="text-xs text-[#6e6257] mt-0.5">
+                    <div className="font-serif font-bold text-base text-white">{ev.name}</div>
+                    <div className="text-xs text-[#e4c7dc] mt-0.5">
                       Window: {formatServerTime(ev.startAt)} → {formatServerTime(ev.endAt)} UTC (
                       {ev.snapshotCount} readings)
                     </div>
@@ -1501,7 +1548,7 @@ export default function LedgerClient({
                       const suffix = officerMode ? "&officer=1" : "";
                       window.location.href = `/?event=${ev.id}${suffix}`;
                     }}
-                    className="px-3 py-1.5 text-xs border border-[#b8aa96] bg-white rounded hover:bg-[#ebe3d5]"
+                    className="px-3.5 py-1.5 text-xs bg-[#f472b6] text-[#180713] rounded-lg font-bold hover:bg-[#f9a8d4]"
                   >
                     View Pulse &amp; Timeline →
                   </button>
@@ -1512,9 +1559,13 @@ export default function LedgerClient({
         )}
       </main>
 
-      <footer className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 border-t border-[#d6cbb8] text-xs font-sans text-[#6e6257] flex flex-wrap justify-between items-center gap-3">
-        <div>
-          Server 335 · Event Ledger · Fan-made community tracker for Last Asylum: Plague.
+      {/* Deep Plum Footer */}
+      <footer className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 border-t border-[#5c274e] text-xs font-sans text-[#e4c7dc] flex flex-wrap justify-between items-center gap-3">
+        <div className="flex items-center gap-2">
+          <CuteLighthouse className="w-5 h-5" />
+          <span>
+            Server 335 · Event Ledger · Fan-made community tracker for Last Asylum: Plague.
+          </span>
         </div>
         <button
           type="button"
@@ -1522,7 +1573,7 @@ export default function LedgerClient({
             setOfficerMode((prev) => !prev);
             setShowUpload((prev) => !prev);
           }}
-          className="opacity-25 hover:opacity-80 transition-opacity"
+          className="opacity-30 hover:opacity-90 transition-opacity text-white"
           title="Officer controls"
         >
           •

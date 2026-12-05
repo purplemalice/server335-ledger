@@ -13,7 +13,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="h-full antialiased scroll-smooth">
-      <body className="min-h-full flex flex-col bg-[#f4efe6] text-[#2c2520]">
+      <body className="min-h-full flex flex-col bg-[#220d1c] text-white">
         {children}
       </body>
     </html>
