@@ -81,6 +81,7 @@ export default function LedgerClient({
   timelineSnapshots?: SnapshotTimelineItem[];
 }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("ledger");
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [exactNumbers, setExactNumbers] = useState(false);
   const [expandedAlliance, setExpandedAlliance] = useState<string | null>(null);
   const [splitPopover, setSplitPopover] = useState<string | null>(null);
@@ -121,6 +122,10 @@ export default function LedgerClient({
       setOfficerMode(true);
       setShowUpload(true);
     }
+    const pParam = params.get("player");
+    if (pParam) {
+      setSelectedPlayerId(pParam);
+    }
 
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "l") {
@@ -133,6 +138,21 @@ export default function LedgerClient({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  function openPlayerPage(playerId: string) {
+    setSelectedPlayerId(playerId);
+    const url = new URL(window.location.href);
+    url.searchParams.set("player", playerId);
+    window.history.pushState({}, "", url.toString());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closePlayerPage() {
+    setSelectedPlayerId(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("player");
+    window.history.pushState({}, "", url.toString());
+  }
 
   async function handleLastAsylumSync() {
     if (!adminPassword.trim()) {
@@ -247,6 +267,55 @@ export default function LedgerClient({
     }
     return list;
   }, [alliances]);
+
+  // Selected Player Profile Data
+  const selectedPlayerProfile = useMemo(() => {
+    if (!selectedPlayerId) return null;
+    const member = allMembersFlat.find((m) => m.playerId === selectedPlayerId);
+    if (!member) return null;
+
+    const activeSortedByMight = allMembersFlat
+      .filter((m) => m.status !== "left")
+      .sort((a, b) => b.endMight - a.endMight);
+    const serverMightRank =
+      activeSortedByMight.findIndex((m) => m.playerId === selectedPlayerId) + 1;
+
+    const activeSortedByKills = allMembersFlat
+      .filter((m) => m.status !== "left")
+      .sort((a, b) => b.endKills - a.endKills);
+    const serverKillsRank =
+      activeSortedByKills.findIndex((m) => m.playerId === selectedPlayerId) + 1;
+
+    const allianceMembersSorted = activeSortedByMight.filter(
+      (m) => m.allianceTag === member.allianceTag
+    );
+    const allianceRank =
+      allianceMembersSorted.findIndex((m) => m.playerId === selectedPlayerId) + 1;
+
+    const history = timelineSnapshots.map((snap, idx) => {
+      const r = snap.readings.find((item) => item.playerId === selectedPlayerId);
+      const prevSnap = idx > 0 ? timelineSnapshots[idx - 1] : null;
+      const prevR = prevSnap?.readings.find((item) => item.playerId === selectedPlayerId);
+      return {
+        snapId: snap.id,
+        label: snap.label,
+        capturedAt: snap.capturedAt,
+        might: r?.might ?? null,
+        kills: r?.kills ?? null,
+        mightStepDelta: r && prevR ? r.might - prevR.might : 0,
+        killsStepDelta: r && prevR ? r.kills - prevR.kills : 0,
+      };
+    });
+
+    return {
+      ...member,
+      serverMightRank,
+      serverKillsRank,
+      allianceRank,
+      allianceTotalMembers: allianceMembersSorted.length,
+      history,
+    };
+  }, [selectedPlayerId, allMembersFlat, timelineSnapshots]);
 
   const biggestChanges = useMemo(() => {
     const stayedMembers = allMembersFlat.filter((m) => m.status === "stayed");
@@ -392,6 +461,9 @@ export default function LedgerClient({
             setOfficerMode((prev) => !prev);
             setShowUpload((prev) => !prev);
           }}
+          onClick={() => {
+            if (selectedPlayerId) closePlayerPage();
+          }}
           className="flex items-center gap-2.5 font-bold tracking-wide text-base sm:text-lg select-none cursor-pointer"
         >
           <CuteLighthouse className="w-9 h-9 shrink-0" />
@@ -406,7 +478,10 @@ export default function LedgerClient({
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-sans text-xs">
           <button
             type="button"
-            onClick={() => setActiveTab("players")}
+            onClick={() => {
+              closePlayerPage();
+              setActiveTab("players");
+            }}
             className="px-3 py-1.5 rounded-lg bg-[#33142b] hover:bg-[#471d3c] text-white border border-[#6b305b] flex items-center gap-1.5 transition"
           >
             <span>🔍 Players</span>
@@ -466,9 +541,12 @@ export default function LedgerClient({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                closePlayerPage();
+                setActiveTab(tab.id);
+              }}
               className={`py-3 border-b-2 whitespace-nowrap transition-colors ${
-                activeTab === tab.id
+                !selectedPlayerId && activeTab === tab.id
                   ? "border-[#f472b6] font-bold text-white"
                   : "border-transparent text-[#e4c7dc] hover:text-white"
               }`}
@@ -585,416 +663,1041 @@ export default function LedgerClient({
           <CuteCalicoAndSilkie className="w-28 h-14 shrink-0" />
         </div>
 
-        {/* ==================== TAB 1: LEDGER ==================== */}
-        {activeTab === "ledger" && (
-          <div>
-            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#5c274e]">
-              <div>
-                <h2 className="text-2xl font-bold text-white">
-                  {currentEventObj?.name || "No Events Recorded Yet"}
-                </h2>
-                <p className="text-xs font-sans text-[#e4c7dc] mt-1">
-                  Server 335 · {alliances.length} alliances ·{" "}
-                  {allMembersFlat.filter((m) => m.status !== "left").length} tracked members
-                </p>
+        {/* ==================== DEDICATED PLAYER PROFILE PAGE ==================== */}
+        {selectedPlayerProfile ? (
+          <div className="space-y-6 font-sans text-white">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={closePlayerPage}
+                className="px-3.5 py-1.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-xs font-semibold hover:bg-[#411a37] flex items-center gap-1.5"
+              >
+                <span>← Back to {activeTab === "ledger" ? "Ledger" : activeTab}</span>
+              </button>
+
+              <label className="px-3 py-1.5 border border-[#6b305b] bg-[#33142b] text-white rounded-lg flex items-center gap-2 cursor-pointer text-xs">
+                <input
+                  type="checkbox"
+                  checked={exactNumbers}
+                  onChange={(e) => setExactNumbers(e.target.checked)}
+                  className="accent-[#f472b6]"
+                />
+                <span>Exact numbers</span>
+              </label>
+            </div>
+
+            {/* Player Hero Card */}
+            <div className="p-6 bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-[#f9a8d4] font-bold">
+                    Server 335 Player Profile · ID {selectedPlayerProfile.playerId}
+                  </div>
+                  <h2 className="text-3xl font-serif font-bold text-white mt-1">
+                    {selectedPlayerProfile.playerName}
+                  </h2>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#e4c7dc]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tag = selectedPlayerProfile.allianceTag;
+                        closePlayerPage();
+                        setDirectoryExpandedAlliance(tag);
+                        setActiveTab("alliances");
+                      }}
+                      className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#6b305b] text-[#f9a8d4] font-bold hover:bg-[#522146]"
+                    >
+                      [{selectedPlayerProfile.allianceTag}] {selectedPlayerProfile.allianceName} →
+                    </button>
+                    <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
+                      Server Might Rank: <strong>#{selectedPlayerProfile.serverMightRank}</strong>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
+                      Server Kills Rank: <strong>#{selectedPlayerProfile.serverKillsRank}</strong>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
+                      Alliance Rank: <strong>#{selectedPlayerProfile.allianceRank}</strong> of{" "}
+                      {selectedPlayerProfile.allianceTotalMembers}
+                    </span>
+                  </div>
+                </div>
+                <CuteBlackCat className="w-14 h-14 shrink-0" />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 font-sans text-xs">
-                <button
-                  type="button"
-                  onClick={() => setShowComparePicker(!showComparePicker)}
-                  className={`px-3 py-1.5 border rounded-lg font-medium flex items-center gap-1.5 transition ${
-                    compareEventId
-                      ? "bg-[#f472b6] text-[#180713] border-[#f472b6] font-bold"
-                      : "bg-[#33142b] text-white border-[#6b305b] hover:bg-[#411a37]"
-                  }`}
-                >
-                  <span>⇄ Compare</span>
-                </button>
+              {/* 4 Stat Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
+                <div className="p-3.5 bg-[#220d1c] border border-[#5c274e] rounded-xl">
+                  <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+                    Current Might
+                  </div>
+                  <div className="text-xl font-bold text-white mt-1">
+                    {formatCompact(selectedPlayerProfile.endMight, exactNumbers)}
+                  </div>
+                </div>
 
-                <label className="px-3 py-1.5 border border-[#6b305b] bg-[#33142b] text-white rounded-lg flex items-center gap-2 cursor-pointer hover:bg-[#411a37]">
-                  <input
-                    type="checkbox"
-                    checked={exactNumbers}
-                    onChange={(e) => setExactNumbers(e.target.checked)}
-                    className="accent-[#f472b6]"
-                  />
-                  <span>Exact numbers</span>
-                </label>
+                <div className="p-3.5 bg-[#220d1c] border border-[#5c274e] rounded-xl">
+                  <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+                    Event Might Δ
+                  </div>
+                  <div
+                    className={`text-xl font-bold mt-1 ${
+                      selectedPlayerProfile.mightDelta < 0
+                        ? "text-rose-300"
+                        : selectedPlayerProfile.mightDelta > 0
+                        ? "text-emerald-300"
+                        : "text-white"
+                    }`}
+                  >
+                    {selectedPlayerProfile.mightDelta >= 0 ? "+" : ""}
+                    {formatCompact(selectedPlayerProfile.mightDelta, exactNumbers)}
+                  </div>
+                </div>
+
+                <div className="p-3.5 bg-[#220d1c] border border-[#5c274e] rounded-xl">
+                  <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+                    Total Kills
+                  </div>
+                  <div className="text-xl font-bold text-white mt-1">
+                    {formatCompact(selectedPlayerProfile.endKills, exactNumbers)}
+                  </div>
+                </div>
+
+                <div className="p-3.5 bg-[#220d1c] border border-[#5c274e] rounded-xl">
+                  <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+                    Event Kills Δ
+                  </div>
+                  <div className="text-xl font-bold text-emerald-300 mt-1">
+                    +{formatCompact(selectedPlayerProfile.killsDelta, exactNumbers)}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {showComparePicker && (
-              <div className="mt-3 p-3 bg-[#33142b] border border-[#6b305b] rounded-xl font-sans text-xs flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-white">Compare against:</span>
-                  <select
-                    value={compareEventId ?? ""}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const suffix = officerMode ? "&officer=1" : "";
-                      window.location.href = val
-                        ? `/?event=${selectedEventId}&compare=${val}${suffix}`
-                        : `/?event=${selectedEventId}${suffix}`;
-                    }}
-                    className="border border-[#6b305b] rounded-lg px-2.5 py-1 bg-[#220d1c] text-white"
-                  >
-                    <option value="">-- Select another event --</option>
-                    {events
-                      .filter((ev) => ev.id !== selectedEventId)
-                      .map((ev) => (
-                        <option key={ev.id} value={ev.id}>
-                          {ev.name}
-                        </option>
-                      ))}
-                  </select>
+            {/* Event Snapshot Readings Table for this Player */}
+            <div className="bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg overflow-hidden">
+              <div className="px-5 py-3 bg-[#411a37] border-b border-[#5c274e] font-bold text-sm text-[#f9a8d4]">
+                Readings in {currentEventObj?.name || "Current Event"} ({selectedPlayerProfile.history.length})
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-white">
+                  <thead>
+                    <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px]">
+                      <th className="py-2.5 px-4">Time (UTC)</th>
+                      <th className="py-2.5 px-4">Snapshot</th>
+                      <th className="py-2.5 px-4 text-right">Might</th>
+                      <th className="py-2.5 px-4 text-right">Interval Might Δ</th>
+                      <th className="py-2.5 px-4 text-right">Kills</th>
+                      <th className="py-2.5 px-4 text-right">Interval Kills Δ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#471d3c]">
+                    {selectedPlayerProfile.history.map((h) => (
+                      <tr key={h.snapId} className="hover:bg-[#3a1731]">
+                        <td className="py-2.5 px-4 text-[#e4c7dc]">
+                          {formatServerTime(h.capturedAt)}
+                        </td>
+                        <td className="py-2.5 px-4 uppercase font-semibold">{h.label}</td>
+                        <td className="py-2.5 px-4 text-right font-medium">
+                          {h.might !== null ? formatCompact(h.might, exactNumbers) : "—"}
+                        </td>
+                        <td
+                          className={`py-2.5 px-4 text-right ${
+                            h.mightStepDelta < 0
+                              ? "text-rose-300"
+                              : h.mightStepDelta > 0
+                              ? "text-emerald-300"
+                              : "text-[#e4c7dc]"
+                          }`}
+                        >
+                          {h.mightStepDelta >= 0 ? "+" : ""}
+                          {formatCompact(h.mightStepDelta, exactNumbers)}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-medium">
+                          {h.kills !== null ? formatCompact(h.kills, exactNumbers) : "—"}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-bold text-emerald-300">
+                          +{formatCompact(h.killsStepDelta, exactNumbers)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* ==================== TAB 1: LEDGER ==================== */}
+            {activeTab === "ledger" && (
+              <div>
+                <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[#5c274e]">
+                  <div>
+                    <h2 className="text-2xl font-bold text-white">
+                      {currentEventObj?.name || "No Events Recorded Yet"}
+                    </h2>
+                    <p className="text-xs font-sans text-[#e4c7dc] mt-1">
+                      Server 335 · {alliances.length} alliances ·{" "}
+                      {allMembersFlat.filter((m) => m.status !== "left").length} tracked members
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 font-sans text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setShowComparePicker(!showComparePicker)}
+                      className={`px-3 py-1.5 border rounded-lg font-medium flex items-center gap-1.5 transition ${
+                        compareEventId
+                          ? "bg-[#f472b6] text-[#180713] border-[#f472b6] font-bold"
+                          : "bg-[#33142b] text-white border-[#6b305b] hover:bg-[#411a37]"
+                      }`}
+                    >
+                      <span>⇄ Compare</span>
+                    </button>
+
+                    <label className="px-3 py-1.5 border border-[#6b305b] bg-[#33142b] text-white rounded-lg flex items-center gap-2 cursor-pointer hover:bg-[#411a37]">
+                      <input
+                        type="checkbox"
+                        checked={exactNumbers}
+                        onChange={(e) => setExactNumbers(e.target.checked)}
+                        className="accent-[#f472b6]"
+                      />
+                      <span>Exact numbers</span>
+                    </label>
+                  </div>
                 </div>
-                {compareEventId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const suffix = officerMode ? "&officer=1" : "";
-                      window.location.href = `/?event=${selectedEventId}${suffix}`;
-                    }}
-                    className="text-[#f9a8d4] underline"
-                  >
-                    Clear comparison
-                  </button>
+
+                {showComparePicker && (
+                  <div className="mt-3 p-3 bg-[#33142b] border border-[#6b305b] rounded-xl font-sans text-xs flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-white">Compare against:</span>
+                      <select
+                        value={compareEventId ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const suffix = officerMode ? "&officer=1" : "";
+                          window.location.href = val
+                            ? `/?event=${selectedEventId}&compare=${val}${suffix}`
+                            : `/?event=${selectedEventId}${suffix}`;
+                        }}
+                        className="border border-[#6b305b] rounded-lg px-2.5 py-1 bg-[#220d1c] text-white"
+                      >
+                        <option value="">-- Select another event --</option>
+                        {events
+                          .filter((ev) => ev.id !== selectedEventId)
+                          .map((ev) => (
+                            <option key={ev.id} value={ev.id}>
+                              {ev.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    {compareEventId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const suffix = officerMode ? "&officer=1" : "";
+                          window.location.href = `/?event=${selectedEventId}${suffix}`;
+                        }}
+                        className="text-[#f9a8d4] underline"
+                      >
+                        Clear comparison
+                      </button>
+                    )}
+                  </div>
                 )}
+
+                <div className="py-4 space-y-3 border-b border-[#5c274e] font-sans text-xs">
+                  <div className="font-serif italic text-sm text-[#f9a8d4]">
+                    KvK results &amp; event breakdown
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href="#biggest-changes"
+                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                    >
+                      Biggest changes ↓
+                    </a>
+                    <a
+                      href="#kills-by-time"
+                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                    >
+                      Kills by time ↓
+                    </a>
+                    <a
+                      href="#server-pulse"
+                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
+                    >
+                      Server pulse ↓
+                    </a>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 text-[#e4c7dc] pt-1">
+                    {endSnap && (
+                      <span className="px-2.5 py-1 bg-[#33142b] border border-[#5c274e] rounded-lg text-white">
+                        ✓ Last updated at {formatServerTime(endSnap.capturedAt)} UTC
+                      </span>
+                    )}
+                    {startSnap && endSnap && (
+                      <span>
+                        <strong className="text-white">START</strong>{" "}
+                        {formatServerTime(startSnap.capturedAt)} →{" "}
+                        <strong className="text-white">END</strong>{" "}
+                        {formatServerTime(endSnap.capturedAt)} UTC (
+                        {timelineSnapshots.length} reading
+                        {timelineSnapshots.length === 1 ? "" : "s"})
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-4 text-[11px] text-[#e4c7dc]">
+                    <span>▲ Up</span>
+                    <span>▼ Down</span>
+                    <span>= Same</span>
+                    <span># Rank</span>
+                    <span>
+                      * Includes member changes: tap <strong className="text-white">*</strong> for the split
+                    </span>
+                  </div>
+                </div>
+
+                {alliances.length === 0 ? (
+                  <div className="my-6 p-8 text-center bg-[#33142b] border border-[#5c274e] rounded-xl text-[#e4c7dc]">
+                    No snapshot data found for Server 335 yet.
+                  </div>
+                ) : (
+                  <div className="mt-4 bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-hidden">
+                    <div className="grid grid-cols-12 px-4 py-3 bg-[#411a37] border-b border-[#5c274e] font-sans text-[11px] font-bold uppercase tracking-wider text-[#f9a8d4]">
+                      <div className="col-span-5">Alliance</div>
+                      <div className="col-span-3 text-right">Might</div>
+                      <div className="col-span-2 text-right">Kills</div>
+                      <div className="col-span-2 text-right">Members</div>
+                    </div>
+
+                    <div className="divide-y divide-[#5c274e]">
+                      {alliances.map((a, idx) => {
+                        const hasRosterChange = a.membersJoined > 0 || a.membersLeft > 0;
+                        const memberNetDelta = a.membersJoined - a.membersLeft;
+                        const memberPct =
+                          a.startMembersCount > 0
+                            ? ((memberNetDelta / a.startMembersCount) * 100).toFixed(1)
+                            : "0.0";
+                        const mightPct =
+                          a.startMight > 0
+                            ? ((a.totalMightDelta / a.startMight) * 100).toFixed(1)
+                            : "0.0";
+                        const kvk = kvkByAlliance[a.allianceId];
+                        const comp = compareAlliances?.find((c) => c.allianceId === a.allianceId);
+
+                        return (
+                          <div key={a.allianceId} className="p-4 hover:bg-[#3a1731] transition-colors">
+                            <div className="grid grid-cols-12 items-start gap-2">
+                              <div className="col-span-5">
+                                <div className="font-bold text-base leading-snug text-white">
+                                  <span className="text-[#f9a8d4] font-sans text-xs mr-2">
+                                    #{idx + 1} =
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDirectoryExpandedAlliance(a.allianceId);
+                                      setActiveTab("alliances");
+                                    }}
+                                    className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left text-white"
+                                  >
+                                    [{a.tag}] {a.name}
+                                  </button>
+                                </div>
+
+                                {kvk && (kvk.kvkPoints > 0 || kvk.battlePoints > 0) && (
+                                  <div className="mt-1.5 flex flex-wrap gap-1.5 font-sans text-[11px] text-white">
+                                    {kvk.kvkPoints > 0 && (
+                                      <span className="bg-[#4a1f3f] border border-[#7c376a] px-2 py-0.5 rounded-md">
+                                        KvK{kvk.kvkRank ? ` #${kvk.kvkRank}` : ""}:{" "}
+                                        <strong>{formatCompact(kvk.kvkPoints, exactNumbers)}</strong> pts
+                                      </span>
+                                    )}
+                                    {kvk.battlePoints > 0 && (
+                                      <span className="bg-[#4a1f3f] border border-[#7c376a] px-2 py-0.5 rounded-md">
+                                        Battle:{" "}
+                                        <strong>{formatCompact(kvk.battlePoints, exactNumbers)}</strong>
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+
+                                <div className="mt-1.5 font-sans text-xs text-[#e4c7dc]">
+                                  {a.activeKillersCount} of {a.endMembersCount} members gained kills ·{" "}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedAlliance(
+                                        expandedAlliance === a.allianceId ? null : a.allianceId
+                                      )
+                                    }
+                                    className="underline text-[#f9a8d4] hover:text-white"
+                                  >
+                                    {expandedAlliance === a.allianceId
+                                      ? "Hide members ▲"
+                                      : "Per-member kills →"}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="col-span-3 text-right font-sans">
+                                <div className="font-bold text-sm text-white">
+                                  {formatCompact(a.endMight, exactNumbers)}
+                                </div>
+                                <div
+                                  className={`text-xs ${
+                                    a.totalMightDelta < 0
+                                      ? "text-rose-300"
+                                      : a.totalMightDelta > 0
+                                      ? "text-emerald-300"
+                                      : "text-[#e4c7dc]"
+                                  }`}
+                                >
+                                  {a.totalMightDelta > 0 ? "▲ +" : a.totalMightDelta < 0 ? "▼ " : "= "}
+                                  {formatCompact(a.totalMightDelta, exactNumbers)} ({mightPct}%)
+                                  {hasRosterChange && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSplitPopover(
+                                          splitPopover === a.allianceId ? null : a.allianceId
+                                        )
+                                      }
+                                      className="ml-1 px-1.5 bg-[#5c274e] rounded font-bold text-white"
+                                    >
+                                      *
+                                    </button>
+                                  )}
+                                </div>
+                                {comp && (
+                                  <div className="text-[11px] text-[#e4c7dc] mt-0.5">
+                                    vs {formatCompact(comp.totalMightDelta, exactNumbers)}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="col-span-2 text-right font-sans">
+                                <div className="font-bold text-sm text-white">
+                                  {formatCompact(a.endKills, exactNumbers)}
+                                </div>
+                                <div
+                                  className={`text-xs ${
+                                    a.organicKillsDelta > 0 ? "text-emerald-300" : "text-[#e4c7dc]"
+                                  }`}
+                                >
+                                  {a.organicKillsDelta > 0 ? "▲ +" : "= "}
+                                  {formatCompact(a.organicKillsDelta, exactNumbers)}
+                                  {hasRosterChange && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSplitPopover(
+                                          splitPopover === a.allianceId ? null : a.allianceId
+                                        )
+                                      }
+                                      className="ml-1 px-1.5 bg-[#5c274e] rounded font-bold text-white"
+                                    >
+                                      *
+                                    </button>
+                                  )}
+                                </div>
+                                {comp && (
+                                  <div className="text-[11px] text-[#e4c7dc] mt-0.5">
+                                    vs +{formatCompact(comp.organicKillsDelta, exactNumbers)}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="col-span-2 text-right font-sans">
+                                <div className="font-bold text-sm text-white">{a.endMembersCount}</div>
+                                <div
+                                  className={`text-xs ${
+                                    memberNetDelta > 0
+                                      ? "text-emerald-300"
+                                      : memberNetDelta < 0
+                                      ? "text-rose-300"
+                                      : "text-[#e4c7dc]"
+                                  }`}
+                                >
+                                  {memberNetDelta > 0
+                                    ? `▲ +${memberNetDelta} (${memberPct}%)`
+                                    : memberNetDelta < 0
+                                    ? `▼ ${memberNetDelta} (${memberPct}%)`
+                                    : "= 0"}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedAlliance(
+                                      expandedAlliance === a.allianceId ? null : a.allianceId
+                                    )
+                                  }
+                                  className="mt-1.5 px-2.5 py-1 text-xs border border-[#6b305b] rounded-lg bg-[#220d1c] text-white hover:bg-[#4a1f3f]"
+                                >
+                                  {expandedAlliance === a.allianceId ? "Details ▲" : "Details ▾"}
+                                </button>
+                              </div>
+                            </div>
+
+                            {hasRosterChange && splitPopover === a.allianceId && (
+                              <div className="mt-3 p-3.5 bg-[#220d1c] border border-[#6b305b] rounded-xl font-sans text-xs grid grid-cols-1 sm:grid-cols-2 gap-4 text-white">
+                                <div>
+                                  <div className="font-bold text-[#f9a8d4] mb-1">Might split</div>
+                                  <div className="flex justify-between">
+                                    <span>Total change:</span>
+                                    <span>{formatCompact(a.totalMightDelta, exactNumbers)}</span>
+                                  </div>
+                                  {a.membersJoined > 0 && (
+                                    <div className="flex justify-between text-emerald-300">
+                                      <span>Came in with {a.membersJoined} who joined:</span>
+                                      <span>+{formatCompact(a.joinedMightDelta, exactNumbers)}</span>
+                                    </div>
+                                  )}
+                                  {a.membersLeft > 0 && (
+                                    <div className="flex justify-between text-rose-300">
+                                      <span>Went with {a.membersLeft} who left:</span>
+                                      <span>{formatCompact(a.leftMightDelta, exactNumbers)}</span>
+                                    </div>
+                                  )}
+                                  <div className="flex justify-between font-bold border-t border-[#5c274e] mt-1 pt-1">
+                                    <span>Without them (organic):</span>
+                                    <span>{formatCompact(a.organicMightDelta, exactNumbers)}</span>
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <div className="font-bold text-[#f9a8d4] mb-1">Kills split</div>
+                                  <div className="flex justify-between font-bold">
+                                    <span>Gained by members in both readings:</span>
+                                    <span className="text-emerald-300">
+                                      +{formatCompact(a.organicKillsDelta, exactNumbers)}
+                                    </span>
+                                  </div>
+                                  {a.membersJoined > 0 && (
+                                    <div className="flex justify-between text-[#e4c7dc]">
+                                      <span>Came in with {a.membersJoined} who joined:</span>
+                                      <span>+{formatCompact(a.joinedKillsDelta, exactNumbers)}</span>
+                                    </div>
+                                  )}
+                                  {a.membersLeft > 0 && (
+                                    <div className="flex justify-between text-[#e4c7dc]">
+                                      <span>Went with {a.membersLeft} who left:</span>
+                                      <span>{formatCompact(a.leftKillsDelta, exactNumbers)}</span>
+                                    </div>
+                                  )}
+                                  <div className="flex justify-between border-t border-[#5c274e] mt-1 pt-1">
+                                    <span>Change in Total kills:</span>
+                                    <span>{formatCompact(a.totalKillsDelta, exactNumbers)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            {expandedAlliance === a.allianceId && (
+                              <div className="mt-3 pt-3 border-t border-[#5c274e] max-h-80 overflow-y-auto font-sans text-xs">
+                                <table className="w-full text-left text-white">
+                                  <thead>
+                                    <tr className="text-[#f9a8d4] border-b border-[#5c274e]">
+                                      <th className="py-1.5">Member</th>
+                                      <th className="py-1.5">Status</th>
+                                      <th className="py-1.5 text-right">Might</th>
+                                      <th className="py-1.5 text-right">Might Δ</th>
+                                      <th className="py-1.5 text-right">Kills</th>
+                                      <th className="py-1.5 text-right">Kills Δ</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#471d3c]">
+                                    {a.memberBreakdown.map((m) => (
+                                      <tr key={m.playerId}>
+                                        <td className="py-1.5 font-medium">
+                                          <button
+                                            type="button"
+                                            onClick={() => openPlayerPage(m.playerId)}
+                                            className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
+                                          >
+                                            {m.playerName}
+                                          </button>
+                                        </td>
+                                        <td className="py-1.5 capitalize text-[#e4c7dc]">{m.status}</td>
+                                        <td className="py-1.5 text-right text-white">
+                                          {formatCompact(m.endMight, exactNumbers)}
+                                        </td>
+                                        <td
+                                          className={`py-1.5 text-right ${
+                                            m.mightDelta < 0
+                                              ? "text-rose-300"
+                                              : m.mightDelta > 0
+                                              ? "text-emerald-300"
+                                              : "text-[#e4c7dc]"
+                                          }`}
+                                        >
+                                          {m.mightDelta >= 0 ? "+" : ""}
+                                          {formatCompact(m.mightDelta, exactNumbers)}
+                                        </td>
+                                        <td className="py-1.5 text-right text-white">
+                                          {formatCompact(m.endKills, exactNumbers)}
+                                        </td>
+                                        <td className="py-1.5 text-right font-semibold text-emerald-300">
+                                          +{formatCompact(m.killsDelta, exactNumbers)}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {alliances.length > 0 && (
+                  <section id="biggest-changes" className="mt-10 pt-6 border-t border-[#5c274e]">
+                    <div className="flex items-center justify-between mb-3">
+                      <h2 className="text-xl font-bold text-white">Biggest changes in this event</h2>
+                      <CuteBlackCat className="w-10 h-10" />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 font-sans text-xs mb-4">
+                      {(
+                        [
+                          { id: "might-up", label: "MIGHT ▲ Up" },
+                          { id: "might-down", label: "MIGHT ▼ Down" },
+                          { id: "kills-up", label: "KILLS ▲ Up" },
+                        ] as const
+                      ).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setChangeTab(t.id)}
+                          className={`px-3.5 py-1.5 rounded-lg border font-bold transition ${
+                            changeTab === t.id
+                              ? "bg-[#f472b6] text-[#180713] border-[#f472b6]"
+                              : "bg-[#33142b] text-white border-[#6b305b] hover:bg-[#411a37]"
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 shadow">
+                        <h3 className="font-bold text-base mb-2 border-b border-[#5c274e] pb-1.5 text-[#f9a8d4]">
+                          Alliances
+                        </h3>
+                        <ol className="space-y-2 font-sans text-xs text-white">
+                          {biggestChanges.topAlliances.map((a, i) => {
+                            const val =
+                              changeTab === "kills-up" ? a.organicKillsDelta : a.organicMightDelta;
+                            return (
+                              <li key={a.allianceId} className="flex items-center justify-between">
+                                <span>
+                                  <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDirectoryExpandedAlliance(a.allianceId);
+                                      setActiveTab("alliances");
+                                    }}
+                                    className="font-semibold underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
+                                  >
+                                    [{a.tag}] {a.name}
+                                  </button>
+                                </span>
+                                <span
+                                  className={`font-bold ${
+                                    val < 0 ? "text-rose-300" : "text-emerald-300"
+                                  }`}
+                                >
+                                  {val >= 0 ? "▲ +" : "▼ "}
+                                  {formatCompact(val, exactNumbers)}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+
+                      <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 shadow">
+                        <h3 className="font-bold text-base mb-2 border-b border-[#5c274e] pb-1.5 text-[#f9a8d4]">
+                          Members
+                        </h3>
+                        <ol className="space-y-2 font-sans text-xs text-white">
+                          {biggestChanges.topMembers.map((m, i) => {
+                            const val = changeTab === "kills-up" ? m.killsDelta : m.mightDelta;
+                            return (
+                              <li key={m.playerId} className="flex items-center justify-between gap-2">
+                                <span className="truncate">
+                                  <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
+                                  <button
+                                    type="button"
+                                    onClick={() => openPlayerPage(m.playerId)}
+                                    className="font-semibold underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
+                                  >
+                                    {m.playerName}
+                                  </button>{" "}
+                                  <span className="text-[#e4c7dc]">[{m.allianceTag}]</span>
+                                </span>
+                                <span
+                                  className={`font-bold whitespace-nowrap ${
+                                    val < 0 ? "text-rose-300" : "text-emerald-300"
+                                  }`}
+                                >
+                                  {val >= 0 ? "▲ +" : "▼ "}
+                                  {formatCompact(val, exactNumbers)}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {timelineSnapshots.length > 0 && (
+                  <section id="kills-by-time" className="mt-10 pt-6 border-t border-[#5c274e]">
+                    <h2 className="text-xl font-bold text-white">Server kills by time</h2>
+                    <p className="text-xs font-sans text-[#e4c7dc] mt-1 mb-3">
+                      Pick two readings of this event to see the kills gained between them.
+                    </p>
+
+                    <div className="flex flex-wrap gap-2 font-sans text-xs mb-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFromSnapIdx(0);
+                          setToSnapIdx(timelineSnapshots.length - 1);
+                          setTimePage(1);
+                        }}
+                        className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37]"
+                      >
+                        Whole Event (Start → End)
+                      </button>
+                      {timelineSnapshots.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFromSnapIdx(timelineSnapshots.length - 2);
+                            setToSnapIdx(timelineSnapshots.length - 1);
+                            setTimePage(1);
+                          }}
+                          className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37]"
+                        >
+                          Latest Interval
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 font-sans text-xs mb-4">
+                      <label className="flex items-center gap-1.5">
+                        <span className="font-bold text-[#f9a8d4]">FROM</span>
+                        <select
+                          value={fromSnapIdx}
+                          onChange={(e) => {
+                            setFromSnapIdx(Number(e.target.value));
+                            setTimePage(1);
+                          }}
+                          className="border border-[#6b305b] bg-[#33142b] text-white rounded-lg px-2.5 py-1.5"
+                        >
+                          {timelineSnapshots.map((s, idx) => (
+                            <option key={s.id} value={idx}>
+                              {formatServerTime(s.capturedAt)} · {s.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="flex items-center gap-1.5">
+                        <span className="font-bold text-[#f9a8d4]">TO</span>
+                        <select
+                          value={toSnapIdx}
+                          onChange={(e) => {
+                            setToSnapIdx(Number(e.target.value));
+                            setTimePage(1);
+                          }}
+                          className="border border-[#6b305b] bg-[#33142b] text-white rounded-lg px-2.5 py-1.5"
+                        >
+                          {timelineSnapshots.map((s, idx) => (
+                            <option key={s.id} value={idx}>
+                              {formatServerTime(s.capturedAt)} · {s.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3 mb-4 font-sans">
+                      <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
+                        <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+                          Kills Gained
+                        </div>
+                        <div className="text-lg sm:text-xl font-bold text-emerald-300 mt-0.5">
+                          {formatCompact(killsByTimeData.totalKills, exactNumbers)}
+                        </div>
+                      </div>
+                      <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
+                        <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+                          Members Counted
+                        </div>
+                        <div className="text-lg sm:text-xl font-bold text-white mt-0.5">
+                          {killsByTimeData.membersCounted.toLocaleString()}
+                        </div>
+                      </div>
+                      <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
+                        <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+                          Alliances Counted
+                        </div>
+                        <div className="text-lg sm:text-xl font-bold text-white mt-0.5">
+                          {killsByTimeData.alliancesCounted}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 font-sans text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <input
+                          type="text"
+                          placeholder="Search members or alliance tag..."
+                          value={timeMemberSearch}
+                          onChange={(e) => {
+                            setTimeMemberSearch(e.target.value);
+                            setTimePage(1);
+                          }}
+                          className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] w-full sm:w-72"
+                        />
+                        <span className="text-[#e4c7dc]">
+                          Showing {pagedTimeRows.length} of {filteredTimeRows.length} players
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-[#471d3c]">
+                        {pagedTimeRows.map((row, idx) => {
+                          const rank = (timePage - 1) * pageSize + idx + 1;
+                          return (
+                            <div
+                              key={row.playerId}
+                              className="py-2 flex items-center justify-between gap-2"
+                            >
+                              <div className="truncate">
+                                <span className="text-[#f9a8d4] font-bold mr-2.5">{rank}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => openPlayerPage(row.playerId)}
+                                  className="font-semibold text-white underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
+                                >
+                                  {row.playerName}
+                                </button>{" "}
+                                <span className="text-[#e4c7dc]">[{row.allianceTag}]</span>
+                              </div>
+                              <div className="whitespace-nowrap text-right">
+                                <span className="font-bold text-emerald-300 mr-2">
+                                  +{formatCompact(row.killsGained, exactNumbers)}
+                                </span>
+                                <span className="text-[#e4c7dc]">
+                                  Might − {formatCompact(row.mightEnd, exactNumbers)}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {totalTimePages > 1 && (
+                        <div className="mt-3 pt-3 border-t border-[#5c274e] flex items-center justify-between text-white">
+                          <button
+                            type="button"
+                            disabled={timePage <= 1}
+                            onClick={() => setTimePage((p) => Math.max(1, p - 1))}
+                            className="px-3 py-1 border border-[#6b305b] bg-[#220d1c] rounded-lg disabled:opacity-40"
+                          >
+                            ‹ Previous
+                          </button>
+                          <span>
+                            Page {timePage} of {totalTimePages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={timePage >= totalTimePages}
+                            onClick={() => setTimePage((p) => Math.min(totalTimePages, p + 1))}
+                            className="px-3 py-1 border border-[#6b305b] bg-[#220d1c] rounded-lg disabled:opacity-40"
+                          >
+                            Next ›
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                <section id="server-pulse" className="mt-10 pt-6 border-t border-[#5c274e]">
+                  <div className="flex items-center justify-between mb-1">
+                    <h2 className="text-xl font-bold text-white">Server pulse</h2>
+                    <CuteLighthouse className="w-8 h-8" />
+                  </div>
+                  <p className="text-xs font-sans text-[#e4c7dc] mb-4">
+                    Kills gained across Server 335 in each captured snapshot interval.
+                  </p>
+
+                  {serverPulseIntervals.length === 0 ? (
+                    <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl font-sans text-xs text-[#e4c7dc]">
+                      Capture at least 2 readings (e.g. START and MID-EVENT / END) to display interval kill activity bars here.
+                    </div>
+                  ) : (
+                    <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 space-y-2.5 font-sans text-xs text-white">
+                      {serverPulseIntervals.map((iv, i) => {
+                        const widthPct = Math.max(
+                          3,
+                          Math.round((iv.killsGained / maxPulseKills) * 100)
+                        );
+                        return (
+                          <div key={i}>
+                            <div className="flex justify-between mb-1">
+                              <span className="font-medium">{iv.label}</span>
+                              <span className="font-bold text-emerald-300">
+                                +{formatCompact(iv.killsGained, exactNumbers)} kills ({iv.alliancesRead} alliances)
+                              </span>
+                            </div>
+                            <div className="w-full h-3 bg-[#220d1c] rounded-full overflow-hidden">
+                              <div className="h-full bg-[#f472b6]" style={{ width: `${widthPct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               </div>
             )}
 
-            <div className="py-4 space-y-3 border-b border-[#5c274e] font-sans text-xs">
-              <div className="font-serif italic text-sm text-[#f9a8d4]">
-                KvK results &amp; event breakdown
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <a
-                  href="#biggest-changes"
-                  className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
-                >
-                  Biggest changes ↓
-                </a>
-                <a
-                  href="#kills-by-time"
-                  className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
-                >
-                  Kills by time ↓
-                </a>
-                <a
-                  href="#server-pulse"
-                  className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37] transition"
-                >
-                  Server pulse ↓
-                </a>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-4 text-[#e4c7dc] pt-1">
-                {endSnap && (
-                  <span className="px-2.5 py-1 bg-[#33142b] border border-[#5c274e] rounded-lg text-white">
-                    ✓ Last updated at {formatServerTime(endSnap.capturedAt)} UTC
-                  </span>
-                )}
-                {startSnap && endSnap && (
-                  <span>
-                    <strong className="text-white">START</strong>{" "}
-                    {formatServerTime(startSnap.capturedAt)} →{" "}
-                    <strong className="text-white">END</strong>{" "}
-                    {formatServerTime(endSnap.capturedAt)} UTC (
-                    {timelineSnapshots.length} reading
-                    {timelineSnapshots.length === 1 ? "" : "s"})
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-4 text-[11px] text-[#e4c7dc]">
-                <span>▲ Up</span>
-                <span>▼ Down</span>
-                <span>= Same</span>
-                <span># Rank</span>
-                <span>
-                  * Includes member changes: tap <strong className="text-white">*</strong> for the split
-                </span>
-              </div>
-            </div>
-
-            {alliances.length === 0 ? (
-              <div className="my-6 p-8 text-center bg-[#33142b] border border-[#5c274e] rounded-xl text-[#e4c7dc]">
-                No snapshot data found for Server 335 yet.
-              </div>
-            ) : (
-              <div className="mt-4 bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-hidden">
-                <div className="grid grid-cols-12 px-4 py-3 bg-[#411a37] border-b border-[#5c274e] font-sans text-[11px] font-bold uppercase tracking-wider text-[#f9a8d4]">
-                  <div className="col-span-5">Alliance</div>
-                  <div className="col-span-3 text-right">Might</div>
-                  <div className="col-span-2 text-right">Kills</div>
-                  <div className="col-span-2 text-right">Members</div>
+            {/* ==================== TAB 2: EVENTS ==================== */}
+            {activeTab === "events" && (
+              <div className="bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-hidden font-sans text-sm text-white">
+                <div className="px-4 py-3 bg-[#411a37] border-b border-[#5c274e] font-bold text-[#f9a8d4]">
+                  Recorded Server 335 Events ({eventSummaries.length})
                 </div>
-
                 <div className="divide-y divide-[#5c274e]">
+                  {eventSummaries.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#3a1731]"
+                    >
+                      <div>
+                        <div className="font-bold text-base font-serif text-white">{ev.name}</div>
+                        <div className="text-xs text-[#e4c7dc] mt-0.5">
+                          START: {formatServerTime(ev.startAt)} · END: {formatServerTime(ev.endAt)} ·{" "}
+                          {ev.snapshotCount} reading{ev.snapshotCount === 1 ? "" : "s"}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const suffix = officerMode ? "&officer=1" : "";
+                          window.location.href = `/?event=${ev.id}${suffix}`;
+                        }}
+                        className="px-3.5 py-1.5 text-xs bg-[#f472b6] text-[#180713] rounded-lg font-bold hover:bg-[#f9a8d4]"
+                      >
+                        Open Ledger →
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== TAB 3: ALLIANCES ==================== */}
+            {activeTab === "alliances" && (
+              <div className="space-y-3 font-sans text-white">
+                <div className="text-xs text-[#e4c7dc]">
+                  Showing all {alliances.length} tracked alliances on Server 335
+                </div>
+                <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl shadow-lg">
                   {alliances.map((a, idx) => {
-                    const hasRosterChange = a.membersJoined > 0 || a.membersLeft > 0;
-                    const memberNetDelta = a.membersJoined - a.membersLeft;
-                    const memberPct =
-                      a.startMembersCount > 0
-                        ? ((memberNetDelta / a.startMembersCount) * 100).toFixed(1)
-                        : "0.0";
-                    const mightPct =
-                      a.startMight > 0
-                        ? ((a.totalMightDelta / a.startMight) * 100).toFixed(1)
-                        : "0.0";
                     const kvk = kvkByAlliance[a.allianceId];
-                    const comp = compareAlliances?.find((c) => c.allianceId === a.allianceId);
+                    const isOpen = directoryExpandedAlliance === a.allianceId;
 
                     return (
-                      <div key={a.allianceId} className="p-4 hover:bg-[#3a1731] transition-colors">
-                        <div className="grid grid-cols-12 items-start gap-2">
-                          <div className="col-span-5">
-                            <div className="font-bold text-base leading-snug text-white">
+                      <div key={a.allianceId} className="p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <div className="font-serif font-bold text-lg text-white">
                               <span className="text-[#f9a8d4] font-sans text-xs mr-2">
-                                #{idx + 1} =
+                                #{idx + 1}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDirectoryExpandedAlliance(a.allianceId);
-                                  setActiveTab("alliances");
-                                }}
-                                className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left text-white"
-                              >
-                                [{a.tag}] {a.name}
-                              </button>
+                              [{a.tag}] {a.name}
                             </div>
-
-                            {kvk && (kvk.kvkPoints > 0 || kvk.battlePoints > 0) && (
-                              <div className="mt-1.5 flex flex-wrap gap-1.5 font-sans text-[11px] text-white">
-                                {kvk.kvkPoints > 0 && (
-                                  <span className="bg-[#4a1f3f] border border-[#7c376a] px-2 py-0.5 rounded-md">
-                                    KvK{kvk.kvkRank ? ` #${kvk.kvkRank}` : ""}:{" "}
-                                    <strong>{formatCompact(kvk.kvkPoints, exactNumbers)}</strong> pts
-                                  </span>
-                                )}
-                                {kvk.battlePoints > 0 && (
-                                  <span className="bg-[#4a1f3f] border border-[#7c376a] px-2 py-0.5 rounded-md">
-                                    Battle:{" "}
-                                    <strong>{formatCompact(kvk.battlePoints, exactNumbers)}</strong>
-                                  </span>
-                                )}
-                              </div>
-                            )}
-
-                            <div className="mt-1.5 font-sans text-xs text-[#e4c7dc]">
-                              {a.activeKillersCount} of {a.endMembersCount} members gained kills ·{" "}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedAlliance(
-                                    expandedAlliance === a.allianceId ? null : a.allianceId
-                                  )
-                                }
-                                className="underline text-[#f9a8d4] hover:text-white"
-                              >
-                                {expandedAlliance === a.allianceId
-                                  ? "Hide members ▲"
-                                  : "Per-member kills →"}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="col-span-3 text-right font-sans">
-                            <div className="font-bold text-sm text-white">
-                              {formatCompact(a.endMight, exactNumbers)}
-                            </div>
-                            <div
-                              className={`text-xs ${
-                                a.totalMightDelta < 0
-                                  ? "text-rose-300"
-                                  : a.totalMightDelta > 0
-                                  ? "text-emerald-300"
-                                  : "text-[#e4c7dc]"
-                              }`}
-                            >
-                              {a.totalMightDelta > 0 ? "▲ +" : a.totalMightDelta < 0 ? "▼ " : "= "}
-                              {formatCompact(a.totalMightDelta, exactNumbers)} ({mightPct}%)
-                              {hasRosterChange && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setSplitPopover(
-                                      splitPopover === a.allianceId ? null : a.allianceId
-                                    )
-                                  }
-                                  className="ml-1 px-1.5 bg-[#5c274e] rounded font-bold text-white"
-                                >
-                                  *
-                                </button>
+                            <div className="text-xs text-[#e4c7dc] mt-0.5">
+                              Might: <strong className="text-white">{formatCompact(a.endMight, exactNumbers)}</strong> · Kills:{" "}
+                              <strong className="text-white">{formatCompact(a.endKills, exactNumbers)}</strong> · Members:{" "}
+                              <strong className="text-white">{a.endMembersCount}</strong>
+                              {kvk && kvk.kvkPoints > 0 && (
+                                <>
+                                  {" "}
+                                  · KvK Score:{" "}
+                                  <strong className="text-[#f9a8d4]">
+                                    {formatCompact(kvk.kvkPoints, exactNumbers)}
+                                  </strong>
+                                </>
                               )}
                             </div>
-                            {comp && (
-                              <div className="text-[11px] text-[#e4c7dc] mt-0.5">
-                                vs {formatCompact(comp.totalMightDelta, exactNumbers)}
-                              </div>
-                            )}
                           </div>
 
-                          <div className="col-span-2 text-right font-sans">
-                            <div className="font-bold text-sm text-white">
-                              {formatCompact(a.endKills, exactNumbers)}
-                            </div>
-                            <div
-                              className={`text-xs ${
-                                a.organicKillsDelta > 0 ? "text-emerald-300" : "text-[#e4c7dc]"
-                              }`}
-                            >
-                              {a.organicKillsDelta > 0 ? "▲ +" : "= "}
-                              {formatCompact(a.organicKillsDelta, exactNumbers)}
-                              {hasRosterChange && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setSplitPopover(
-                                      splitPopover === a.allianceId ? null : a.allianceId
-                                    )
-                                  }
-                                  className="ml-1 px-1.5 bg-[#5c274e] rounded font-bold text-white"
-                                >
-                                  *
-                                </button>
-                              )}
-                            </div>
-                            {comp && (
-                              <div className="text-[11px] text-[#e4c7dc] mt-0.5">
-                                vs +{formatCompact(comp.organicKillsDelta, exactNumbers)}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="col-span-2 text-right font-sans">
-                            <div className="font-bold text-sm text-white">{a.endMembersCount}</div>
-                            <div
-                              className={`text-xs ${
-                                memberNetDelta > 0
-                                  ? "text-emerald-300"
-                                  : memberNetDelta < 0
-                                  ? "text-rose-300"
-                                  : "text-[#e4c7dc]"
-                              }`}
-                            >
-                              {memberNetDelta > 0
-                                ? `▲ +${memberNetDelta} (${memberPct}%)`
-                                : memberNetDelta < 0
-                                ? `▼ ${memberNetDelta} (${memberPct}%)`
-                                : "= 0"}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedAlliance(
-                                  expandedAlliance === a.allianceId ? null : a.allianceId
-                                )
-                              }
-                              className="mt-1.5 px-2.5 py-1 text-xs border border-[#6b305b] rounded-lg bg-[#220d1c] text-white hover:bg-[#4a1f3f]"
-                            >
-                              {expandedAlliance === a.allianceId ? "Details ▲" : "Details ▾"}
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDirectoryExpandedAlliance(isOpen ? null : a.allianceId)
+                            }
+                            className="px-3 py-1.5 text-xs border border-[#6b305b] bg-[#220d1c] text-white rounded-lg hover:bg-[#4a1f3f]"
+                          >
+                            {isOpen ? "Hide Roster ▲" : `View Full Roster (${a.endMembersCount}) ▾`}
+                          </button>
                         </div>
 
-                        {hasRosterChange && splitPopover === a.allianceId && (
-                          <div className="mt-3 p-3.5 bg-[#220d1c] border border-[#6b305b] rounded-xl font-sans text-xs grid grid-cols-1 sm:grid-cols-2 gap-4 text-white">
-                            <div>
-                              <div className="font-bold text-[#f9a8d4] mb-1">Might split</div>
-                              <div className="flex justify-between">
-                                <span>Total change:</span>
-                                <span>{formatCompact(a.totalMightDelta, exactNumbers)}</span>
-                              </div>
-                              {a.membersJoined > 0 && (
-                                <div className="flex justify-between text-emerald-300">
-                                  <span>Came in with {a.membersJoined} who joined:</span>
-                                  <span>+{formatCompact(a.joinedMightDelta, exactNumbers)}</span>
-                                </div>
-                              )}
-                              {a.membersLeft > 0 && (
-                                <div className="flex justify-between text-rose-300">
-                                  <span>Went with {a.membersLeft} who left:</span>
-                                  <span>{formatCompact(a.leftMightDelta, exactNumbers)}</span>
-                                </div>
-                              )}
-                              <div className="flex justify-between font-bold border-t border-[#5c274e] mt-1 pt-1">
-                                <span>Without them (organic):</span>
-                                <span>{formatCompact(a.organicMightDelta, exactNumbers)}</span>
-                              </div>
-                            </div>
-
-                            <div>
-                              <div className="font-bold text-[#f9a8d4] mb-1">Kills split</div>
-                              <div className="flex justify-between font-bold">
-                                <span>Gained by members in both readings:</span>
-                                <span className="text-emerald-300">
-                                  +{formatCompact(a.organicKillsDelta, exactNumbers)}
-                                </span>
-                              </div>
-                              {a.membersJoined > 0 && (
-                                <div className="flex justify-between text-[#e4c7dc]">
-                                  <span>Came in with {a.membersJoined} who joined:</span>
-                                  <span>+{formatCompact(a.joinedKillsDelta, exactNumbers)}</span>
-                                </div>
-                              )}
-                              {a.membersLeft > 0 && (
-                                <div className="flex justify-between text-[#e4c7dc]">
-                                  <span>Went with {a.membersLeft} who left:</span>
-                                  <span>{formatCompact(a.leftKillsDelta, exactNumbers)}</span>
-                                </div>
-                              )}
-                              <div className="flex justify-between border-t border-[#5c274e] mt-1 pt-1">
-                                <span>Change in Total kills:</span>
-                                <span>{formatCompact(a.totalKillsDelta, exactNumbers)}</span>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {expandedAlliance === a.allianceId && (
-                          <div className="mt-3 pt-3 border-t border-[#5c274e] max-h-80 overflow-y-auto font-sans text-xs">
+                        {isOpen && (
+                          <div className="mt-3 pt-3 border-t border-[#5c274e] max-h-96 overflow-y-auto text-xs">
                             <table className="w-full text-left text-white">
                               <thead>
                                 <tr className="text-[#f9a8d4] border-b border-[#5c274e]">
-                                  <th className="py-1.5">Member</th>
-                                  <th className="py-1.5">Status</th>
+                                  <th className="py-1.5">#</th>
+                                  <th className="py-1.5">Player</th>
                                   <th className="py-1.5 text-right">Might</th>
-                                  <th className="py-1.5 text-right">Might Δ</th>
                                   <th className="py-1.5 text-right">Kills</th>
-                                  <th className="py-1.5 text-right">Kills Δ</th>
+                                  <th className="py-1.5 text-right">Event Kills Δ</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#471d3c]">
-                                {a.memberBreakdown.map((m) => (
-                                  <tr key={m.playerId}>
-                                    <td className="py-1.5 font-medium text-white">{m.playerName}</td>
-                                    <td className="py-1.5 capitalize text-[#e4c7dc]">{m.status}</td>
-                                    <td className="py-1.5 text-right text-white">
-                                      {formatCompact(m.endMight, exactNumbers)}
-                                    </td>
-                                    <td
-                                      className={`py-1.5 text-right ${
-                                        m.mightDelta < 0
-                                          ? "text-rose-300"
-                                          : m.mightDelta > 0
-                                          ? "text-emerald-300"
-                                          : "text-[#e4c7dc]"
-                                      }`}
-                                    >
-                                      {m.mightDelta >= 0 ? "+" : ""}
-                                      {formatCompact(m.mightDelta, exactNumbers)}
-                                    </td>
-                                    <td className="py-1.5 text-right text-white">
-                                      {formatCompact(m.endKills, exactNumbers)}
-                                    </td>
-                                    <td className="py-1.5 text-right font-semibold text-emerald-300">
-                                      +{formatCompact(m.killsDelta, exactNumbers)}
-                                    </td>
-                                  </tr>
-                                ))}
+                                {[...a.memberBreakdown]
+                                  .filter((m) => m.status !== "left")
+                                  .sort((x, y) => y.endMight - x.endMight)
+                                  .map((m, mIdx) => (
+                                    <tr key={m.playerId}>
+                                      <td className="py-1.5 text-[#f9a8d4]">{mIdx + 1}</td>
+                                      <td className="py-1.5 font-semibold">
+                                        <button
+                                          type="button"
+                                          onClick={() => openPlayerPage(m.playerId)}
+                                          className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
+                                        >
+                                          {m.playerName}
+                                        </button>
+                                      </td>
+                                      <td className="py-1.5 text-right">
+                                        {formatCompact(m.endMight, exactNumbers)}
+                                      </td>
+                                      <td className="py-1.5 text-right">
+                                        {formatCompact(m.endKills, exactNumbers)}
+                                      </td>
+                                      <td className="py-1.5 text-right font-semibold text-emerald-300">
+                                        +{formatCompact(m.killsDelta, exactNumbers)}
+                                      </td>
+                                    </tr>
+                                  ))}
                               </tbody>
                             </table>
                           </div>
@@ -1006,556 +1709,142 @@ export default function LedgerClient({
               </div>
             )}
 
-            {alliances.length > 0 && (
-              <section id="biggest-changes" className="mt-10 pt-6 border-t border-[#5c274e]">
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-xl font-bold text-white">Biggest changes in this event</h2>
-                  <CuteBlackCat className="w-10 h-10" />
-                </div>
+            {/* ==================== TAB 4: PLAYERS ==================== */}
+            {activeTab === "players" && (
+              <div className="space-y-4 font-sans text-xs text-white">
+                <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl flex flex-wrap items-center justify-between gap-3">
+                  <input
+                    type="text"
+                    placeholder="Search player name or alliance tag..."
+                    value={playerSearch}
+                    onChange={(e) => setPlayerSearch(e.target.value)}
+                    className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] w-full sm:w-64"
+                  />
 
-                <div className="flex flex-wrap gap-2 font-sans text-xs mb-4">
-                  {(
-                    [
-                      { id: "might-up", label: "MIGHT ▲ Up" },
-                      { id: "might-down", label: "MIGHT ▼ Down" },
-                      { id: "kills-up", label: "KILLS ▲ Up" },
-                    ] as const
-                  ).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setChangeTab(t.id)}
-                      className={`px-3.5 py-1.5 rounded-lg border font-bold transition ${
-                        changeTab === t.id
-                          ? "bg-[#f472b6] text-[#180713] border-[#f472b6]"
-                          : "bg-[#33142b] text-white border-[#6b305b] hover:bg-[#411a37]"
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 shadow">
-                    <h3 className="font-bold text-base mb-2 border-b border-[#5c274e] pb-1.5 text-[#f9a8d4]">
-                      Alliances
-                    </h3>
-                    <ol className="space-y-2 font-sans text-xs text-white">
-                      {biggestChanges.topAlliances.map((a, i) => {
-                        const val =
-                          changeTab === "kills-up" ? a.organicKillsDelta : a.organicMightDelta;
-                        return (
-                          <li key={a.allianceId} className="flex items-center justify-between">
-                            <span>
-                              <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
-                              <span className="font-semibold">
-                                [{a.tag}] {a.name}
-                              </span>
-                            </span>
-                            <span
-                              className={`font-bold ${
-                                val < 0 ? "text-rose-300" : "text-emerald-300"
-                              }`}
-                            >
-                              {val >= 0 ? "▲ +" : "▼ "}
-                              {formatCompact(val, exactNumbers)}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </div>
-
-                  <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 shadow">
-                    <h3 className="font-bold text-base mb-2 border-b border-[#5c274e] pb-1.5 text-[#f9a8d4]">
-                      Members
-                    </h3>
-                    <ol className="space-y-2 font-sans text-xs text-white">
-                      {biggestChanges.topMembers.map((m, i) => {
-                        const val = changeTab === "kills-up" ? m.killsDelta : m.mightDelta;
-                        return (
-                          <li key={m.playerId} className="flex items-center justify-between gap-2">
-                            <span className="truncate">
-                              <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
-                              <span className="font-semibold">{m.playerName}</span>{" "}
-                              <span className="text-[#e4c7dc]">[{m.allianceTag}]</span>
-                            </span>
-                            <span
-                              className={`font-bold whitespace-nowrap ${
-                                val < 0 ? "text-rose-300" : "text-emerald-300"
-                              }`}
-                            >
-                              {val >= 0 ? "▲ +" : "▼ "}
-                              {formatCompact(val, exactNumbers)}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {timelineSnapshots.length > 0 && (
-              <section id="kills-by-time" className="mt-10 pt-6 border-t border-[#5c274e]">
-                <h2 className="text-xl font-bold text-white">Server kills by time</h2>
-                <p className="text-xs font-sans text-[#e4c7dc] mt-1 mb-3">
-                  Pick two readings of this event to see the kills gained between them.
-                </p>
-
-                <div className="flex flex-wrap gap-2 font-sans text-xs mb-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFromSnapIdx(0);
-                      setToSnapIdx(timelineSnapshots.length - 1);
-                      setTimePage(1);
-                    }}
-                    className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37]"
-                  >
-                    Whole Event (Start → End)
-                  </button>
-                  {timelineSnapshots.length >= 2 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFromSnapIdx(timelineSnapshots.length - 2);
-                        setToSnapIdx(timelineSnapshots.length - 1);
-                        setTimePage(1);
-                      }}
-                      className="px-3 py-1.5 bg-[#33142b] text-white border border-[#6b305b] rounded-lg hover:bg-[#411a37]"
-                    >
-                      Latest Interval
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 font-sans text-xs mb-4">
-                  <label className="flex items-center gap-1.5">
-                    <span className="font-bold text-[#f9a8d4]">FROM</span>
+                  <div className="flex flex-wrap items-center gap-2">
                     <select
-                      value={fromSnapIdx}
-                      onChange={(e) => {
-                        setFromSnapIdx(Number(e.target.value));
-                        setTimePage(1);
-                      }}
-                      className="border border-[#6b305b] bg-[#33142b] text-white rounded-lg px-2.5 py-1.5"
+                      value={playerAllianceFilter}
+                      onChange={(e) => setPlayerAllianceFilter(e.target.value)}
+                      className="border border-[#6b305b] rounded-lg px-2.5 py-1.5 bg-[#220d1c] text-white"
                     >
-                      {timelineSnapshots.map((s, idx) => (
-                        <option key={s.id} value={idx}>
-                          {formatServerTime(s.capturedAt)} · {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="flex items-center gap-1.5">
-                    <span className="font-bold text-[#f9a8d4]">TO</span>
-                    <select
-                      value={toSnapIdx}
-                      onChange={(e) => {
-                        setToSnapIdx(Number(e.target.value));
-                        setTimePage(1);
-                      }}
-                      className="border border-[#6b305b] bg-[#33142b] text-white rounded-lg px-2.5 py-1.5"
-                    >
-                      {timelineSnapshots.map((s, idx) => (
-                        <option key={s.id} value={idx}>
-                          {formatServerTime(s.capturedAt)} · {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 mb-4 font-sans">
-                  <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
-                    <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
-                      Kills Gained
-                    </div>
-                    <div className="text-lg sm:text-xl font-bold text-emerald-300 mt-0.5">
-                      {formatCompact(killsByTimeData.totalKills, exactNumbers)}
-                    </div>
-                  </div>
-                  <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
-                    <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
-                      Members Counted
-                    </div>
-                    <div className="text-lg sm:text-xl font-bold text-white mt-0.5">
-                      {killsByTimeData.membersCounted.toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="p-3.5 bg-[#33142b] border border-[#5c274e] rounded-xl">
-                    <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
-                      Alliances Counted
-                    </div>
-                    <div className="text-lg sm:text-xl font-bold text-white mt-0.5">
-                      {killsByTimeData.alliancesCounted}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 font-sans text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <input
-                      type="text"
-                      placeholder="Search members or alliance tag..."
-                      value={timeMemberSearch}
-                      onChange={(e) => {
-                        setTimeMemberSearch(e.target.value);
-                        setTimePage(1);
-                      }}
-                      className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] w-full sm:w-72"
-                    />
-                    <span className="text-[#e4c7dc]">
-                      Showing {pagedTimeRows.length} of {filteredTimeRows.length} players
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-[#471d3c]">
-                    {pagedTimeRows.map((row, idx) => {
-                      const rank = (timePage - 1) * pageSize + idx + 1;
-                      return (
-                        <div
-                          key={row.playerId}
-                          className="py-2 flex items-center justify-between gap-2"
-                        >
-                          <div className="truncate">
-                            <span className="text-[#f9a8d4] font-bold mr-2.5">{rank}</span>
-                            <span className="font-semibold text-white">
-                              {row.playerName}
-                            </span>{" "}
-                            <span className="text-[#e4c7dc]">[{row.allianceTag}]</span>
-                          </div>
-                          <div className="whitespace-nowrap text-right">
-                            <span className="font-bold text-emerald-300 mr-2">
-                              +{formatCompact(row.killsGained, exactNumbers)}
-                            </span>
-                            <span className="text-[#e4c7dc]">
-                              Might − {formatCompact(row.mightEnd, exactNumbers)}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {totalTimePages > 1 && (
-                    <div className="mt-3 pt-3 border-t border-[#5c274e] flex items-center justify-between text-white">
-                      <button
-                        type="button"
-                        disabled={timePage <= 1}
-                        onClick={() => setTimePage((p) => Math.max(1, p - 1))}
-                        className="px-3 py-1 border border-[#6b305b] bg-[#220d1c] rounded-lg disabled:opacity-40"
-                      >
-                        ‹ Previous
-                      </button>
-                      <span>
-                        Page {timePage} of {totalTimePages}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={timePage >= totalTimePages}
-                        onClick={() => setTimePage((p) => Math.min(totalTimePages, p + 1))}
-                        className="px-3 py-1 border border-[#6b305b] bg-[#220d1c] rounded-lg disabled:opacity-40"
-                      >
-                        Next ›
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </section>
-            )}
-
-            <section id="server-pulse" className="mt-10 pt-6 border-t border-[#5c274e]">
-              <div className="flex items-center justify-between mb-1">
-                <h2 className="text-xl font-bold text-white">Server pulse</h2>
-                <CuteLighthouse className="w-8 h-8" />
-              </div>
-              <p className="text-xs font-sans text-[#e4c7dc] mb-4">
-                Kills gained across Server 335 in each captured snapshot interval.
-              </p>
-
-              {serverPulseIntervals.length === 0 ? (
-                <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl font-sans text-xs text-[#e4c7dc]">
-                  Capture at least 2 readings (e.g. START and MID-EVENT / END) to display interval kill activity bars here.
-                </div>
-              ) : (
-                <div className="bg-[#33142b] border border-[#5c274e] rounded-xl p-4 space-y-2.5 font-sans text-xs text-white">
-                  {serverPulseIntervals.map((iv, i) => {
-                    const widthPct = Math.max(
-                      3,
-                      Math.round((iv.killsGained / maxPulseKills) * 100)
-                    );
-                    return (
-                      <div key={i}>
-                        <div className="flex justify-between mb-1">
-                          <span className="font-medium">{iv.label}</span>
-                          <span className="font-bold text-emerald-300">
-                            +{formatCompact(iv.killsGained, exactNumbers)} kills ({iv.alliancesRead} alliances)
-                          </span>
-                        </div>
-                        <div className="w-full h-3 bg-[#220d1c] rounded-full overflow-hidden">
-                          <div className="h-full bg-[#f472b6]" style={{ width: `${widthPct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-        )}
-
-        {activeTab === "events" && (
-          <div className="bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-hidden font-sans text-sm text-white">
-            <div className="px-4 py-3 bg-[#411a37] border-b border-[#5c274e] font-bold text-[#f9a8d4]">
-              Recorded Server 335 Events ({eventSummaries.length})
-            </div>
-            <div className="divide-y divide-[#5c274e]">
-              {eventSummaries.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#3a1731]"
-                >
-                  <div>
-                    <div className="font-bold text-base font-serif text-white">{ev.name}</div>
-                    <div className="text-xs text-[#e4c7dc] mt-0.5">
-                      START: {formatServerTime(ev.startAt)} · END: {formatServerTime(ev.endAt)} ·{" "}
-                      {ev.snapshotCount} reading{ev.snapshotCount === 1 ? "" : "s"}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const suffix = officerMode ? "&officer=1" : "";
-                      window.location.href = `/?event=${ev.id}${suffix}`;
-                    }}
-                    className="px-3.5 py-1.5 text-xs bg-[#f472b6] text-[#180713] rounded-lg font-bold hover:bg-[#f9a8d4]"
-                  >
-                    Open Ledger →
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {activeTab === "alliances" && (
-          <div className="space-y-3 font-sans text-white">
-            <div className="text-xs text-[#e4c7dc]">
-              Showing all {alliances.length} tracked alliances on Server 335
-            </div>
-            <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl shadow-lg">
-              {alliances.map((a, idx) => {
-                const kvk = kvkByAlliance[a.allianceId];
-                const isOpen = directoryExpandedAlliance === a.allianceId;
-
-                return (
-                  <div key={a.allianceId} className="p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="font-serif font-bold text-lg text-white">
-                          <span className="text-[#f9a8d4] font-sans text-xs mr-2">
-                            #{idx + 1}
-                          </span>
+                      <option value="ALL">All Alliances ({alliances.length})</option>
+                      {alliances.map((a) => (
+                        <option key={a.allianceId} value={a.tag}>
                           [{a.tag}] {a.name}
-                        </div>
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={playerSort}
+                      onChange={(e) =>
+                        setPlayerSort(e.target.value as "might" | "kills" | "killsDelta")
+                      }
+                      className="border border-[#6b305b] rounded-lg px-2.5 py-1.5 bg-[#220d1c] text-white"
+                    >
+                      <option value="might">Sort by Might</option>
+                      <option value="kills">Sort by Total Kills</option>
+                      <option value="killsDelta">Sort by Event Kills Δ</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="text-[#e4c7dc]">
+                  Showing {directoryPlayers.length.toLocaleString()} Server 335 players (click any player name for full profile)
+                </div>
+
+                <div className="bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-x-auto">
+                  <table className="w-full text-left text-white">
+                    <thead>
+                      <tr className="bg-[#411a37] border-b border-[#5c274e] text-[11px] uppercase text-[#f9a8d4]">
+                        <th className="py-2.5 px-3">#</th>
+                        <th className="py-2.5 px-3">Player</th>
+                        <th className="py-2.5 px-3">Alliance</th>
+                        <th className="py-2.5 px-3 text-right">Might</th>
+                        <th className="py-2.5 px-3 text-right">Kills</th>
+                        <th className="py-2.5 px-3 text-right">Event Kills Δ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#471d3c]">
+                      {directoryPlayers.slice(0, 250).map((p, idx) => (
+                        <tr key={p.playerId} className="hover:bg-[#3a1731]">
+                          <td className="py-2 px-3 text-[#f9a8d4]">{idx + 1}</td>
+                          <td className="py-2 px-3 font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => openPlayerPage(p.playerId)}
+                              className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
+                            >
+                              {p.playerName}
+                            </button>
+                          </td>
+                          <td className="py-2 px-3 text-[#f9a8d4] font-medium">
+                            [{p.allianceTag}]
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            {formatCompact(p.endMight, exactNumbers)}
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            {formatCompact(p.endKills, exactNumbers)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-semibold text-emerald-300">
+                            +{formatCompact(p.killsDelta, exactNumbers)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {directoryPlayers.length > 250 && (
+                    <div className="p-3 text-center text-[#e4c7dc] border-t border-[#5c274e]">
+                      Showing top 250 matches — use search or alliance filter above to narrow down further.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== TAB 5: FIGHT CLOCK ==================== */}
+            {activeTab === "fight-clock" && (
+              <div className="space-y-4 font-sans text-sm text-white">
+                <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl flex items-center justify-between">
+                  <div>
+                    <h2 className="font-serif font-bold text-xl mb-1 text-white">Server 335 Fight Clock</h2>
+                    <p className="text-xs text-[#e4c7dc]">
+                      Compare snapshot windows and fight activity across all recorded Server 335 events.
+                    </p>
+                  </div>
+                  <CuteCalicoAndSilkie className="w-24 h-12 shrink-0" />
+                </div>
+
+                <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl">
+                  {eventSummaries.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="p-4 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="font-serif font-bold text-base text-white">{ev.name}</div>
                         <div className="text-xs text-[#e4c7dc] mt-0.5">
-                          Might: <strong className="text-white">{formatCompact(a.endMight, exactNumbers)}</strong> · Kills:{" "}
-                          <strong className="text-white">{formatCompact(a.endKills, exactNumbers)}</strong> · Members:{" "}
-                          <strong className="text-white">{a.endMembersCount}</strong>
-                          {kvk && kvk.kvkPoints > 0 && (
-                            <>
-                              {" "}
-                              · KvK Score:{" "}
-                              <strong className="text-[#f9a8d4]">
-                                {formatCompact(kvk.kvkPoints, exactNumbers)}
-                              </strong>
-                            </>
-                          )}
+                          Window: {formatServerTime(ev.startAt)} → {formatServerTime(ev.endAt)} UTC (
+                          {ev.snapshotCount} readings)
                         </div>
                       </div>
-
                       <button
                         type="button"
-                        onClick={() =>
-                          setDirectoryExpandedAlliance(isOpen ? null : a.allianceId)
-                        }
-                        className="px-3 py-1.5 text-xs border border-[#6b305b] bg-[#220d1c] text-white rounded-lg hover:bg-[#4a1f3f]"
+                        onClick={() => {
+                          const suffix = officerMode ? "&officer=1" : "";
+                          window.location.href = `/?event=${ev.id}${suffix}`;
+                        }}
+                        className="px-3.5 py-1.5 text-xs bg-[#f472b6] text-[#180713] rounded-lg font-bold hover:bg-[#f9a8d4]"
                       >
-                        {isOpen ? "Hide Roster ▲" : `View Full Roster (${a.endMembersCount}) ▾`}
+                        View Pulse &amp; Timeline →
                       </button>
                     </div>
-
-                    {isOpen && (
-                      <div className="mt-3 pt-3 border-t border-[#5c274e] max-h-96 overflow-y-auto text-xs">
-                        <table className="w-full text-left text-white">
-                          <thead>
-                            <tr className="text-[#f9a8d4] border-b border-[#5c274e]">
-                              <th className="py-1.5">#</th>
-                              <th className="py-1.5">Player</th>
-                              <th className="py-1.5 text-right">Might</th>
-                              <th className="py-1.5 text-right">Kills</th>
-                              <th className="py-1.5 text-right">Event Kills Δ</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#471d3c]">
-                            {[...a.memberBreakdown]
-                              .filter((m) => m.status !== "left")
-                              .sort((x, y) => y.endMight - x.endMight)
-                              .map((m, mIdx) => (
-                                <tr key={m.playerId}>
-                                  <td className="py-1.5 text-[#f9a8d4]">{mIdx + 1}</td>
-                                  <td className="py-1.5 font-semibold">{m.playerName}</td>
-                                  <td className="py-1.5 text-right">
-                                    {formatCompact(m.endMight, exactNumbers)}
-                                  </td>
-                                  <td className="py-1.5 text-right">
-                                    {formatCompact(m.endKills, exactNumbers)}
-                                  </td>
-                                  <td className="py-1.5 text-right font-semibold text-emerald-300">
-                                    +{formatCompact(m.killsDelta, exactNumbers)}
-                                  </td>
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {activeTab === "players" && (
-          <div className="space-y-4 font-sans text-xs text-white">
-            <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl flex flex-wrap items-center justify-between gap-3">
-              <input
-                type="text"
-                placeholder="Search player name or alliance tag..."
-                value={playerSearch}
-                onChange={(e) => setPlayerSearch(e.target.value)}
-                className="border border-[#6b305b] rounded-lg px-3 py-1.5 bg-[#220d1c] text-white placeholder-[#b789ab] w-full sm:w-64"
-              />
-
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={playerAllianceFilter}
-                  onChange={(e) => setPlayerAllianceFilter(e.target.value)}
-                  className="border border-[#6b305b] rounded-lg px-2.5 py-1.5 bg-[#220d1c] text-white"
-                >
-                  <option value="ALL">All Alliances ({alliances.length})</option>
-                  {alliances.map((a) => (
-                    <option key={a.allianceId} value={a.tag}>
-                      [{a.tag}] {a.name}
-                    </option>
                   ))}
-                </select>
-
-                <select
-                  value={playerSort}
-                  onChange={(e) =>
-                    setPlayerSort(e.target.value as "might" | "kills" | "killsDelta")
-                  }
-                  className="border border-[#6b305b] rounded-lg px-2.5 py-1.5 bg-[#220d1c] text-white"
-                >
-                  <option value="might">Sort by Might</option>
-                  <option value="kills">Sort by Total Kills</option>
-                  <option value="killsDelta">Sort by Event Kills Δ</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="text-[#e4c7dc]">
-              Showing {directoryPlayers.length.toLocaleString()} Server 335 players
-            </div>
-
-            <div className="bg-[#33142b] border border-[#5c274e] rounded-xl shadow-lg overflow-x-auto">
-              <table className="w-full text-left text-white">
-                <thead>
-                  <tr className="bg-[#411a37] border-b border-[#5c274e] text-[11px] uppercase text-[#f9a8d4]">
-                    <th className="py-2.5 px-3">#</th>
-                    <th className="py-2.5 px-3">Player</th>
-                    <th className="py-2.5 px-3">Alliance</th>
-                    <th className="py-2.5 px-3 text-right">Might</th>
-                    <th className="py-2.5 px-3 text-right">Kills</th>
-                    <th className="py-2.5 px-3 text-right">Event Kills Δ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#471d3c]">
-                  {directoryPlayers.slice(0, 250).map((p, idx) => (
-                    <tr key={p.playerId} className="hover:bg-[#3a1731]">
-                      <td className="py-2 px-3 text-[#f9a8d4]">{idx + 1}</td>
-                      <td className="py-2 px-3 font-semibold">{p.playerName}</td>
-                      <td className="py-2 px-3 text-[#f9a8d4] font-medium">
-                        [{p.allianceTag}]
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        {formatCompact(p.endMight, exactNumbers)}
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        {formatCompact(p.endKills, exactNumbers)}
-                      </td>
-                      <td className="py-2 px-3 text-right font-semibold text-emerald-300">
-                        +{formatCompact(p.killsDelta, exactNumbers)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {directoryPlayers.length > 250 && (
-                <div className="p-3 text-center text-[#e4c7dc] border-t border-[#5c274e]">
-                  Showing top 250 matches — use search or alliance filter above to narrow down further.
                 </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {activeTab === "fight-clock" && (
-          <div className="space-y-4 font-sans text-sm text-white">
-            <div className="p-4 bg-[#33142b] border border-[#5c274e] rounded-xl flex items-center justify-between">
-              <div>
-                <h2 className="font-serif font-bold text-xl mb-1 text-white">Server 335 Fight Clock</h2>
-                <p className="text-xs text-[#e4c7dc]">
-                  Compare snapshot windows and fight activity across all recorded Server 335 events.
-                </p>
               </div>
-              <CuteCalicoAndSilkie className="w-24 h-12 shrink-0" />
-            </div>
-
-            <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl">
-              {eventSummaries.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="p-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="font-serif font-bold text-base text-white">{ev.name}</div>
-                    <div className="text-xs text-[#e4c7dc] mt-0.5">
-                      Window: {formatServerTime(ev.startAt)} → {formatServerTime(ev.endAt)} UTC (
-                      {ev.snapshotCount} readings)
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const suffix = officerMode ? "&officer=1" : "";
-                      window.location.href = `/?event=${ev.id}${suffix}`;
-                    }}
-                    className="px-3.5 py-1.5 text-xs bg-[#f472b6] text-[#180713] rounded-lg font-bold hover:bg-[#f9a8d4]"
-                  >
-                    View Pulse &amp; Timeline →
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+            )}
+          </>
         )}
       </main>
 
