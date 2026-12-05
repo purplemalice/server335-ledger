@@ -71,13 +71,17 @@ export async function GET(req: Request) {
 
     const headers = { "X-API-Key": laKey, Accept: "application/json" };
 
-    const [boardsRes, kvkAlliancesRes, kvkBattleRes] = await Promise.all([
-      fetch("https://lastasylum.gg/api/v1/servers/335/boards", { headers, cache: "no-store" }),
-      fetch("https://lastasylum.gg/api/v1/servers/335/kvk?board=alliances", {
+    const [serverAlliancesRes, boardsRes, kvkAlliancesRes, kvkBattleRes] = await Promise.all([
+      fetch("https://lastasylum.gg/api/v1/servers/335/alliances?limit=32", {
+        headers,
+        cache: "no-store",
+      }).catch(() => null),
+      fetch("https://lastasylum.gg/api/v1/servers/335/boards?limit=32", { headers, cache: "no-store" }),
+      fetch("https://lastasylum.gg/api/v1/servers/335/kvk?board=alliances&limit=32", {
         headers,
         cache: "no-store",
       }),
-      fetch("https://lastasylum.gg/api/v1/servers/335/kvk?board=battle", {
+      fetch("https://lastasylum.gg/api/v1/servers/335/kvk?board=battle&limit=32", {
         headers,
         cache: "no-store",
       }),
@@ -91,13 +95,22 @@ export async function GET(req: Request) {
       );
     }
 
+    const serverAlliancesData =
+      serverAlliancesRes && serverAlliancesRes.ok
+        ? await serverAlliancesRes.json()
+        : null;
     const boards = await boardsRes.json();
     const kvkAlliancesData = kvkAlliancesRes.ok ? await kvkAlliancesRes.json() : null;
     const kvkBattleData = kvkBattleRes.ok ? await kvkBattleRes.json() : null;
 
     const allianceMap = new Map<string, { id: string; tag: string; name: string }>();
 
+    const directAlliances = Array.isArray(serverAlliancesData)
+      ? serverAlliancesData
+      : serverAlliancesData?.alliances ?? serverAlliancesData?.rows ?? [];
+
     for (const a of [
+      ...directAlliances,
       ...(boards?.alliances?.power ?? []),
       ...(boards?.alliances?.kills ?? []),
     ]) {
@@ -134,7 +147,7 @@ export async function GET(req: Request) {
     >();
 
     const allianceIdToTag = new Map<string, string>();
-    const allianceList = Array.from(allianceMap.values());
+    const allianceList = Array.from(allianceMap.values()).slice(0, 32);
     const batchSize = 5;
 
     for (let i = 0; i < allianceList.length; i += batchSize) {
