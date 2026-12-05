@@ -849,7 +849,10 @@ export default function LedgerClient({
                               ❤️ Likes: <strong>{livePlayerDetail.likes.toLocaleString()}</strong>
                             </span>
                           )}
-                          {livePlayerDetail.city?.x != null && livePlayerDetail.city?.y != null && (
+                          {selectedPlayerProfile.allianceTag.toUpperCase() !== "NODC" &&
+                            livePlayerDetail.alliance?.tag?.toUpperCase() !== "NODC" &&
+                            livePlayerDetail.city?.x != null &&
+                            livePlayerDetail.city?.y != null && (
                             <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-emerald-300">
                               📍 Map:{" "}
                               <strong>

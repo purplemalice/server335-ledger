@@ -28,5 +28,12 @@ export async function GET(req: Request) {
   }
 
   const data = await res.json();
+
+  // Strip map coordinates for NODC members so they are never exposed over the API
+  const allianceTag = String(data?.alliance?.tag || "").trim().toUpperCase();
+  if (allianceTag === "NODC" && data.city) {
+    data.city = null;
+  }
+
   return NextResponse.json(data);
 }
