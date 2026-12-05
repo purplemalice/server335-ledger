@@ -29,9 +29,9 @@ export default async function HomePage({
 
     if (!supabaseUrl || !supabaseKey) {
       return (
-        <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
-          <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
-            <h1 className="text-lg font-bold text-red-700 mb-2">
+        <div className="min-h-screen bg-[#220d1c] text-white p-8 font-sans">
+          <div className="max-w-xl mx-auto bg-[#33142b] border border-rose-400 rounded p-6">
+            <h1 className="text-lg font-bold text-rose-300 mb-2">
               Missing Vercel Environment Variables
             </h1>
             <p className="text-sm">
@@ -63,12 +63,12 @@ export default async function HomePage({
 
     if (eventsErr) {
       return (
-        <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
-          <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
-            <h1 className="text-lg font-bold text-red-700 mb-2">
+        <div className="min-h-screen bg-[#220d1c] text-white p-8 font-sans">
+          <div className="max-w-xl mx-auto bg-[#33142b] border border-rose-400 rounded p-6">
+            <h1 className="text-lg font-bold text-rose-300 mb-2">
               Supabase Query Error
             </h1>
-            <pre className="text-xs bg-red-50 p-3 rounded overflow-x-auto">
+            <pre className="text-xs bg-[#220d1c] p-3 rounded overflow-x-auto">
               {JSON.stringify(eventsErr, null, 2)}
             </pre>
           </div>
@@ -145,6 +145,7 @@ export default async function HomePage({
             allianceName: String(r.alliance_name),
             might: Number(r.might),
             kills: Number(r.kills),
+            avatarUrl: r.avatar_url ? String(r.avatar_url) : null,
           });
         }
 
@@ -213,12 +214,12 @@ export default async function HomePage({
     );
   } catch (err) {
     return (
-      <div className="min-h-screen bg-[#f4efe6] text-[#2c2520] p-8 font-sans">
-        <div className="max-w-xl mx-auto bg-white border border-red-300 rounded p-6">
-          <h1 className="text-lg font-bold text-red-700 mb-2">
+      <div className="min-h-screen bg-[#220d1c] text-white p-8 font-sans">
+        <div className="max-w-xl mx-auto bg-[#33142b] border border-rose-400 rounded p-6">
+          <h1 className="text-lg font-bold text-rose-300 mb-2">
             Caught Server Error
           </h1>
-          <pre className="text-xs bg-red-50 p-3 rounded overflow-x-auto whitespace-pre-wrap">
+          <pre className="text-xs bg-[#220d1c] p-3 rounded overflow-x-auto whitespace-pre-wrap">
             {err instanceof Error ? `${err.message}\n\n${err.stack}` : String(err)}
           </pre>
         </div>

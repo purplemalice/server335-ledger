@@ -4,8 +4,8 @@ import React, { useState, useEffect, useMemo } from "react";
 import { AllianceDelta, MemberReading } from "@/lib/ledger";
 import {
   CuteLighthouse,
-  CuteBlackCat,
-  CuteCalicoAndSilkie,
+  PlagueDoctorMask,
+  PlagueDoctorDuo,
 } from "@/components/CuteIcons";
 
 export interface KvkScoreInfo {
@@ -59,6 +59,39 @@ function formatServerTime(iso: string | null): string {
   } catch {
     return iso;
   }
+}
+
+function PlayerAvatar({
+  name,
+  avatarUrl,
+  size = "sm",
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  size?: "sm" | "lg";
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const dim = size === "lg" ? "w-14 h-14 text-lg" : "w-7 h-7 text-[11px]";
+
+  if (avatarUrl && !imgFailed) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={name}
+        onError={() => setImgFailed(true)}
+        className={`${dim} rounded-md object-cover border border-[#f59e0b]/70 bg-[#180713] shrink-0 shadow-sm`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${dim} rounded-md border border-[#f59e0b]/60 bg-gradient-to-br from-[#4a1f3f] to-[#180713] flex items-center justify-center shrink-0 shadow-sm overflow-hidden`}
+      title={name}
+    >
+      <PlagueDoctorMask className={size === "lg" ? "w-11 h-11" : "w-5 h-5"} />
+    </div>
+  );
 }
 
 export default function LedgerClient({
@@ -165,7 +198,7 @@ export default function LedgerClient({
     }
 
     setSyncingApi(true);
-    setUploadStatus("Pulling all Server 335 alliances, rosters, and KvK results from LastAsylum.gg...");
+    setUploadStatus("Pulling all Server 335 alliances, rosters, PFPs, and KvK results from LastAsylum.gg...");
 
     try {
       const res = await fetch("/api/sync-lastasylum", {
@@ -237,6 +270,7 @@ export default function LedgerClient({
     const list: Array<{
       playerId: string;
       playerName: string;
+      avatarUrl?: string | null;
       allianceTag: string;
       allianceName: string;
       startMight: number;
@@ -253,6 +287,7 @@ export default function LedgerClient({
         list.push({
           playerId: m.playerId,
           playerName: m.playerName,
+          avatarUrl: m.avatarUrl ?? null,
           allianceTag: a.tag,
           allianceName: a.name,
           startMight: m.startMight,
@@ -268,7 +303,6 @@ export default function LedgerClient({
     return list;
   }, [alliances]);
 
-  // Selected Player Profile Data
   const selectedPlayerProfile = useMemo(() => {
     if (!selectedPlayerId) return null;
     const member = allMembersFlat.find((m) => m.playerId === selectedPlayerId);
@@ -355,6 +389,7 @@ export default function LedgerClient({
     const rows: Array<{
       playerId: string;
       playerName: string;
+      avatarUrl?: string | null;
       allianceTag: string;
       killsGained: number;
       mightEnd: number;
@@ -369,6 +404,7 @@ export default function LedgerClient({
       rows.push({
         playerId: r.playerId,
         playerName: r.playerName,
+        avatarUrl: r.avatarUrl ?? prev?.avatarUrl ?? null,
         allianceTag: r.allianceId,
         killsGained: gained,
         mightEnd: r.might,
@@ -526,7 +562,7 @@ export default function LedgerClient({
         }}
       />
 
-      {/* Sub-Navigation Bar: Ledger | Events | Alliances | Players | Fight clock */}
+      {/* Sub-Navigation Bar */}
       <nav className="border-b border-[#5c274e] bg-[#220d1c] px-4 sm:px-6">
         <div className="max-w-5xl mx-auto flex items-center gap-5 sm:gap-7 font-sans text-sm overflow-x-auto">
           {(
@@ -566,7 +602,7 @@ export default function LedgerClient({
                 1. One-Click Sync from LastAsylum.gg (All Server 335 + KvK)
               </h2>
               <p className="text-xs text-[#e4c7dc] mb-3">
-                Pulls all Server 335 alliances, full member rosters (Might &amp; Kills), and KvK alliance &amp; battle rankings.
+                Pulls all Server 335 alliances, full member rosters (Might, Kills &amp; PFPs), and KvK alliance &amp; battle rankings.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-3">
                 <input
@@ -646,10 +682,10 @@ export default function LedgerClient({
 
       {/* Main Content Container */}
       <main className="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
-        {/* Storybook Title Banner with Cute Black Cat & Calico/Silkie Mascots */}
+        {/* Title Banner with Plague Doctor Mask Mascots */}
         <div className="mb-6 p-5 rounded-2xl bg-[#33142b] border border-[#5c274e] shadow-md flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <CuteBlackCat className="w-14 h-14 shrink-0" />
+            <PlagueDoctorMask className="w-14 h-14 shrink-0" />
             <div>
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">
                 Server 335 · Event Ledger
@@ -660,7 +696,7 @@ export default function LedgerClient({
             </div>
           </div>
 
-          <CuteCalicoAndSilkie className="w-28 h-14 shrink-0" />
+          <PlagueDoctorDuo className="w-28 h-14 shrink-0" />
         </div>
 
         {/* ==================== DEDICATED PLAYER PROFILE PAGE ==================== */}
@@ -686,45 +722,51 @@ export default function LedgerClient({
               </label>
             </div>
 
-            {/* Player Hero Card */}
+            {/* Player Hero Card with PFP */}
             <div className="p-6 bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <div className="text-xs uppercase tracking-wider text-[#f9a8d4] font-bold">
-                    Server 335 Player Profile · ID {selectedPlayerProfile.playerId}
-                  </div>
-                  <h2 className="text-3xl font-serif font-bold text-white mt-1">
-                    {selectedPlayerProfile.playerName}
-                  </h2>
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#e4c7dc]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const tag = selectedPlayerProfile.allianceTag;
-                        closePlayerPage();
-                        setDirectoryExpandedAlliance(tag);
-                        setActiveTab("alliances");
-                      }}
-                      className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#6b305b] text-[#f9a8d4] font-bold hover:bg-[#522146]"
-                    >
-                      [{selectedPlayerProfile.allianceTag}] {selectedPlayerProfile.allianceName} →
-                    </button>
-                    <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
-                      Server Might Rank: <strong>#{selectedPlayerProfile.serverMightRank}</strong>
-                    </span>
-                    <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
-                      Server Kills Rank: <strong>#{selectedPlayerProfile.serverKillsRank}</strong>
-                    </span>
-                    <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
-                      Alliance Rank: <strong>#{selectedPlayerProfile.allianceRank}</strong> of{" "}
-                      {selectedPlayerProfile.allianceTotalMembers}
-                    </span>
+                <div className="flex items-start gap-4">
+                  <PlayerAvatar
+                    name={selectedPlayerProfile.playerName}
+                    avatarUrl={selectedPlayerProfile.avatarUrl}
+                    size="lg"
+                  />
+                  <div>
+                    <div className="text-xs uppercase tracking-wider text-[#f9a8d4] font-bold">
+                      Server 335 Player Profile · ID {selectedPlayerProfile.playerId}
+                    </div>
+                    <h2 className="text-3xl font-serif font-bold text-white mt-0.5">
+                      {selectedPlayerProfile.playerName}
+                    </h2>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#e4c7dc]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tag = selectedPlayerProfile.allianceTag;
+                          closePlayerPage();
+                          setDirectoryExpandedAlliance(tag);
+                          setActiveTab("alliances");
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#6b305b] text-[#f9a8d4] font-bold hover:bg-[#522146]"
+                      >
+                        [{selectedPlayerProfile.allianceTag}] {selectedPlayerProfile.allianceName} →
+                      </button>
+                      <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
+                        Server Might Rank: <strong>#{selectedPlayerProfile.serverMightRank}</strong>
+                      </span>
+                      <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
+                        Server Kills Rank: <strong>#{selectedPlayerProfile.serverKillsRank}</strong>
+                      </span>
+                      <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
+                        Alliance Rank: <strong>#{selectedPlayerProfile.allianceRank}</strong> of{" "}
+                        {selectedPlayerProfile.allianceTotalMembers}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <CuteBlackCat className="w-14 h-14 shrink-0" />
+                <PlagueDoctorMask className="w-12 h-12 shrink-0 hidden sm:block" />
               </div>
 
-              {/* 4 Stat Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
                 <div className="p-3.5 bg-[#220d1c] border border-[#5c274e] rounded-xl">
                   <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
@@ -773,7 +815,6 @@ export default function LedgerClient({
               </div>
             </div>
 
-            {/* Event Snapshot Readings Table for this Player */}
             <div className="bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg overflow-hidden">
               <div className="px-5 py-3 bg-[#411a37] border-b border-[#5c274e] font-bold text-sm text-[#f9a8d4]">
                 Readings in {currentEventObj?.name || "Current Event"} ({selectedPlayerProfile.history.length})
@@ -1213,13 +1254,19 @@ export default function LedgerClient({
                                     {a.memberBreakdown.map((m) => (
                                       <tr key={m.playerId}>
                                         <td className="py-1.5 font-medium">
-                                          <button
-                                            type="button"
-                                            onClick={() => openPlayerPage(m.playerId)}
-                                            className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
-                                          >
-                                            {m.playerName}
-                                          </button>
+                                          <div className="flex items-center gap-2">
+                                            <PlayerAvatar
+                                              name={m.playerName}
+                                              avatarUrl={m.avatarUrl}
+                                            />
+                                            <button
+                                              type="button"
+                                              onClick={() => openPlayerPage(m.playerId)}
+                                              className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
+                                            >
+                                              {m.playerName}
+                                            </button>
+                                          </div>
                                         </td>
                                         <td className="py-1.5 capitalize text-[#e4c7dc]">{m.status}</td>
                                         <td className="py-1.5 text-right text-white">
@@ -1260,7 +1307,7 @@ export default function LedgerClient({
                   <section id="biggest-changes" className="mt-10 pt-6 border-t border-[#5c274e]">
                     <div className="flex items-center justify-between mb-3">
                       <h2 className="text-xl font-bold text-white">Biggest changes in this event</h2>
-                      <CuteBlackCat className="w-10 h-10" />
+                      <PlagueDoctorMask className="w-10 h-10" />
                     </div>
 
                     <div className="flex flex-wrap gap-2 font-sans text-xs mb-4">
@@ -1333,15 +1380,19 @@ export default function LedgerClient({
                             const val = changeTab === "kills-up" ? m.killsDelta : m.mightDelta;
                             return (
                               <li key={m.playerId} className="flex items-center justify-between gap-2">
-                                <span className="truncate">
-                                  <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
+                                <span className="flex items-center gap-2 truncate">
+                                  <strong className="text-[#f9a8d4]">{i + 1}.</strong>
+                                  <PlayerAvatar
+                                    name={m.playerName}
+                                    avatarUrl={m.avatarUrl}
+                                  />
                                   <button
                                     type="button"
                                     onClick={() => openPlayerPage(m.playerId)}
-                                    className="font-semibold underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
+                                    className="font-semibold underline decoration-[#9d4edd] hover:text-[#f9a8d4] truncate"
                                   >
                                     {m.playerName}
-                                  </button>{" "}
+                                  </button>
                                   <span className="text-[#e4c7dc]">[{m.allianceTag}]</span>
                                 </span>
                                 <span
@@ -1485,15 +1536,19 @@ export default function LedgerClient({
                               key={row.playerId}
                               className="py-2 flex items-center justify-between gap-2"
                             >
-                              <div className="truncate">
-                                <span className="text-[#f9a8d4] font-bold mr-2.5">{rank}</span>
+                              <div className="flex items-center gap-2 truncate">
+                                <span className="text-[#f9a8d4] font-bold w-6 shrink-0">{rank}</span>
+                                <PlayerAvatar
+                                  name={row.playerName}
+                                  avatarUrl={row.avatarUrl}
+                                />
                                 <button
                                   type="button"
                                   onClick={() => openPlayerPage(row.playerId)}
-                                  className="font-semibold text-white underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
+                                  className="font-semibold text-white underline decoration-[#9d4edd] hover:text-[#f9a8d4] truncate"
                                 >
                                   {row.playerName}
-                                </button>{" "}
+                                </button>
                                 <span className="text-[#e4c7dc]">[{row.allianceTag}]</span>
                               </div>
                               <div className="whitespace-nowrap text-right">
@@ -1679,13 +1734,19 @@ export default function LedgerClient({
                                     <tr key={m.playerId}>
                                       <td className="py-1.5 text-[#f9a8d4]">{mIdx + 1}</td>
                                       <td className="py-1.5 font-semibold">
-                                        <button
-                                          type="button"
-                                          onClick={() => openPlayerPage(m.playerId)}
-                                          className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
-                                        >
-                                          {m.playerName}
-                                        </button>
+                                        <div className="flex items-center gap-2">
+                                          <PlayerAvatar
+                                            name={m.playerName}
+                                            avatarUrl={m.avatarUrl}
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => openPlayerPage(m.playerId)}
+                                            className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
+                                          >
+                                            {m.playerName}
+                                          </button>
+                                        </div>
                                       </td>
                                       <td className="py-1.5 text-right">
                                         {formatCompact(m.endMight, exactNumbers)}
@@ -1770,13 +1831,19 @@ export default function LedgerClient({
                         <tr key={p.playerId} className="hover:bg-[#3a1731]">
                           <td className="py-2 px-3 text-[#f9a8d4]">{idx + 1}</td>
                           <td className="py-2 px-3 font-semibold">
-                            <button
-                              type="button"
-                              onClick={() => openPlayerPage(p.playerId)}
-                              className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
-                            >
-                              {p.playerName}
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <PlayerAvatar
+                                name={p.playerName}
+                                avatarUrl={p.avatarUrl}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => openPlayerPage(p.playerId)}
+                                className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left font-semibold text-white"
+                              >
+                                {p.playerName}
+                              </button>
+                            </div>
                           </td>
                           <td className="py-2 px-3 text-[#f9a8d4] font-medium">
                             [{p.allianceTag}]
@@ -1813,7 +1880,7 @@ export default function LedgerClient({
                       Compare snapshot windows and fight activity across all recorded Server 335 events.
                     </p>
                   </div>
-                  <CuteCalicoAndSilkie className="w-24 h-12 shrink-0" />
+                  <PlagueDoctorDuo className="w-24 h-12 shrink-0" />
                 </div>
 
                 <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl">

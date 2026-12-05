@@ -3,87 +3,77 @@ import React from "react";
 export function CuteLighthouse({ className = "w-11 h-11" }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
-      {/* Warm light beams */}
       <polygon points="24,18 4,10 4,26" fill="#fde68a" opacity="0.35" />
       <polygon points="40,18 60,10 60,26" fill="#fde68a" opacity="0.35" />
-      {/* Rocks */}
       <ellipse cx="32" cy="58" rx="22" ry="4" fill="#5c274e" />
-      {/* Tower stripes (red & white) */}
       <path d="M24 56L26 24H38L40 56H24Z" fill="#ffffff" />
       <polygon points="25.3,34 38.7,34 39.2,42 24.8,42" fill="#e11d48" />
       <polygon points="24.5,48 39.5,48 40,56 24,56" fill="#e11d48" />
-      {/* Lantern room */}
       <rect x="25" y="14" width="14" height="10" rx="2" fill="#fef08a" stroke="#ffffff" strokeWidth="1.5" />
-      {/* Roof */}
       <path d="M22 14L32 5L42 14H22Z" fill="#e11d48" />
       <circle cx="32" cy="4" r="2" fill="#fde68a" />
-      {/* Cute door */}
       <path d="M29.5 56V51C29.5 49.6 30.6 48.5 32 48.5C33.4 48.5 34.5 49.6 34.5 51V56H29.5Z" fill="#33142b" />
     </svg>
   );
 }
 
-export function CuteBlackCat({ className = "w-12 h-12" }: { className?: string }) {
+export function PlagueDoctorMask({ className = "w-14 h-14" }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
-      {/* Tail */}
-      <path d="M44 48C52 46 55 38 51 33" stroke="#18121e" strokeWidth="4.5" strokeLinecap="round" />
-      {/* Body */}
-      <ellipse cx="32" cy="44" rx="13" ry="12" fill="#18121e" stroke="#6b305b" strokeWidth="1.5" />
-      {/* Head */}
-      <circle cx="32" cy="27" r="11" fill="#18121e" stroke="#6b305b" strokeWidth="1.5" />
-      {/* Ears */}
-      <polygon points="22,21 20,10 29,17" fill="#18121e" stroke="#6b305b" strokeWidth="1.5" />
-      <polygon points="42,21 44,10 35,17" fill="#18121e" stroke="#6b305b" strokeWidth="1.5" />
-      <polygon points="22.5,19 21.5,13 27,17" fill="#f472b6" />
-      <polygon points="41.5,19 42.5,13 37,17" fill="#f472b6" />
-      {/* Big cute eyes */}
-      <circle cx="28" cy="26" r="2.3" fill="#fde047" />
-      <circle cx="36" cy="26" r="2.3" fill="#fde047" />
-      <circle cx="28.6" cy="25.4" r="0.9" fill="#ffffff" />
-      <circle cx="36.6" cy="25.4" r="0.9" fill="#ffffff" />
-      {/* Nose & whiskers */}
-      <polygon points="31,29 33,29 32,30.5" fill="#f472b6" />
-      <path d="M29.5 31.5Q32 33 34.5 31.5" stroke="#f9a8d4" strokeWidth="1.3" strokeLinecap="round" />
-      <line x1="17" y1="27" x2="23" y2="28" stroke="#e4c7dc" strokeWidth="1" />
-      <line x1="41" y1="28" x2="47" y2="27" stroke="#e4c7dc" strokeWidth="1" />
-      {/* Paws */}
-      <ellipse cx="27" cy="54" rx="3.5" ry="2.2" fill="#ffffff" />
-      <ellipse cx="37" cy="54" rx="3.5" ry="2.2" fill="#ffffff" />
+      {/* Wide-brimmed plague doctor hat */}
+      <ellipse cx="30" cy="20" rx="24" ry="5" fill="#180713" stroke="#f472b6" strokeWidth="1.5" />
+      <path d="M18 20L21 8C21 6.5 23 5.5 30 5.5C37 5.5 39 6.5 39 8L42 20H18Z" fill="#180713" stroke="#f472b6" strokeWidth="1.5" />
+      {/* Hat band & buckle */}
+      <rect x="19" y="16" width="22" height="3.5" fill="#831843" />
+      <rect x="27" y="15.3" width="6" height="4.8" rx="1" stroke="#fde047" strokeWidth="1.3" fill="none" />
+      {/* Hood / Mask base */}
+      <path d="M17 22C17 22 15 36 22 44C26 48 33 48 37 44L41 37L17 22Z" fill="#2b1024" stroke="#e4c7dc" strokeWidth="1.5" />
+      {/* Iconic curved beak */}
+      <path
+        d="M34 26C42 27 51 32 57 42C51 43 43 41 35 37L34 26Z"
+        fill="#f8fafc"
+        stroke="#f472b6"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      {/* Beak seam & breathing vents */}
+      <path d="M35 32C42 33 49 36 55 41" stroke="#9d4edd" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="44" cy="33" r="1" fill="#33142b" />
+      <circle cx="48" cy="35.5" r="1" fill="#33142b" />
+      {/* Glowing goggle lens */}
+      <circle cx="28" cy="29" r="5.5" fill="#180713" stroke="#fde047" strokeWidth="1.8" />
+      <circle cx="28" cy="29" r="3.2" fill="#fef08a" opacity="0.85" />
+      <circle cx="26.8" cy="27.8" r="1.1" fill="#ffffff" />
+      {/* Cloak collar */}
+      <path d="M14 54C16 47 22 45 30 45C38 45 44 47 46 54" fill="#180713" stroke="#f472b6" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
 
-export function CuteCalicoAndSilkie({ className = "w-24 h-12" }: { className?: string }) {
+export function PlagueDoctorDuo({ className = "w-28 h-14" }: { className?: string }) {
   return (
     <svg viewBox="0 0 120 64" fill="none" className={className} aria-hidden="true">
-      {/* Left: Cute Calico Cat */}
-      <ellipse cx="30" cy="45" rx="12" ry="11" fill="#ffffff" />
-      <circle cx="30" cy="28" r="10.5" fill="#ffffff" />
-      <polygon points="20,22 19,11 27,18" fill="#fb923c" />
-      <polygon points="40,22 41,11 33,18" fill="#1e1b24" />
-      {/* Calico patches */}
-      <circle cx="24" cy="25" r="4.5" fill="#fb923c" />
-      <circle cx="36" cy="43" r="5" fill="#1e1b24" />
-      <circle cx="26" cy="27" r="1.8" fill="#1e1b24" />
-      <circle cx="34" cy="27" r="1.8" fill="#1e1b24" />
-      <polygon points="29,30 31,30 30,31.3" fill="#f472b6" />
-      <path d="M27.5 32.5Q30 34 32.5 32.5" stroke="#33142b" strokeWidth="1.3" strokeLinecap="round" />
+      {/* Left Mask (Rose & Gold) */}
+      <ellipse cx="30" cy="21" rx="20" ry="4.2" fill="#180713" stroke="#f472b6" strokeWidth="1.4" />
+      <path d="M20 21L22 10H38L40 21H20Z" fill="#180713" stroke="#f472b6" strokeWidth="1.4" />
+      <rect x="20.5" y="17.5" width="19" height="3" fill="#be185d" />
+      <path d="M19 23C19 35 23 44 31 45L38 37L19 23Z" fill="#2b1024" stroke="#e4c7dc" strokeWidth="1.4" />
+      <path d="M33 26C40 27 47 32 52 40C46 41 39 39 33 36V26Z" fill="#ffffff" stroke="#f472b6" strokeWidth="1.4" />
+      <circle cx="28" cy="29" r="4.8" fill="#180713" stroke="#fde047" strokeWidth="1.6" />
+      <circle cx="28" cy="29" r="2.5" fill="#fde047" />
 
-      {/* Right: Fluffy White Silkie Chicken */}
-      <ellipse cx="86" cy="43" rx="13" ry="11" fill="#ffffff" />
-      {/* Fluffy pom-pom crest */}
-      <circle cx="84" cy="22" r="6" fill="#ffffff" />
-      <circle cx="80" cy="20" r="4.5" fill="#f8fafc" />
-      <circle cx="88" cy="20" r="4.5" fill="#f8fafc" />
-      <circle cx="84" cy="18" r="4.5" fill="#ffffff" />
-      {/* Head & cute beak */}
-      <circle cx="85" cy="28" r="7.5" fill="#ffffff" />
-      <circle cx="82" cy="27" r="1.5" fill="#1e1b24" />
-      <polygon points="75,28 79,26.5 79,29.5" fill="#fbbf24" />
-      {/* Blush & feet */}
-      <circle cx="83" cy="30" r="1.6" fill="#f9a8d4" />
-      <path d="M82 54V58M80 58H84M90 54V58M88 58H92" stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" />
+      {/* Right Mask (Facing Left, Emerald & Silver) */}
+      <ellipse cx="90" cy="21" rx="20" ry="4.2" fill="#180713" stroke="#6ee7b7" strokeWidth="1.4" />
+      <path d="M80 21L82 10H98L100 21H80Z" fill="#180713" stroke="#6ee7b7" strokeWidth="1.4" />
+      <rect x="80.5" y="17.5" width="19" height="3" fill="#065f46" />
+      <path d="M101 23C101 35 97 44 89 45L82 37L101 23Z" fill="#2b1024" stroke="#e4c7dc" strokeWidth="1.4" />
+      <path d="M87 26C80 27 73 32 68 40C74 41 81 39 87 36V26Z" fill="#f8fafc" stroke="#6ee7b7" strokeWidth="1.4" />
+      <circle cx="92" cy="29" r="4.8" fill="#180713" stroke="#6ee7b7" strokeWidth="1.6" />
+      <circle cx="92" cy="29" r="2.5" fill="#6ee7b7" />
+
+      {/* Center crossed apothecary vial / star */}
+      <circle cx="60" cy="48" r="7" fill="#411a37" stroke="#fde047" strokeWidth="1.4" />
+      <path d="M60 44V52M56 48H64" stroke="#fde047" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

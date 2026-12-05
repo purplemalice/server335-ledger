@@ -5,6 +5,7 @@ export interface MemberReading {
   allianceName: string;
   might: number;
   kills: number;
+  avatarUrl?: string | null;
 }
 
 export interface AllianceDelta {
@@ -31,6 +32,7 @@ export interface AllianceDelta {
   memberBreakdown: Array<{
     playerId: string;
     playerName: string;
+    avatarUrl?: string | null;
     startMight: number;
     endMight: number;
     mightDelta: number;
@@ -73,6 +75,7 @@ export function calculateAllianceEventDelta(
       memberBreakdown.push({
         playerId,
         playerName: endM.playerName,
+        avatarUrl: endM.avatarUrl ?? startM.avatarUrl ?? null,
         startMight: startM.might,
         endMight: endM.might,
         mightDelta: mDelta,
@@ -89,6 +92,7 @@ export function calculateAllianceEventDelta(
       memberBreakdown.push({
         playerId,
         playerName: endM.playerName,
+        avatarUrl: endM.avatarUrl ?? null,
         startMight: 0,
         endMight: endM.might,
         mightDelta: endM.might,
@@ -109,6 +113,7 @@ export function calculateAllianceEventDelta(
       memberBreakdown.push({
         playerId,
         playerName: startM.playerName,
+        avatarUrl: startM.avatarUrl ?? null,
         startMight: startM.might,
         endMight: 0,
         mightDelta: -startM.might,

@@ -7,6 +7,26 @@ function cleanUrl(raw?: string): string {
   return match ? match[0] : raw.trim();
 }
 
+function extractAvatarUrl(m: Record<string, unknown>): string | null {
+  const candidates = [
+    m.avatar,
+    m.avatarUrl,
+    m.avatar_url,
+    m.icon,
+    m.portrait,
+    m.pfp,
+    m.image,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim().length > 0) {
+      const val = c.trim();
+      if (val.startsWith("http")) return val;
+      if (val.startsWith("/")) return `https://lastasylum.gg${val}`;
+    }
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
   try {
     const { adminPassword, eventName, snapshotType, kvkWeek } = await req.json();
@@ -32,7 +52,6 @@ export async function POST(req: Request) {
       ? `&week=${encodeURIComponent(kvkWeek.trim())}`
       : "";
 
-    // 1. Fetch Server 335 boards + KvK alliance & battle boards in parallel
     const [boardsRes, kvkAlliancesRes, kvkBattleRes] = await Promise.all([
       fetch("https://lastasylum.gg/api/v1/servers/335/boards", {
         headers,
@@ -60,7 +79,6 @@ export async function POST(req: Request) {
     const kvkAlliancesData = kvkAlliancesRes.ok ? await kvkAlliancesRes.json() : null;
     const kvkBattleData = kvkBattleRes.ok ? await kvkBattleRes.json() : null;
 
-    // Collect every Server 335 alliance ID from boards + KvK board
     const allianceMap = new Map<string, { id: string; tag: string; name: string }>();
 
     for (const a of [
@@ -86,7 +104,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // 2. Fetch full roster[] for every alliance on Server 335
     const memberRowsMap = new Map<
       string,
       {
@@ -96,6 +113,7 @@ export async function POST(req: Request) {
         player_name: string;
         might: number;
         kills: number;
+        avatar_url: string | null;
       }
     >();
 
@@ -132,6 +150,7 @@ export async function POST(req: Request) {
             player_name: String(m.name || m.id).trim(),
             might: Number(m.power) || 0,
             kills: Number(m.kills) || 0,
+            avatar_url: extractAvatarUrl(m),
           });
         }
       }
@@ -145,7 +164,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Upsert Event & insert Snapshot + Member Readings in Supabase
     const supabase = createClient(
       cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
       (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
@@ -185,7 +203,6 @@ export async function POST(req: Request) {
 
     if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 500 });
 
-    // 4. Upsert KvK Alliance & Battle Scores if available
     const kvkRows = kvkAlliancesData?.rows ?? kvkAlliancesData?.board ?? [];
     const battleRows = kvkBattleData?.rows ?? kvkBattleData?.board ?? [];
     const battleById = new Map<string, number>();
