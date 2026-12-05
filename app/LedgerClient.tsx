@@ -599,7 +599,7 @@ export default function LedgerClient({
         >
           <CuteLighthouse className="w-9 h-9 shrink-0" />
           <div>
-            <div className="leading-none">Server 335</div>
+            <div className="leading-none">The Sweetest Kingdom 335</div>
             <div className="text-[11px] font-sans font-normal text-[#e4c7dc]">
               Event Ledger
             </div>
@@ -795,7 +795,7 @@ export default function LedgerClient({
             <PlagueDoctorMask className="w-14 h-14 shrink-0" />
             <div>
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">
-                Server 335 · Event Ledger
+                The Sweetest Kingdom 335
               </h1>
               <p className="text-xs sm:text-sm text-[#e4c7dc] font-sans mt-1">
                 kept by NODC &amp; Server 335 Officers · synced via LastAsylum.gg
@@ -2094,7 +2094,7 @@ export default function LedgerClient({
         <div className="flex items-center gap-2">
           <CuteLighthouse className="w-5 h-5" />
           <span>
-            Server 335 · Event Ledger · Fan-made community tracker for Last Asylum: Plague.
+            The Sweetest Kingdom 335 · Fan-made community tracker for Last Asylum: Plague.
           </span>
         </div>
         <button

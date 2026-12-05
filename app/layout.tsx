@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Server 335 · Event Ledger",
+  title: "The Sweetest Kingdom 335",
   description: "Server 335 alliance & player war tracker for Last Asylum: Plague",
 };
 
