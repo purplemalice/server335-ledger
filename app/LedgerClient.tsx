@@ -163,6 +163,11 @@ export default function LedgerClient({
   const [loadingPlayerDetail, setLoadingPlayerDetail] = useState(false);
 
   const [exactNumbers, setExactNumbers] = useState(false);
+  const [heroUploadId, setHeroUploadId] = useState("");
+  const [heroUploadFile, setHeroUploadFile] = useState<File | null>(null);
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [heroUploadMsg, setHeroUploadMsg] = useState<string | null>(null);
+  const [heroImgBust, setHeroImgBust] = useState<number>(0);
   const [expandedAlliance, setExpandedAlliance] = useState<string | null>(null);
   const [splitPopover, setSplitPopover] = useState<string | null>(null);
   const [showComparePicker, setShowComparePicker] = useState(Boolean(compareEventId));
@@ -768,6 +773,60 @@ export default function LedgerClient({
                     : "🏰 Populate Numbered Castle Pics"}
                 </button>
               </div>
+            {/* Officer Hero Portrait Uploader (Supabase Storage) */}
+            <div className="mt-3 pt-3 border-t border-[#5c274e] flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-[#f9a8d4] uppercase tracking-wider text-[10px]">
+                Hero Portrait Uploader:
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Hero ID (e.g. 30006)"
+                value={heroUploadId}
+                onChange={(e) => setHeroUploadId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg bg-[#1a0815] border border-[#6b305b] text-white placeholder-[#b889aa] w-36"
+              />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setHeroUploadFile(e.target.files?.[0] || null)}
+                className="text-[11px] text-[#e4c7dc] file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-[#5c274e] file:text-white file:font-semibold hover:file:bg-[#743263]"
+              />
+              <button
+                type="button"
+                disabled={heroUploading || !heroUploadId || !heroUploadFile}
+                onClick={async () => {
+                  if (!heroUploadId || !heroUploadFile) return;
+                  setHeroUploading(true);
+                  setHeroUploadMsg(null);
+                  try {
+                    const fd = new FormData();
+                    fd.append("heroId", heroUploadId);
+                    fd.append("file", heroUploadFile);
+                    const res = await fetch("/api/upload-hero", {
+                      method: "POST",
+                      body: fd,
+                    });
+                    const json = await res.json();
+                    if (!res.ok) throw new Error(json.error || "Upload failed");
+                    setHeroUploadMsg(`Saved portrait for #${json.heroId}`);
+                    setHeroImgBust(Date.now());
+                    setHeroUploadId("");
+                    setHeroUploadFile(null);
+                  } catch (err: any) {
+                    setHeroUploadMsg(err?.message || "Upload error");
+                  } finally {
+                    setHeroUploading(false);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white font-semibold"
+              >
+                {heroUploading ? "Uploading..." : "Upload Portrait"}
+              </button>
+              {heroUploadMsg && (
+                <span className="text-emerald-300 text-[11px]">{heroUploadMsg}</span>
+              )}
+            </div>
             </div>
 
             {uploadStatus && (
