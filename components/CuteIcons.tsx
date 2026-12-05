@@ -40,94 +40,145 @@ export function PlagueDoctorMask({ className = "w-14 h-14" }: { className?: stri
   return (
     <svg viewBox="0 0 80 80" fill="none" className={className} aria-hidden="true">
       <defs>
-        <radialGradient id={`pigFace-${uid}`} cx="36" cy="34" r="28" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#fbcfe8" />
-          <stop offset="65%" stopColor="#f472b6" />
-          <stop offset="100%" stopColor="#db2777" />
-        </radialGradient>
-        <linearGradient id={`pigEar-${uid}`} x1="18" y1="12" x2="32" y2="30" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#f9a8d4" />
-          <stop offset="100%" stopColor="#be185d" />
+        <linearGradient id={`pdHatGrad-${uid}`} x1="22" y1="8" x2="54" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#3b263d" />
+          <stop offset="55%" stopColor="#1e1021" />
+          <stop offset="100%" stopColor="#0f0611" />
         </linearGradient>
-        <radialGradient id={`pigSnout-${uid}`} cx="40" cy="47" r="14" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#fce7f3" />
-          <stop offset="70%" stopColor="#f9a8d4" />
-          <stop offset="100%" stopColor="#ec4899" />
+        <linearGradient id={`pdHoodGrad-${uid}`} x1="16" y1="26" x2="46" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#331c36" />
+          <stop offset="60%" stopColor="#1c0d1f" />
+          <stop offset="100%" stopColor="#0d040f" />
+        </linearGradient>
+        <linearGradient id={`pdBeakTop-${uid}`} x1="36" y1="30" x2="72" y2="52" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fffbeb" />
+          <stop offset="55%" stopColor="#f3e8d2" />
+          <stop offset="100%" stopColor="#cbb89d" />
+        </linearGradient>
+        <linearGradient id={`pdBeakBottom-${uid}`} x1="36" y1="42" x2="70" y2="55" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#cbb89d" />
+          <stop offset="100%" stopColor="#8c765c" />
+        </linearGradient>
+        <linearGradient id={`pdBrass-${uid}`} x1="28" y1="28" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="50%" stopColor="#d97706" />
+          <stop offset="100%" stopColor="#78350f" />
+        </linearGradient>
+        <radialGradient id={`pdLens-${uid}`} cx="34" cy="34" r="7" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fef9c3" />
+          <stop offset="55%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#451a03" />
         </radialGradient>
+        <linearGradient id={`pdCloak-${uid}`} x1="14" y1="54" x2="54" y2="76" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#4a1d3d" />
+          <stop offset="100%" stopColor="#190714" />
+        </linearGradient>
       </defs>
 
-      {/* Floppy Cute Pig Ears */}
       <path
-        d="M23 26C15 18 11 22 14 31C16 36 21 36 25 32Z"
-        fill={`url(#pigEar-${uid})`}
-        stroke="#831843"
+        d="M10 74C13 60 22 54 34 54C46 54 53 60 56 74H10Z"
+        fill={`url(#pdCloak-${uid})`}
+        stroke="#0f0611"
         strokeWidth="2"
-        strokeLinejoin="round"
       />
       <path
-        d="M57 26C65 18 69 22 66 31C64 36 59 36 55 32Z"
-        fill={`url(#pigEar-${uid})`}
-        stroke="#831843"
+        d="M18 56L26 65L34 58L42 65L48 56"
+        stroke="#9d4edd"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.7"
+      />
+
+      <path
+        d="M19 26C16 36 16 49 23 57C29 63 40 62 46 54L50 44L19 26Z"
+        fill={`url(#pdHoodGrad-${uid})`}
+        stroke="#0f0611"
         strokeWidth="2"
-        strokeLinejoin="round"
       />
-
-      {/* Chubby Round Pig Head */}
-      <circle
-        cx="40"
-        cy="43"
-        r="24"
-        fill={`url(#pigFace-${uid})`}
-        stroke="#831843"
-        strokeWidth="2.2"
-      />
-
-      {/* Rosy Cheeks */}
-      <ellipse cx="23" cy="46" rx="4.5" ry="2.8" fill="#fb7185" opacity="0.55" />
-      <ellipse cx="57" cy="46" rx="4.5" ry="2.8" fill="#fb7185" opacity="0.55" />
-
-      {/* Left Eye + Dramatic Cartoony Lashes */}
       <path
-        d="M24 34L20.5 31M26.5 32.5L24.5 29M29.5 32L29 28.5"
-        stroke="#180713"
-        strokeWidth="1.9"
-        strokeLinecap="round"
+        d="M25 28C23 39 24 49 28 57"
+        stroke="#6b305b"
+        strokeWidth="1.3"
+        strokeDasharray="2.5 2.5"
       />
-      <circle cx="28" cy="36.5" r="4.2" fill="#180713" />
-      <circle cx="26.7" cy="35.1" r="1.5" fill="#ffffff" />
-      <circle cx="29.3" cy="37.8" r="0.7" fill="#ffffff" />
 
-      {/* Right Eye + Dramatic Cartoony Lashes */}
-      <path
-        d="M56 34L59.5 31M53.5 32.5L55.5 29M50.5 32L51 28.5"
-        stroke="#180713"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      <circle cx="52" cy="36.5" r="4.2" fill="#180713" />
-      <circle cx="50.7" cy="35.1" r="1.5" fill="#ffffff" />
-      <circle cx="53.3" cy="37.8" r="0.7" fill="#ffffff" />
-
-      {/* Big Oval Pig Snout */}
       <ellipse
-        cx="40"
-        cy="48.5"
-        rx="11"
-        ry="7.8"
-        fill={`url(#pigSnout-${uid})`}
-        stroke="#9d174d"
-        strokeWidth="1.8"
-      />
-      {/* Nostrils */}
-      <ellipse cx="36.3" cy="48.5" rx="2.1" ry="3.1" fill="#831843" />
-      <ellipse cx="43.7" cy="48.5" rx="2.1" ry="3.1" fill="#831843" />
-
-      {/* Cute Happy Smile */}
-      <path
-        d="M35.5 58.5C37.5 60.8 42.5 60.8 44.5 58.5"
-        stroke="#831843"
+        cx="35"
+        cy="24"
+        rx="29"
+        ry="6.5"
+        transform="rotate(-6 35 24)"
+        fill={`url(#pdHatGrad-${uid})`}
+        stroke="#0f0611"
         strokeWidth="2"
+      />
+      <path
+        d="M21 23L23.5 10C24 8 28 7 34 6.5C40 6 44 6.8 45 8.8L48.5 21.5L21 23Z"
+        fill={`url(#pdHatGrad-${uid})`}
+        stroke="#0f0611"
+        strokeWidth="2"
+      />
+      <path d="M21.6 19.5L47.9 18L48.5 21.5L21 23L21.6 19.5Z" fill="#831843" />
+      <rect
+        x="33"
+        y="17.2"
+        width="7.5"
+        height="5.5"
+        rx="1.2"
+        transform="rotate(-4 33 17.2)"
+        stroke={`url(#pdBrass-${uid})`}
+        strokeWidth="1.8"
+        fill="#1e1021"
+      />
+
+      <path
+        d="M38 41C48 42 58 46 69 53C60 55 48 53 38 48V41Z"
+        fill={`url(#pdBeakBottom-${uid})`}
+        stroke="#1e1021"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M37 31C49 31.5 61 38 71 52.5C61 50.5 49 46.5 38 42.5L37 31Z"
+        fill={`url(#pdBeakTop-${uid})`}
+        stroke="#1e1021"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M39 36.5C50 38 60 43 69 51.5"
+        stroke="#a89276"
+        strokeWidth="1.2"
         strokeLinecap="round"
+      />
+      <path
+        d="M47 36.5L46 39.5M53 38.5L51.8 41.5M59 41.5L57.5 44.2"
+        stroke="#8c765c"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+      <ellipse cx="56" cy="44.5" rx="1.8" ry="1.1" transform="rotate(24 56 44.5)" fill="#3b263d" />
+
+      <circle
+        cx="35"
+        cy="35"
+        r="7.5"
+        fill={`url(#pdBrass-${uid})`}
+        stroke="#0f0611"
+        strokeWidth="1.6"
+      />
+      <circle cx="35" cy="35" r="5.3" fill={`url(#pdLens-${uid})`} />
+      <circle cx="35" cy="28.6" r="0.8" fill="#fef08a" />
+      <circle cx="35" cy="41.4" r="0.8" fill="#78350f" />
+      <ellipse
+        cx="33.2"
+        cy="33"
+        rx="2.1"
+        ry="1.2"
+        transform="rotate(-30 33.2 33)"
+        fill="#ffffff"
+        opacity="0.85"
       />
     </svg>
   );
@@ -152,14 +203,12 @@ export function PlagueDoctorDuo({ className = "w-28 h-14" }: { className?: strin
         <circle cx="32" cy="37" r="20" fill={`url(#pigDuoFace-${uid})`} stroke="#831843" strokeWidth="2" />
         <ellipse cx="18" cy="39" rx="3.5" ry="2.2" fill="#fb7185" opacity="0.6" />
         <ellipse cx="46" cy="39" rx="3.5" ry="2.2" fill="#fb7185" opacity="0.6" />
-        {/* Lashes & Eyes */}
         <path d="M19 29.5L16.5 27M21.5 28.5L20 25.5" stroke="#180713" strokeWidth="1.7" strokeLinecap="round" />
         <circle cx="22.5" cy="31.5" r="3.4" fill="#180713" />
         <circle cx="21.5" cy="30.5" r="1.2" fill="#ffffff" />
         <path d="M45 29.5L47.5 27M42.5 28.5L44 25.5" stroke="#180713" strokeWidth="1.7" strokeLinecap="round" />
         <circle cx="41.5" cy="31.5" r="3.4" fill="#180713" />
         <circle cx="40.5" cy="30.5" r="1.2" fill="#ffffff" />
-        {/* Snout & Smile */}
         <ellipse cx="32" cy="41.5" rx="9" ry="6.2" fill="#fce7f3" stroke="#9d174d" strokeWidth="1.6" />
         <ellipse cx="29" cy="41.5" rx="1.7" ry="2.5" fill="#831843" />
         <ellipse cx="35" cy="41.5" rx="1.7" ry="2.5" fill="#831843" />
@@ -181,14 +230,12 @@ export function PlagueDoctorDuo({ className = "w-28 h-14" }: { className?: strin
         <circle cx="32" cy="37" r="20" fill={`url(#pigDuoFace-${uid})`} stroke="#831843" strokeWidth="2" />
         <ellipse cx="18" cy="39" rx="3.5" ry="2.2" fill="#fb7185" opacity="0.6" />
         <ellipse cx="46" cy="39" rx="3.5" ry="2.2" fill="#fb7185" opacity="0.6" />
-        {/* Lashes & Eyes */}
         <path d="M19 29.5L16.5 27M21.5 28.5L20 25.5" stroke="#180713" strokeWidth="1.7" strokeLinecap="round" />
         <circle cx="22.5" cy="31.5" r="3.4" fill="#180713" />
         <circle cx="21.5" cy="30.5" r="1.2" fill="#ffffff" />
         <path d="M45 29.5L47.5 27M42.5 28.5L44 25.5" stroke="#180713" strokeWidth="1.7" strokeLinecap="round" />
         <circle cx="41.5" cy="31.5" r="3.4" fill="#180713" />
         <circle cx="40.5" cy="30.5" r="1.2" fill="#ffffff" />
-        {/* Snout & Smile */}
         <ellipse cx="32" cy="41.5" rx="9" ry="6.2" fill="#fce7f3" stroke="#9d174d" strokeWidth="1.6" />
         <ellipse cx="29" cy="41.5" rx="1.7" ry="2.5" fill="#831843" />
         <ellipse cx="35" cy="41.5" rx="1.7" ry="2.5" fill="#831843" />
