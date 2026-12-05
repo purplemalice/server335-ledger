@@ -157,7 +157,7 @@ export default function LedgerClient({
   kvkByAlliance?: Record<string, KvkScoreInfo>;
   timelineSnapshots?: SnapshotTimelineItem[];
 }) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("ledger");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("alliances");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [livePlayerDetail, setLivePlayerDetail] = useState<LivePlayerDetail | null>(null);
   const [loadingPlayerDetail, setLoadingPlayerDetail] = useState(false);
