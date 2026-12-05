@@ -19,32 +19,25 @@ export async function GET(req: Request) {
       );
     }
 
-    const headers = { "X-API-Key": laKey, Accept: "application/json" };
-
-    const [playerRes, squadsRes] = await Promise.all([
-      fetch(`https://lastasylum.gg/api/v1/players/${encodeURIComponent(id)}`, {
-        headers,
+    const res = await fetch(
+      `https://lastasylum.gg/api/v1/players/${encodeURIComponent(id)}`,
+      {
+        headers: { "X-API-Key": laKey, Accept: "application/json" },
         cache: "no-store",
-      }),
-      fetch(
-        `https://lastasylum.gg/api/v1/players/${encodeURIComponent(id)}/squads`,
-        { headers, cache: "no-store" }
-      ).catch(() => null),
-    ]);
+      }
+    );
 
-    if (!playerRes.ok) {
-      const txt = await playerRes.text();
+    if (!res.ok) {
+      const txt = await res.text();
       return NextResponse.json(
-        { error: `LastAsylum player error (${playerRes.status}): ${txt}` },
+        { error: `LastAsylum player error (${res.status}): ${txt}` },
         { status: 502 }
       );
     }
 
-    const data = await playerRes.json();
-    const squadsPayload =
-      squadsRes && squadsRes.ok ? await squadsRes.json() : null;
+    const data = await res.json();
 
-    // Strip any map coordinates for privacy
+    // Strip map coordinates for privacy
     if (data && typeof data === "object") {
       delete data.x;
       delete data.y;
@@ -58,55 +51,41 @@ export async function GET(req: Request) {
       }
     }
 
-    // Merge rich squad & hero details when available
-    const rawSquads = Array.isArray(squadsPayload)
-      ? squadsPayload
-      : squadsPayload?.squads ??
-        squadsPayload?.rows ??
-        data?.squads ??
-        [];
-
-    const enrichedSquads = (Array.isArray(rawSquads) ? rawSquads : []).map(
+    const rawSquads = Array.isArray(data?.squads) ? data.squads : [];
+    const enrichedSquads = rawSquads.map(
       (sq: Record<string, unknown>, idx: number) => {
-        const heroesRaw = Array.isArray(sq.heroes)
-          ? sq.heroes
-          : Array.isArray(sq.lineup)
-          ? sq.lineup
-          : Array.isArray(sq.members)
-          ? sq.members
-          : [];
+        const teamNum = Number(sq.team ?? idx + 1);
+        let label = `Squad ${teamNum > 0 ? teamNum : idx + 1}`;
+        if (teamNum >= 200) label = `Alliance Caravan Def #${teamNum - 200}`;
+        else if (teamNum >= 100) label = `Personal Caravan Def #${teamNum - 100}`;
+        else if (teamNum === 0) label = `Formation #${idx + 1}`;
 
+        const heroesRaw = Array.isArray(sq.heroes) ? sq.heroes : [];
         const heroes = heroesRaw.map((h: Record<string, unknown>) => ({
-          id: h.id ?? h.heroId ?? h.hero_id ?? null,
-          name: String(h.name || h.heroName || h.hero_name || "Hero"),
+          id: Number(h.id ?? 0),
           level: h.level != null ? Number(h.level) : null,
-          stars:
-            h.stars != null
-              ? Number(h.stars)
-              : h.star != null
-              ? Number(h.star)
-              : h.rank != null
-              ? Number(h.rank)
-              : null,
-          rarity: h.rarity ? String(h.rarity) : h.tier ? String(h.tier) : null,
-          role: h.role ? String(h.role) : h.type ? String(h.type) : null,
+          star: h.star != null ? Number(h.star) : 0,
+          quality: h.quality != null ? Number(h.quality) : 0,
+          awaken: h.awaken != null ? Number(h.awaken) : 0,
+          exclusiveStar:
+            h.exclusiveStar != null ? Number(h.exclusiveStar) : -1,
         }));
 
+        const troopsRaw = Array.isArray(sq.troops) ? sq.troops : [];
+        const totalTroops = troopsRaw.reduce(
+          (sum: number, t: Record<string, unknown>) =>
+            sum + (Number(t.count) || 0),
+          0
+        );
+
         return {
-          ...sq,
-          slot: Number(sq.slot ?? sq.index ?? idx + 1),
-          power: Number(sq.power ?? sq.might ?? 0),
-          vehicle:
-            typeof sq.vehicle === "object" && sq.vehicle !== null
-              ? sq.vehicle
-              : sq.vehicleName
-              ? { name: sq.vehicleName, level: sq.vehicleLevel }
-              : sq.vehicle ?? null,
-          troopType: sq.troopType ?? sq.troop_type ?? sq.unitType ?? null,
-          heroesCount:
-            heroes.length > 0
-              ? heroes.length
-              : Number(sq.heroesCount ?? sq.heroCount ?? 0),
+          team: teamNum,
+          label,
+          power: sq.power != null ? Number(sq.power) : null,
+          seen: sq.seen ?? null,
+          raven: sq.raven != null ? Number(sq.raven) : null,
+          totalTroops,
+          troops: troopsRaw,
           heroes,
         };
       }
