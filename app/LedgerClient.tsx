@@ -113,7 +113,7 @@ function CastleBadge({
           <span>{lv}</span>
         </>
       ) : (
-        <PlagueDoctorMask className={size === "lg" ? "w-10 h-10" : "w-5 h-5"} />
+        <PlagueDoctorMask className={size === "lg" ? "w-12 h-12" : "w-6 h-6"} />
       )}
     </div>
   );
