@@ -1099,7 +1099,7 @@ export default function LedgerClient({
                                     >
                                       <div className="relative w-7 h-7 rounded-md overflow-hidden bg-[#1a0815] border border-[#833b70] flex items-center justify-center shrink-0">
                                         <img
-                                          src={`https://lastasylum.gg/images/heroes/${h.id}.webp`}
+                                          src={`https://vwqufcewokfoxejtdkau.supabase.co/storage/v1/object/public/heroes/$`}
                                           alt={`Hero ${h.id}`}
                                           className="w-full h-full object-cover"
                                           onError={(e) => {
