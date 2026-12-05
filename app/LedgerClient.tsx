@@ -92,28 +92,32 @@ function CastleBadge({
   const lv = castleLevel ?? null;
   const dim = size === "lg" ? "w-14 h-14 text-lg" : "w-7 h-7 text-[11px]";
 
-  // Tiered metallic frame matching laptracker-inky.vercel.app (Gold for Lv30+, Purple for 28-29, Emerald/Rose for <=27)
-  let frameStyle = "border-[#f472b6] bg-gradient-to-br from-[#4a1f3f] to-[#180713] text-white";
+  // Tiered colored castle badges matching laptracker-inky.vercel.app
+  let frameStyle = "border-[#f472b6] bg-gradient-to-br from-[#701a45] to-[#2e091c] text-[#fbcfe8]";
   if (lv && lv >= 30) {
-    frameStyle = "border-[#fbbf24] bg-gradient-to-br from-[#78350f] via-[#451a03] to-[#180713] text-[#fde68a]";
-  } else if (lv && lv >= 28) {
-    frameStyle = "border-[#c084fc] bg-gradient-to-br from-[#581c87] to-[#1e082e] text-[#f3e8ff]";
+    frameStyle = "border-[#fbbf24] bg-gradient-to-br from-[#b45309] via-[#78350f] to-[#291002] text-[#fef08a]";
+  } else if (lv && lv === 29) {
+    frameStyle = "border-[#c084fc] bg-gradient-to-br from-[#6b21a8] to-[#24073d] text-[#f3e8ff]";
+  } else if (lv && lv === 28) {
+    frameStyle = "border-[#38bdf8] bg-gradient-to-br from-[#0369a1] to-[#082032] text-[#e0f2fe]";
   } else if (lv && lv >= 25) {
-    frameStyle = "border-[#34d399] bg-gradient-to-br from-[#064e3b] to-[#180713] text-[#a7f3d0]";
+    frameStyle = "border-[#34d399] bg-gradient-to-br from-[#047857] to-[#042419] text-[#d1fae5]";
+  } else if (lv && lv > 0) {
+    frameStyle = "border-[#fb7185] bg-gradient-to-br from-[#9f1239] to-[#2b0611] text-[#ffe4e6]";
   }
 
   return (
     <div
       className={`${dim} rounded-md border-2 ${frameStyle} flex flex-col items-center justify-center shrink-0 shadow-sm font-black leading-none`}
-      title={lv ? `Castle Lv.${lv}` : "Server 335 Player"}
+      title={lv ? `Castle Lv.${lv}` : "Castle Level"}
     >
       {lv ? (
         <>
-          <span className="text-[7px] uppercase tracking-tighter opacity-75">LV</span>
+          <span className="text-[7px] uppercase tracking-tighter opacity-80">LV</span>
           <span>{lv}</span>
         </>
       ) : (
-        <PlagueDoctorMask className={size === "lg" ? "w-12 h-12" : "w-6 h-6"} />
+        <span className="text-[12px]" aria-hidden="true">🏰</span>
       )}
     </div>
   );

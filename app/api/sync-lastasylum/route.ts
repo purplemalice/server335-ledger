@@ -59,6 +59,18 @@ export async function POST(req: Request) {
     const kvkAlliancesData = kvkAlliancesRes.ok ? await kvkAlliancesRes.json() : null;
     const kvkBattleData = kvkBattleRes.ok ? await kvkBattleRes.json() : null;
 
+    // Build a lookup of castle levels from server power/kills boards if present
+    const boardCastleMap = new Map<string, number>();
+    for (const p of [
+      ...(boards?.players?.power ?? []),
+      ...(boards?.players?.kills ?? []),
+    ]) {
+      const c = Number(p?.castle ?? p?.castleLevel ?? p?.level);
+      if (p?.id && Number.isFinite(c) && c > 0) {
+        boardCastleMap.set(String(p.id), c);
+      }
+    }
+
     const allianceMap = new Map<string, { id: string; tag: string; name: string }>();
 
     for (const a of [
@@ -123,11 +135,14 @@ export async function POST(req: Request) {
         if (!Array.isArray(detail.roster)) continue;
         for (const m of detail.roster) {
           if (!m?.id) continue;
-          const castleNum = Number(m.castle ?? m.level);
-          memberRowsMap.set(String(m.id), {
+          const pid = String(m.id).trim();
+          const castleNum = Number(
+            m.castle ?? m.castleLevel ?? m.castle_level ?? m.level ?? boardCastleMap.get(pid)
+          );
+          memberRowsMap.set(pid, {
             alliance_id: tag,
             alliance_name: name,
-            player_id: String(m.id).trim(),
+            player_id: pid,
             player_name: String(m.name || m.id).trim(),
             might: Number(m.power) || 0,
             kills: Number(m.kills) || 0,
