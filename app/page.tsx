@@ -133,7 +133,8 @@ export default async function HomePage({
           .from("member_readings")
           .select("*")
           .in("snapshot_id", snapIds)
-          .limit(20000);
+          .order("id", { ascending: false })
+          .limit(50000);
 
         const rowsBySnap = new Map<number, MemberReading[]>();
         for (const r of allRows ?? []) {
