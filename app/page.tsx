@@ -165,7 +165,16 @@ export default async function HomePage({
           snapshots[snapshots.length - 1];
 
         const startMembers = rowsBySnap.get(startSnap.id) ?? [];
-        const endMembers = rowsBySnap.get(endSnap.id) ?? [];
+        // Merge the latest valid reading per player across snapshots so top alliances never drop out if one sync misses them
+        const latestByPlayer = new Map<string, (typeof startMembers)[number]>();
+        for (const s of snapshots) {
+          for (const m of rowsBySnap.get(s.id) ?? []) {
+            if (m.might > 0) {
+              latestByPlayer.set(m.playerId, m);
+            }
+          }
+        }
+        const endMembers = Array.from(latestByPlayer.values());
 
         const allianceIds = new Set([
           ...startMembers.map((m) => m.allianceId),
