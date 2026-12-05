@@ -1132,8 +1132,7 @@ export default function LedgerClient({
   >
     {String(h.id).slice(-2)}
   </span>
-</div>
-                                      </div>
+                                     </div>
                                       <div className="flex flex-col leading-tight">
                                         {h.level != null && (
                                           <span className="font-semibold text-white">
