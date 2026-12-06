@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/desk/cron?job=shield",
-      "schedule": "0 22 * * 5"
+      "schedule": "0 0 * * 6"
     },
     {
       "path": "/api/desk/cron?job=week-ahead",
