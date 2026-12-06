@@ -55,6 +55,41 @@ export async function POST(req: Request) {
     });
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    try {
+      const { data: settings } = await supabase
+        .from("desk_settings")
+        .select("caravan_webhook, alliance_tag")
+        .eq("id", 1)
+        .single();
+
+      if (settings?.caravan_webhook?.trim()) {
+        const tag = settings.alliance_tag || "NODC";
+        await fetch(settings.caravan_webhook.trim(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            embeds: [
+              {
+                title: `[${tag}] Caravan Logged`,
+                color: 0x10b981,
+                fields: [
+                  { name: "Member", value: player_name.trim(), inline: true },
+                  { name: "Date", value: run_date, inline: true },
+                  { name: "Status", value: status || "completed", inline: true },
+                  ...(escort_name?.trim() ? [{ name: "Escort", value: escort_name.trim(), inline: true }] : []),
+                  ...(notes?.trim() ? [{ name: "Notes", value: notes.trim(), inline: false }] : []),
+                ],
+                timestamp: new Date().toISOString(),
+              },
+            ],
+          }),
+        });
+      }
+    } catch (discordErr) {
+      console.error("Caravan Discord webhook failed:", discordErr);
+    }
+
     return NextResponse.json({ ok: true, message: "Caravan run logged!" });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "Save failed" }, { status: 500 });
