@@ -3,6 +3,14 @@
     {
       "path": "/api/cron-sync",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/desk/cron?job=shield",
+      "schedule": "0 22 * * 5"
+    },
+    {
+      "path": "/api/desk/cron?job=week-ahead",
+      "schedule": "0 1 * * 1"
     }
   ]
 }
