@@ -12,6 +12,8 @@ const NAV_ITEMS = [
   { href: "/desk/calendar", label: "Calendar" },
   { href: "/desk/notices", label: "Notices" },
   { href: "/desk/follow-up", label: "Follow-up" },
+  { href: "/desk/caravans", label: "Caravans" },
+  { href: "/desk/thefts", label: "Thefts" },
   { href: "/desk/settings", label: "Settings" },
 ];
 
