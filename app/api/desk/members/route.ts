@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-// Adjust these if your existing Supabase table uses different names
-const PLAYERS_TABLE = "players";
-const ALLIANCE_TAG = "NODC";
-
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const key =
@@ -16,47 +12,65 @@ export async function GET() {
   try {
     const supabase = getSupabase();
 
-    // 1. Load alliance members from your existing table
-    const { data: players, error: pErr } = await supabase
-      .from(PLAYERS_TABLE)
-      .select("*")
-      .ilike("alliance_tag", ALLIANCE_TAG)
+    // 1. Get configured alliance tag (defaults to NODC)
+    const { data: settings } = await supabase
+      .from("desk_settings")
+      .select("alliance_tag")
+      .eq("id", 1)
+      .single();
+
+    const allianceTag = (settings?.alliance_tag || "NODC").replace(/^\[|\]$/g, "");
+
+    // 2. Get the most recent snapshot
+    const { data: latestSnap, error: snapErr } = await supabase
+      .from("snapshots")
+      .select("id, captured_at, label")
+      .order("captured_at", { ascending: false })
+      .limit(1)
+      .single();
+
+    if (snapErr || !latestSnap) {
+      return NextResponse.json({
+        members: [],
+        snapshot: null,
+        message: "No snapshots synced yet.",
+      });
+    }
+
+    // 3. Pull alliance members from member_readings for that snapshot
+    const { data: rows, error: readErr } = await supabase
+      .from("member_readings")
+      .select("player_id, player_name, alliance_id, alliance_name, might, kills, castle_level")
+      .eq("snapshot_id", latestSnap.id)
+      .ilike("alliance_id", allianceTag)
       .order("might", { ascending: false });
 
-    if (pErr) {
-      return NextResponse.json({ error: pErr.message }, { status: 500 });
+    if (readErr) {
+      return NextResponse.json({ error: readErr.message }, { status: 500 });
     }
 
-    // 2. Load open follow-up flags
-    const { data: followups, error: fErr } = await supabase
-      .from("desk_followups")
-      .select("*")
-      .neq("status", "resolved");
+    const members = (rows || []).map((r) => ({
+      id: r.player_id,
+      player_id: r.player_id,
+      name: r.player_name,
+      player_name: r.player_name,
+      alliance_id: r.alliance_id,
+      alliance_name: r.alliance_name,
+      power: r.might ?? 0,
+      might: r.might ?? 0,
+      kills: r.kills ?? 0,
+      castle: r.castle_level ?? null,
+      castle_level: r.castle_level ?? null,
+    }));
 
-    if (fErr) {
-      return NextResponse.json({ error: fErr.message }, { status: 500 });
-    }
-
-    const followupMap = new Map<string, any>();
-    (followups || []).forEach((f) => followupMap.set(String(f.player_id), f));
-
-    const members = (players || []).map((p: any) => {
-      const pid = String(p.player_id ?? p.id ?? "");
-      const flag = followupMap.get(pid) || null;
-      return {
-        player_id: pid,
-        name: p.name ?? p.player_name ?? "Unknown",
-        might: Number(p.might ?? 0),
-        kills: Number(p.kills ?? p.total_kills ?? 0),
-        last_seen: p.updated_at ?? p.last_seen ?? null,
-        followup: flag,
-      };
+    return NextResponse.json({
+      members,
+      alliance_tag: allianceTag,
+      snapshot: latestSnap,
     });
-
-    return NextResponse.json({ members });
   } catch (err: any) {
     return NextResponse.json(
-      { error: err?.message || "Failed to load members" },
+      { error: err?.message || "Failed to load alliance members" },
       { status: 500 }
     );
   }
