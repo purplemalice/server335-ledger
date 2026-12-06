@@ -34,6 +34,7 @@ export interface EventSummaryItem {
 
 interface LivePlayerDetail {
   id: string;
+  avatar?: string | null;
   name: string;
   server: number;
   power: number;
