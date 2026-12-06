@@ -1,103 +1,55 @@
 import { NextResponse } from "next/server";
-
-export const dynamic = "force-dynamic";
+import { getLapPlayer } from "@/lib/lapApi";
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const id = (searchParams.get("id") || "").trim();
+    const id = searchParams.get("id");
+    const fresh = searchParams.get("fresh") === "1";
 
     if (!id) {
       return NextResponse.json({ error: "Missing player id" }, { status: 400 });
     }
 
-    const laKey = (process.env.LASTASYLUM_API_KEY || "").trim();
-    if (!laKey) {
-      return NextResponse.json(
-        { error: "LASTASYLUM_API_KEY not configured" },
-        { status: 500 }
-      );
-    }
+    const raw = await getLapPlayer(id, fresh);
+    const p = raw.player || raw.data || raw;
 
-    const res = await fetch(
-      `https://lastasylum.gg/api/v1/players/${encodeURIComponent(id)}`,
-      {
-        headers: { "X-API-Key": laKey, Accept: "application/json" },
-        cache: "no-store",
-      }
-    );
-
-    if (!res.ok) {
-      const txt = await res.text();
-      return NextResponse.json(
-        { error: `LastAsylum player error (${res.status}): ${txt}` },
-        { status: 502 }
-      );
-    }
-
-    const data = await res.json();
-
-    // Strip map coordinates for privacy
-    if (data && typeof data === "object") {
-      delete data.x;
-      delete data.y;
-      delete data.coords;
-      delete data.coordinates;
-      delete data.location;
-      if (data.city && typeof data.city === "object") {
-        delete data.city.x;
-        delete data.city.y;
-        delete data.city.coords;
-      }
-    }
-
-    const rawSquads = Array.isArray(data?.squads) ? data.squads : [];
-    const enrichedSquads = rawSquads.map(
-      (sq: Record<string, unknown>, idx: number) => {
-        const teamNum = Number(sq.team ?? idx + 1);
-        let label = `Squad ${teamNum > 0 ? teamNum : idx + 1}`;
-        if (teamNum >= 200) label = `Alliance Caravan Def #${teamNum - 200}`;
-        else if (teamNum >= 100) label = `Personal Caravan Def #${teamNum - 100}`;
-        else if (teamNum === 0) label = `Formation #${idx + 1}`;
-
-        const heroesRaw = Array.isArray(sq.heroes) ? sq.heroes : [];
-        const heroes = heroesRaw.map((h: Record<string, unknown>) => ({
-          id: Number(h.id ?? 0),
-          level: h.level != null ? Number(h.level) : null,
-          star: h.star != null ? Number(h.star) : 0,
-          quality: h.quality != null ? Number(h.quality) : 0,
-          awaken: h.awaken != null ? Number(h.awaken) : 0,
-          exclusiveStar:
-            h.exclusiveStar != null ? Number(h.exclusiveStar) : -1,
-        }));
-
-        const troopsRaw = Array.isArray(sq.troops) ? sq.troops : [];
-        const totalTroops = troopsRaw.reduce(
-          (sum: number, t: Record<string, unknown>) =>
-            sum + (Number(t.count) || 0),
-          0
-        );
-
-        return {
-          team: teamNum,
-          label,
-          power: sq.power != null ? Number(sq.power) : null,
-          seen: sq.seen ?? null,
-          raven: sq.raven != null ? Number(sq.raven) : null,
-          totalTroops,
-          troops: troopsRaw,
-          heroes,
-        };
-      }
-    );
+    const squads = Array.isArray(p.squads)
+      ? p.squads.map((s: any, idx: number) => ({
+          team: typeof s.squad === "number" ? s.squad - 1 : idx,
+          power: Number(s.power) || 0,
+          heroes: Array.isArray(s.heroes) ? s.heroes : [],
+          troops: Array.isArray(s.troops) ? s.troops : [],
+        }))
+      : [];
 
     return NextResponse.json({
-      ...data,
-      squads: enrichedSquads,
+      id: String(p.uid ?? id),
+      name: p.nick ?? p.name ?? "Unknown",
+      server: Number(p.kid ?? p.server ?? 335),
+      power: Number(p.power) || 0,
+      kills: Number(p.kills) || 0,
+      damage: p.damage != null ? Number(p.damage) : null,
+      castle: p.sanctuary?.lv != null ? Number(p.sanctuary.lv) : null,
+      vip: p.vip != null ? Number(p.vip) : null,
+      likes: p.likes != null ? Number(p.likes) : null,
+      city:
+        p.x != null && p.y != null
+          ? { server: Number(p.kid ?? 335), x: Number(p.x), y: Number(p.y) }
+          : null,
+      alliance: p.alliance
+        ? {
+            tag: p.alliance.abbreviation ?? p.alliance.tag ?? "",
+            name: p.alliance.name ?? "",
+          }
+        : null,
+      squads,
+      cached: Boolean(raw.cached),
+      quota: raw.quota ?? null,
     });
-  } catch (err) {
+  } catch (err: any) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: err?.message || "Failed to fetch player detail" },
       { status: 500 }
     );
   }
