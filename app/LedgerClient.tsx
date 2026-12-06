@@ -1121,9 +1121,6 @@ export default function LedgerClient({
     if (fallback) fallback.style.display = "flex";
   }}
 />
-      }
-    }}
-  />
   <span
     style={{ display: "none" }}
     className="w-full h-full items-center justify-center text-[9px] font-mono text-[#e4c7dc]"
