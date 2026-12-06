@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { AllianceDelta, MemberReading } from "@/lib/ledger";
 import {
   CuteLighthouse,
@@ -637,7 +638,13 @@ export default function LedgerClient({
           >
             <span>🔍 Players</span>
           </button>
-
+<Link
+            href="/desk"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4] transition shrink-0"
+          >
+            <span>Officers&apos; Desk</span>
+            <span aria-hidden="true">→</span>
+          </Link>
           {events.length > 0 && (
             <select
               value={selectedEventId ?? ""}
