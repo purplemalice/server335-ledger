@@ -1,17 +1,49 @@
 import { NextResponse } from "next/server";
-import { getLapPlayer } from "@/lib/lapApi";
+import { createClient } from "@supabase/supabase-js";
+import { getLapPlayer, lapFetch } from "@/lib/lapApi";
+
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  return createClient(url, key);
+}
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
+    const nameParam = searchParams.get("name");
     const fresh = searchParams.get("fresh") === "1";
 
-    if (!id) {
+    if (!id && !nameParam) {
       return NextResponse.json({ error: "Missing player id" }, { status: 400 });
     }
 
-    const raw = await getLapPlayer(id, fresh);
+    let raw: any;
+    try {
+      if (!id) throw new Error("404");
+      raw = await getLapPlayer(id, fresh);
+    } catch (err: any) {
+      // Fallback: look up by server + player name if old LastAsylum.gg ID returns 404
+      if (!String(err?.message || "").includes("404")) throw err;
+
+      let lookupName = nameParam?.trim() || "";
+      if (!lookupName && id) {
+        const supabase = getSupabase();
+        const { data } = await supabase
+          .from("member_readings")
+          .select("player_name")
+          .eq("player_id", id)
+          .limit(1)
+          .single();
+        lookupName = data?.player_name?.trim() || "";
+      }
+
+      if (!lookupName) throw err;
+      raw = await lapFetch(`/v1/players/335/${encodeURIComponent(lookupName)}`, fresh);
+    }
+
     const p = raw.player || raw.data || raw;
 
     const squads = Array.isArray(p.squads)
