@@ -41,13 +41,19 @@ export async function POST(req: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: "✅ **The Sweetest Kingdom 335 Officers' Desk** is connected to this channel!",
+          embeds: [
+            {
+              title: "✅ Server 335 Ledger — Webhook Connected",
+              description: "Officers Desk Discord integration is working.",
+              color: 0x10b981,
+            },
+          ],
         }),
       });
       if (!res.ok) {
         return NextResponse.json({ error: `Discord returned ${res.status}` }, { status: 400 });
       }
-      return NextResponse.json({ ok: true, message: "Test message sent to Discord!" });
+      return NextResponse.json({ ok: true });
     }
 
     const supabase = getSupabase();
@@ -55,18 +61,19 @@ export async function POST(req: Request) {
       .from("desk_settings")
       .upsert({
         id: 1,
-        alliance_tag: fields.alliance_tag ?? "NODC",
-        alliance_name: fields.alliance_name ?? "No Discord",
+        alliance_tag: fields.alliance_tag ?? "A335",
+        alliance_name: fields.alliance_name ?? "Alliance 335",
         leaders_webhook: fields.leaders_webhook ?? "",
         members_webhook: fields.members_webhook ?? "",
         shield_webhook: fields.shield_webhook ?? "",
+        caravan_webhook: fields.caravan_webhook ?? "",
         features: fields.features ?? {},
         updated_at: new Date().toISOString(),
       });
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ ok: true, message: "Settings saved!" });
+    return NextResponse.json({ ok: true });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "Save failed" }, { status: 500 });
+    return NextResponse.json({ error: err?.message || "Failed to save settings" }, { status: 500 });
   }
 }
