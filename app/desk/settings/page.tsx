@@ -9,6 +9,7 @@ export default function DeskSettingsPage() {
   const [leadersWebhook, setLeadersWebhook] = useState("");
   const [membersWebhook, setMembersWebhook] = useState("");
   const [shieldWebhook, setShieldWebhook] = useState("");
+  const [caravanWebhook, setCaravanWebhook] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -22,6 +23,7 @@ export default function DeskSettingsPage() {
         setLeadersWebhook(d.leaders_webhook || "");
         setMembersWebhook(d.members_webhook || "");
         setShieldWebhook(d.shield_webhook || "");
+        setCaravanWebhook(d.caravan_webhook || "");
       })
       .catch(() => {});
   }, []);
@@ -41,6 +43,7 @@ export default function DeskSettingsPage() {
           leaders_webhook: leadersWebhook,
           members_webhook: membersWebhook,
           shield_webhook: shieldWebhook,
+          caravan_webhook: caravanWebhook,
         }),
       });
       const data = await res.json();
@@ -68,7 +71,7 @@ export default function DeskSettingsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-2xl space-y-6">
       <div>
         <h1 className="text-2xl font-serif font-bold">Alliance Settings</h1>
         <p className="text-xs text-[#e4c7dc] mt-1">
@@ -91,11 +94,11 @@ export default function DeskSettingsPage() {
 
         <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3">
           <div className="text-xs font-bold uppercase text-[#f9a8d4]">Discord Webhooks</div>
-
           {[
             { label: "Leaders' Channel Webhook", value: leadersWebhook, setter: setLeadersWebhook },
             { label: "Members' Channel Webhook", value: membersWebhook, setter: setMembersWebhook },
             { label: "Raid Shield Channel Webhook", value: shieldWebhook, setter: setShieldWebhook },
+            { label: "Caravans Channel Webhook", value: caravanWebhook, setter: setCaravanWebhook },
           ].map((item) => (
             <div key={item.label} className="space-y-1">
               <label className="text-xs text-[#e4c7dc] block">{item.label}</label>
