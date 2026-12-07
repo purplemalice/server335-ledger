@@ -198,9 +198,10 @@ export default function DeskRollCallPage() {
           <div className="text-xs text-[#e4c7dc]">No roll calls created yet.</div>
         ) : (
           rollCalls.map((rc) => {
-            const inCount = rc.entries.filter((e) => e.status === "in").length;
-            const maybeCount = rc.entries.filter((e) => e.status === "maybe").length;
-            const outCount = rc.entries.filter((e) => e.status === "out").length;
+            const entries = rc.entries || [];
+            const inCount = entries.filter((e) => e.status === "in").length;
+            const maybeCount = entries.filter((e) => e.status === "maybe").length;
+            const outCount = entries.filter((e) => e.status === "out").length;
 
             return (
               <div
@@ -229,17 +230,97 @@ export default function DeskRollCallPage() {
                     {rc.notes && <div className="text-xs text-white/85 mt-1">{rc.notes}</div>}
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       onClick={() => officerAction("toggle", rc.id, !rc.is_open)}
                       className="px-2.5 py-1 rounded-md bg-[#471d3c] hover:bg-[#5c274e] text-[11px] font-semibold"
                     >
                       {rc.is_open ? "Close" : "Reopen"}
                     </button>
                     <button
+                      type="button"
                       onClick={() => officerAction("delete", rc.id)}
                       className="text-[11px] text-[#f9a8d4] hover:text-white underline"
                     >
                       Delete
                     </button>
-                  
+                  </div>
+                </div>
+
+                {rc.is_open && (
+                  <div className="p-3 rounded-lg bg-[#220d1c] border border-[#5c274e] space-y-2.5">
+                    <div className="text-[11px] font-bold uppercase text-[#f9a8d4]">Submit RSVP</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <input
+                        type="text"
+                        placeholder="In-game name"
+                        value={playerName}
+                        onChange={(e) => setPlayerName(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
+                      />
+                      <select
+                        value={rsvpStatus}
+                        onChange={(e) => setRsvpStatus(e.target.value as "in" | "maybe" | "out")}
+                        className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
+                      >
+                        <option value="in">In</option>
+                        <option value="maybe">Maybe</option>
+                        <option value="out">Out</option>
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Role (e.g. Rally Lead)"
+                        value={role}
+                        onChange={(e) => setRole(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Note (optional)"
+                        value={rsvpNote}
+                        onChange={(e) => setRsvpNote(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => submitRsvp(rc.id)}
+                      className="px-3 py-1.5 rounded-md bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4]"
+                    >
+                      Save RSVP
+                    </button>
+                  </div>
+                )}
+
+                {entries.length > 0 && (
+                  <div className="space-y-1.5">
+                    {entries.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#220d1c] border border-[#5c274e]/70 text-xs"
+                      >
+                        <div>
+                          <span className="font-semibold text-white">{entry.player_name}</span>
+                          {entry.role && (
+                            <span className="text-[#f9a8d4] ml-2">({entry.role})</span>
+                          )}
+                          {entry.note && (
+                            <span className="text-[#e4c7dc] ml-2">— {entry.note}</span>
+                          )}
+                        </div>
+                        <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-[#33142b] text-[#f9a8d4]">
+                          {entry.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
