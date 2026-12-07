@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     const tag = String(body.alliance_tag || body.allianceTag || "")
       .trim()
       .toUpperCase();
-    const password = String(body.password || "");
+    const password = String(body.password || "").trim();
 
     if (!tag || !password) {
       return NextResponse.json(
@@ -66,11 +66,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    // Fallback to ADMIN_PASSWORD if no per-alliance desk_password is set yet
-    const expectedPassword =
-      setting?.desk_password || process.env.ADMIN_PASSWORD || "";
+    const masterPassword = (
+      process.env.MASTER_DESK_PASSWORD ||
+      process.env.ADMIN_PASSWORD ||
+      ""
+    ).trim();
+    const alliancePassword = String(setting?.desk_password || "").trim();
 
-    if (!expectedPassword || password !== expectedPassword) {
+    const isMasterMatch = Boolean(masterPassword && password === masterPassword);
+    const isAllianceMatch = Boolean(alliancePassword && password === alliancePassword);
+
+    if (!isMasterMatch && !isAllianceMatch) {
       return NextResponse.json(
         { error: "Invalid password for that alliance." },
         { status: 401 }
