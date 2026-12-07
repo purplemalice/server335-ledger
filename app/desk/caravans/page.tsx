@@ -13,7 +13,6 @@ type Caravan = {
 
 export default function DeskCaravansPage() {
   const [items, setItems] = useState<Caravan[]>([]);
-  const [adminPassword, setAdminPassword] = useState("");
   const [playerName, setPlayerName] = useState("");
   const [runDate, setRunDate] = useState("");
   const [statusVal, setStatusVal] = useState("completed");
@@ -41,7 +40,6 @@ export default function DeskCaravansPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          adminPassword,
           player_name: playerName,
           run_date: runDate,
           status: statusVal,
@@ -65,14 +63,10 @@ export default function DeskCaravansPage() {
   }
 
   async function handleDelete(id: number) {
-    if (!adminPassword) {
-      setMsg("❌ Enter your Admin Password first.");
-      return;
-    }
     const res = await fetch("/api/desk/caravans", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminPassword, action: "delete", id }),
+      body: JSON.stringify({ action: "delete", id }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -96,24 +90,14 @@ export default function DeskCaravansPage() {
         onSubmit={handleAdd}
         className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input
-            type="password"
-            required
-            placeholder="Admin Password"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Member name"
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
-        </div>
+        <input
+          type="text"
+          required
+          placeholder="Member name"
+          value={playerName}
+          onChange={(e) => setPlayerName(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
+        />
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input
