@@ -57,3 +57,16 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ count: results.length, alliances: results });
 }
+
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const key = searchParams.get("key") || "";
+  const proxyReq = new Request(req.url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+  });
+  return POST(proxyReq);
+}
