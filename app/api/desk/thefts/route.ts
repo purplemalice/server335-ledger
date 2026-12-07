@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getDeskAllianceTag } from "@/lib/deskAuth";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -10,10 +11,16 @@ function getSupabase() {
 
 export async function GET() {
   try {
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+    }
+
     const supabase = getSupabase();
     const { data, error } = await supabase
       .from("desk_thefts")
       .select("*")
+      .eq("alliance_tag", allianceTag)
       .order("created_at", { ascending: false })
       .limit(50);
 
@@ -26,9 +33,13 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+    }
+
     const body = await req.json();
     const {
-      adminPassword,
       action,
       id,
       victim_name,
@@ -40,14 +51,14 @@ export async function POST(req: Request) {
       alertLeaders,
     } = body;
 
-    if (!process.env.ADMIN_PASSWORD || adminPassword !== process.env.ADMIN_PASSWORD) {
-      return NextResponse.json({ error: "Invalid officer password." }, { status: 401 });
-    }
-
     const supabase = getSupabase();
 
     if (action === "delete" && id) {
-      const { error } = await supabase.from("desk_thefts").delete().eq("id", id);
+      const { error } = await supabase
+        .from("desk_thefts")
+        .delete()
+        .eq("id", id)
+        .eq("alliance_tag", allianceTag);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true, message: "Theft record deleted." });
     }
@@ -56,7 +67,8 @@ export async function POST(req: Request) {
       const { error } = await supabase
         .from("desk_thefts")
         .update({ status: status || "open" })
-        .eq("id", id);
+        .eq("id", id)
+        .eq("alliance_tag", allianceTag);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true, message: `Marked as ${status}.` });
     }
@@ -69,6 +81,7 @@ export async function POST(req: Request) {
     }
 
     const { error } = await supabase.from("desk_thefts").insert({
+      alliance_tag: allianceTag,
       victim_name: victim_name.trim(),
       attacker_name: attacker_name.trim(),
       attacker_alliance: attacker_alliance?.trim() || "",
@@ -83,16 +96,18 @@ export async function POST(req: Request) {
       const { data: settings } = await supabase
         .from("desk_settings")
         .select("leaders_webhook")
-        .eq("id", 1)
+        .eq("alliance_tag", allianceTag)
         .single();
 
       if (settings?.leaders_webhook) {
-        const tag = attacker_alliance?.trim() ? `[${attacker_alliance.trim()}] ` : "";
+        const attackerTag = attacker_alliance?.trim() ? `[${attacker_alliance.trim()}] ` : "";
         await fetch(settings.leaders_webhook, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            content: `🚨 **Theft Logged**\nVictim: **${victim_name.trim()}**\nAttacker: **${tag}${attacker_name.trim()}**\nDate: ${incident_date}${notes?.trim() ? `\nNotes: ${notes.trim()}` : ""}`,
+            content: `🚨 **[${allianceTag}] Theft Logged**\nVictim: **${victim_name.trim()}**\nAttacker: **${attackerTag}${attacker_name.trim()}**\nDate: ${incident_date}${
+              notes?.trim() ? `\nNotes: ${notes.trim()}` : ""
+            }`,
           }),
         });
       }
