@@ -27,6 +27,8 @@ type Notice = {
 
 export default function DeskHomePage() {
   const [loading, setLoading] = useState(true);
+  const [allianceTag, setAllianceTag] = useState("");
+  const [allianceName, setAllianceName] = useState("");
   const [openFollowUps, setOpenFollowUps] = useState(0);
   const [upcomingEvents, setUpcomingEvents] = useState<CalEvent[]>([]);
   const [openRollCalls, setOpenRollCalls] = useState<RollCall[]>([]);
@@ -36,12 +38,16 @@ export default function DeskHomePage() {
     const todayUtc = new Date().toISOString().slice(0, 10);
 
     Promise.all([
+      fetch("/api/desk/settings").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/desk/followups").then((r) => (r.ok ? r.json() : { followups: [] })),
       fetch("/api/desk/calendar").then((r) => (r.ok ? r.json() : { events: [] })),
       fetch("/api/desk/roll-call").then((r) => (r.ok ? r.json() : { rollCalls: [] })),
       fetch("/api/desk/notices").then((r) => (r.ok ? r.json() : { notices: [] })),
     ])
-      .then(([fData, cData, rData, nData]) => {
+      .then(([sData, fData, cData, rData, nData]) => {
+        if (sData?.alliance_tag) setAllianceTag(sData.alliance_tag);
+        if (sData?.alliance_name) setAllianceName(sData.alliance_name);
+
         const followups: FollowUp[] = fData.followups || [];
         const events: CalEvent[] = cData.events || [];
         const rollCalls: RollCall[] = rData.rollCalls || [];
@@ -90,9 +96,13 @@ export default function DeskHomePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-serif font-bold">Officers&apos; Desk</h1>
+          <h1 className="text-2xl sm:text-3xl font-serif font-bold">
+            {allianceTag ? `[${allianceTag}] Officers' Desk` : "Officers' Desk"}
+          </h1>
           <p className="text-xs text-[#e4c7dc] mt-1">
-            NODC command center for Server 335 — live overview.
+            {allianceTag
+              ? `${allianceName ? `${allianceName} · ` : ""}Server 335 command center — live overview.`
+              : "Server 335 command center — live overview."}
           </p>
         </div>
         <Link
