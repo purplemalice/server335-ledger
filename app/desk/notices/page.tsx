@@ -13,7 +13,6 @@ type Notice = {
 
 export default function DeskNoticesPage() {
   const [notices, setNotices] = useState<Notice[]>([]);
-  const [adminPassword, setAdminPassword] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [channel, setChannel] = useState("none");
@@ -38,7 +37,7 @@ export default function DeskNoticesPage() {
       const res = await fetch("/api/desk/notices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adminPassword, title, content, channel }),
+        body: JSON.stringify({ title, content, channel }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -57,14 +56,10 @@ export default function DeskNoticesPage() {
   }
 
   async function deleteNotice(id: number) {
-    if (!adminPassword) {
-      setStatus("❌ Enter your Admin Password first to delete a notice.");
-      return;
-    }
     const res = await fetch("/api/desk/notices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminPassword, action: "delete", id }),
+      body: JSON.stringify({ action: "delete", id }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -89,14 +84,6 @@ export default function DeskNoticesPage() {
         className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input
-            type="password"
-            required
-            placeholder="Admin Password"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
           <select
             value={channel}
             onChange={(e) => setChannel(e.target.value)}
@@ -107,16 +94,16 @@ export default function DeskNoticesPage() {
             <option value="leaders">Publish to Leaders&apos; Channel</option>
             <option value="shield">Publish to Raid Shield Channel</option>
           </select>
-        </div>
 
-        <input
-          type="text"
-          required
-          placeholder="Notice title (e.g. Friday Shield Reminder)"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-        />
+          <input
+            type="text"
+            required
+            placeholder="Notice title (e.g. Friday Shield Reminder)"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
+          />
+        </div>
 
         <textarea
           required
