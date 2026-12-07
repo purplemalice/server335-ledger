@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getDeskAllianceTag } from "@/lib/deskAuth";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -10,18 +11,15 @@ function getSupabase() {
 
 export async function GET() {
   try {
+    const rawTag = await getDeskAllianceTag();
+    if (!rawTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+    }
+
+    const allianceTag = rawTag.replace(/^\[|\]$/g, "").trim();
     const supabase = getSupabase();
 
-    // 1. Get configured alliance tag (defaults to NODC)
-    const { data: settings } = await supabase
-      .from("desk_settings")
-      .select("alliance_tag")
-      .eq("id", 1)
-      .single();
-
-    const allianceTag = (settings?.alliance_tag || "NODC").replace(/^\[|\]$/g, "");
-
-    // 2. Get the most recent snapshot
+    // 1. Get the most recent snapshot
     const { data: latestSnap, error: snapErr } = await supabase
       .from("snapshots")
       .select("id, captured_at, label")
@@ -32,12 +30,13 @@ export async function GET() {
     if (snapErr || !latestSnap) {
       return NextResponse.json({
         members: [],
+        alliance_tag: allianceTag,
         snapshot: null,
         message: "No snapshots synced yet.",
       });
     }
 
-    // 3. Pull alliance members from member_readings for that snapshot
+    // 2. Pull alliance members from member_readings for that snapshot
     const { data: rows, error: readErr } = await supabase
       .from("member_readings")
       .select("player_id, player_name, alliance_id, alliance_name, might, kills, castle_level")
