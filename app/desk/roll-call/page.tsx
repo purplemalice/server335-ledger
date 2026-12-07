@@ -22,7 +22,6 @@ type RollCall = {
 
 export default function DeskRollCallPage() {
   const [rollCalls, setRollCalls] = useState<RollCall[]>([]);
-  const [adminPassword, setAdminPassword] = useState("");
   const [title, setTitle] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [eventTime, setEventTime] = useState("00:00");
@@ -57,7 +56,6 @@ export default function DeskRollCallPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create",
-          adminPassword,
           title,
           event_date: eventDate,
           event_time_utc: eventTime,
@@ -108,14 +106,10 @@ export default function DeskRollCallPage() {
   }
 
   async function officerAction(action: "toggle" | "delete", id: number, is_open?: boolean) {
-    if (!adminPassword) {
-      setStatusMsg("❌ Enter your Admin Password at the top first.");
-      return;
-    }
     const res = await fetch("/api/desk/roll-call", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, adminPassword, id, is_open }),
+      body: JSON.stringify({ action, id, is_open }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -141,24 +135,14 @@ export default function DeskRollCallPage() {
         className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3"
       >
         <div className="text-xs font-bold uppercase text-[#f9a8d4]">Open New Roll Call</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input
-            type="password"
-            required
-            placeholder="Admin Password"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Event title (e.g. Saturday KvK)"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
-        </div>
+        <input
+          type="text"
+          required
+          placeholder="Event title (e.g. Saturday KvK)"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
+        />
 
         <div className="grid grid-cols-2 gap-3">
           <input
@@ -258,79 +242,4 @@ export default function DeskRollCallPage() {
                     >
                       Delete
                     </button>
-                  </div>
-                </div>
-
-                {rc.is_open && (
-                  <div className="p-3 rounded-lg bg-[#220d1c] border border-[#5c274e] grid grid-cols-1 sm:grid-cols-5 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Your in-game name"
-                      value={playerName}
-                      onChange={(e) => setPlayerName(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
-                    />
-                    <select
-                      value={rsvpStatus}
-                      onChange={(e) => setRsvpStatus(e.target.value as any)}
-                      className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
-                    >
-                      <option value="in">In</option>
-                      <option value="maybe">Maybe</option>
-                      <option value="out">Out</option>
-                    </select>
-                    <input
-                      type="text"
-                      placeholder="Role (Rally / Filler)"
-                      value={role}
-                      onChange={(e) => setRole(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Note (optional)"
-                      value={rsvpNote}
-                      onChange={(e) => setRsvpNote(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-md bg-[#33142b] border border-[#6b305b] text-xs text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => submitRsvp(rc.id)}
-                      className="px-3 py-1.5 rounded-md bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4]"
-                    >
-                      Submit RSVP
-                    </button>
-                  </div>
-                )}
-
-                {rc.entries.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {rc.entries.map((entry) => (
-                      <div
-                        key={entry.id}
-                        className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#421a37] flex items-center justify-between text-xs"
-                      >
-                        <div>
-                          <span className="font-bold text-white">{entry.player_name}</span>
-                          {entry.role && (
-                            <span className="text-[#f9a8d4] ml-1.5">· {entry.role}</span>
-                          )}
-                          {entry.note && (
-                            <div className="text-[11px] text-[#e4c7dc]">{entry.note}</div>
-                          )}
-                        </div>
-                        <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-[#471d3c] text-[#f9a8d4]">
-                          {entry.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-}
+                  
