@@ -16,9 +16,9 @@ type FollowUp = {
 export default function DeskFollowUpPage() {
   const [items, setItems] = useState<FollowUp[]>([]);
   const [filter, setFilter] = useState<"active" | "resolved">("active");
-  const [adminPassword, setAdminPassword] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [scanning, setScanning] = useState(false);
 
   async function loadFollowUps() {
     setLoading(true);
@@ -35,16 +35,32 @@ export default function DeskFollowUpPage() {
     loadFollowUps();
   }, []);
 
-  async function updateItem(item: FollowUp, nextStatus: string, nextNote: string) {
-    if (!adminPassword) {
-      setStatusMsg("❌ Enter your Admin Password at the top to update follow-ups.");
-      return;
+  async function runAutoScan() {
+    setScanning(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/desk/followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "auto-scan" }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setStatusMsg(`✅ ${data.message}`);
+        loadFollowUps();
+      } else {
+        setStatusMsg(`❌ ${data.error}`);
+      }
+    } finally {
+      setScanning(false);
     }
+  }
+
+  async function updateItem(item: FollowUp, nextStatus: string, nextNote: string) {
     const res = await fetch("/api/desk/followups", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        adminPassword,
         id: item.id,
         reason: item.reason,
         status: nextStatus,
@@ -74,13 +90,13 @@ export default function DeskFollowUpPage() {
           </p>
         </div>
 
-        <input
-          type="password"
-          placeholder="Admin password (to edit)"
-          value={adminPassword}
-          onChange={(e) => setAdminPassword(e.target.value)}
-          className="px-3 py-2 rounded-lg bg-[#33142b] border border-[#6b305b] text-xs text-white w-full sm:w-52"
-        />
+        <button
+          onClick={runAutoScan}
+          disabled={scanning}
+          className="px-3.5 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4] disabled:opacity-50 shrink-0"
+        >
+          {scanning ? "Scanning Roster..." : "Scan Inactive / 0 Donations"}
+        </button>
       </div>
 
       <div className="flex gap-2">
