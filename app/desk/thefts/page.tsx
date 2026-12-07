@@ -14,7 +14,6 @@ type Theft = {
 
 export default function DeskTheftsPage() {
   const [items, setItems] = useState<Theft[]>([]);
-  const [adminPassword, setAdminPassword] = useState("");
   const [victimName, setVictimName] = useState("");
   const [attackerName, setAttackerName] = useState("");
   const [attackerAlliance, setAttackerAlliance] = useState("");
@@ -43,7 +42,6 @@ export default function DeskTheftsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          adminPassword,
           victim_name: victimName,
           attacker_name: attackerName,
           attacker_alliance: attackerAlliance,
@@ -69,14 +67,10 @@ export default function DeskTheftsPage() {
   }
 
   async function updateStatus(id: number, status: string) {
-    if (!adminPassword) {
-      setMsg("❌ Enter your Admin Password first.");
-      return;
-    }
     const res = await fetch("/api/desk/thefts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminPassword, action: "status", id, status }),
+      body: JSON.stringify({ action: "status", id, status }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -88,14 +82,10 @@ export default function DeskTheftsPage() {
   }
 
   async function handleDelete(id: number) {
-    if (!adminPassword) {
-      setMsg("❌ Enter your Admin Password first.");
-      return;
-    }
     const res = await fetch("/api/desk/thefts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminPassword, action: "delete", id }),
+      body: JSON.stringify({ action: "delete", id }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -121,31 +111,23 @@ export default function DeskTheftsPage() {
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
-            type="password"
-            required
-            placeholder="Admin Password"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
-          <input
             type="date"
             required
             value={incidentDate}
             onChange={(e) => setIncidentDate(e.target.value)}
             className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
           />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input
             type="text"
             required
-            placeholder="NODC Victim"
+            placeholder="Alliance Victim"
             value={victimName}
             onChange={(e) => setVictimName(e.target.value)}
             className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
           />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input
             type="text"
             required
