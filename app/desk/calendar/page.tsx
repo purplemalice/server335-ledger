@@ -23,13 +23,13 @@ const CATEGORIES = [
 
 export default function DeskCalendarPage() {
   const [events, setEvents] = useState<CalEvent[]>([]);
-  const [adminPassword, setAdminPassword] = useState("");
   const [title, setTitle] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [eventTime, setEventTime] = useState("00:00");
   const [category, setCategory] = useState("Alliance Duel");
   const [notes, setNotes] = useState("");
   const [visibleToMembers, setVisibleToMembers] = useState(true);
+  const [announceToDiscord, setAnnounceToDiscord] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -52,13 +52,13 @@ export default function DeskCalendarPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          adminPassword,
           title,
           event_date: eventDate,
           event_time_utc: eventTime,
           category,
           notes,
           visible_to_members: visibleToMembers,
+          announceToDiscord,
         }),
       });
       const data = await res.json();
@@ -78,14 +78,10 @@ export default function DeskCalendarPage() {
   }
 
   async function removeEvent(id: number) {
-    if (!adminPassword) {
-      setStatus("❌ Enter your Admin Password first to remove an event.");
-      return;
-    }
     const res = await fetch("/api/desk/calendar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ adminPassword, action: "delete", id }),
+      body: JSON.stringify({ action: "delete", id }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -110,14 +106,6 @@ export default function DeskCalendarPage() {
         className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input
-            type="password"
-            required
-            placeholder="Admin Password"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -129,16 +117,16 @@ export default function DeskCalendarPage() {
               </option>
             ))}
           </select>
-        </div>
 
-        <input
-          type="text"
-          required
-          placeholder="Event title (e.g. Cheese Trap Wave 1)"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-        />
+          <input
+            type="text"
+            required
+            placeholder="Event title (e.g. Cheese Trap Wave 1)"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
+          />
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <input
@@ -164,14 +152,25 @@ export default function DeskCalendarPage() {
           className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
         />
 
-        <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
-          <input
-            type="checkbox"
-            checked={visibleToMembers}
-            onChange={(e) => setVisibleToMembers(e.target.checked)}
-          />
-          Members can see this event
-        </label>
+        <div className="flex flex-wrap gap-4">
+          <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
+            <input
+              type="checkbox"
+              checked={visibleToMembers}
+              onChange={(e) => setVisibleToMembers(e.target.checked)}
+            />
+            Members can see this event
+          </label>
+
+          <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
+            <input
+              type="checkbox"
+              checked={announceToDiscord}
+              onChange={(e) => setAnnounceToDiscord(e.target.checked)}
+            />
+            Post live countdown to Discord
+          </label>
+        </div>
 
         {status && (
           <div className="p-2.5 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-[#f9a8d4]">
