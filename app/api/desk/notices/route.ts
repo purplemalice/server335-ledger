@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getDeskAllianceTag } from "@/lib/deskAuth";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -10,10 +11,16 @@ function getSupabase() {
 
 export async function GET() {
   try {
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+    }
+
     const supabase = getSupabase();
     const { data, error } = await supabase
       .from("desk_notices")
       .select("*")
+      .eq("alliance_tag", allianceTag)
       .order("created_at", { ascending: false })
       .limit(30);
 
@@ -26,17 +33,21 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { adminPassword, action, id, title, content, channel } = body;
-
-    if (!process.env.ADMIN_PASSWORD || adminPassword !== process.env.ADMIN_PASSWORD) {
-      return NextResponse.json({ error: "Invalid officer password." }, { status: 401 });
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
     }
 
+    const body = await req.json();
+    const { action, id, title, content, channel } = body;
     const supabase = getSupabase();
 
     if (action === "delete" && id) {
-      const { error } = await supabase.from("desk_notices").delete().eq("id", id);
+      const { error } = await supabase
+        .from("desk_notices")
+        .delete()
+        .eq("id", id)
+        .eq("alliance_tag", allianceTag);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true, message: "Notice deleted." });
     }
@@ -52,7 +63,7 @@ export async function POST(req: Request) {
       const { data: settings } = await supabase
         .from("desk_settings")
         .select("leaders_webhook, members_webhook, shield_webhook")
-        .eq("id", 1)
+        .eq("alliance_tag", allianceTag)
         .single();
 
       const webhookMap: Record<string, string | undefined> = {
@@ -64,7 +75,7 @@ export async function POST(req: Request) {
       const webhookUrl = webhookMap[target];
       if (!webhookUrl) {
         return NextResponse.json(
-          { error: `No ${target} webhook configured in Alliance Settings.` },
+          { error: `No ${target} webhook configured in [${allianceTag}] Settings.` },
           { status: 400 }
         );
       }
@@ -73,7 +84,7 @@ export async function POST(req: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: `📢 **${title.trim()}**\n\n${content.trim()}`,
+          content: `📢 **[${allianceTag}] ${title.trim()}**\n\n${content.trim()}`,
         }),
       });
 
@@ -87,6 +98,7 @@ export async function POST(req: Request) {
     }
 
     const { error } = await supabase.from("desk_notices").insert({
+      alliance_tag: allianceTag,
       title: title.trim(),
       body: content.trim(),
       channel: target,
