@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getDeskAllianceTag } from "@/lib/deskAuth";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -10,24 +11,37 @@ function getSupabase() {
 
 export async function GET() {
   try {
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+    }
+
     const supabase = getSupabase();
     const { data: calls, error: cErr } = await supabase
       .from("desk_roll_calls")
       .select("*")
+      .eq("alliance_tag", allianceTag)
       .order("is_open", { ascending: false })
       .order("event_date", { ascending: true });
 
     if (cErr) return NextResponse.json({ error: cErr.message }, { status: 500 });
 
-    const { data: entries, error: eErr } = await supabase
-      .from("desk_roll_call_entries")
-      .select("*")
-      .order("updated_at", { ascending: false });
+    const callIds = (calls || []).map((c) => c.id);
+    let entries: any[] = [];
 
-    if (eErr) return NextResponse.json({ error: eErr.message }, { status: 500 });
+    if (callIds.length > 0) {
+      const { data: entryRows, error: eErr } = await supabase
+        .from("desk_roll_call_entries")
+        .select("*")
+        .in("roll_call_id", callIds)
+        .order("updated_at", { ascending: false });
+
+      if (eErr) return NextResponse.json({ error: eErr.message }, { status: 500 });
+      entries = entryRows || [];
+    }
 
     const byCall = new Map<number, any[]>();
-    (entries || []).forEach((e) => {
+    entries.forEach((e) => {
       const list = byCall.get(e.roll_call_id) || [];
       list.push(e);
       byCall.set(e.roll_call_id, list);
@@ -49,11 +63,16 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+    }
+
     const body = await req.json();
-    const { action, adminPassword } = body;
+    const { action } = body;
     const supabase = getSupabase();
 
-    // Member RSVP (no admin password required)
+    // Member RSVP
     if (action === "rsvp") {
       const { roll_call_id, player_name, status, role, note } = body;
       if (!roll_call_id || !player_name?.trim()) {
@@ -61,6 +80,18 @@ export async function POST(req: Request) {
           { error: "Roll call and player name are required." },
           { status: 400 }
         );
+      }
+
+      // Verify roll call belongs to this alliance
+      const { data: call } = await supabase
+        .from("desk_roll_calls")
+        .select("id")
+        .eq("id", roll_call_id)
+        .eq("alliance_tag", allianceTag)
+        .single();
+
+      if (!call) {
+        return NextResponse.json({ error: "Roll call not found for this alliance." }, { status: 404 });
       }
 
       const { error } = await supabase.from("desk_roll_call_entries").upsert(
@@ -79,11 +110,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, message: `RSVP saved for ${player_name.trim()}!` });
     }
 
-    // Officer-only actions below
-    if (!process.env.ADMIN_PASSWORD || adminPassword !== process.env.ADMIN_PASSWORD) {
-      return NextResponse.json({ error: "Invalid officer password." }, { status: 401 });
-    }
-
     if (action === "create") {
       const { title, event_date, event_time_utc, notes, announceToDiscord } = body;
       if (!title?.trim() || !event_date) {
@@ -91,6 +117,7 @@ export async function POST(req: Request) {
       }
 
       const { error } = await supabase.from("desk_roll_calls").insert({
+        alliance_tag: allianceTag,
         title: title.trim(),
         event_date,
         event_time_utc: event_time_utc || "00:00",
@@ -104,7 +131,7 @@ export async function POST(req: Request) {
         const { data: settings } = await supabase
           .from("desk_settings")
           .select("members_webhook")
-          .eq("id", 1)
+          .eq("alliance_tag", allianceTag)
           .single();
 
         if (settings?.members_webhook) {
@@ -112,7 +139,7 @@ export async function POST(req: Request) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              content: `📋 **Roll Call Open: ${title.trim()}**\nDate: ${event_date} · ${event_time_utc || "00:00"} ST (UTC)${notes?.trim() ? `\n${notes.trim()}` : ""}`,
+              content: `📋 **[${allianceTag}] Roll Call Open: ${title.trim()}**\nDate: ${event_date} · ${event_time_utc || "00:00"} ST (UTC)${notes?.trim() ? `\n${notes.trim()}` : ""}`,
             }),
           });
         }
@@ -125,7 +152,8 @@ export async function POST(req: Request) {
       const { error } = await supabase
         .from("desk_roll_calls")
         .update({ is_open: Boolean(body.is_open) })
-        .eq("id", body.id);
+        .eq("id", body.id)
+        .eq("alliance_tag", allianceTag);
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({
@@ -135,7 +163,12 @@ export async function POST(req: Request) {
     }
 
     if (action === "delete" && body.id) {
-      const { error } = await supabase.from("desk_roll_calls").delete().eq("id", body.id);
+      const { error } = await supabase
+        .from("desk_roll_calls")
+        .delete()
+        .eq("id", body.id)
+        .eq("alliance_tag", allianceTag);
+
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true, message: "Roll call deleted." });
     }
