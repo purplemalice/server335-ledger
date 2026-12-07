@@ -3,9 +3,9 @@
 import React, { useEffect, useState } from "react";
 
 export default function DeskSettingsPage() {
-  const [adminPassword, setAdminPassword] = useState("");
-  const [allianceTag, setAllianceTag] = useState("NODC");
-  const [allianceName, setAllianceName] = useState("No Discord");
+  const [allianceTag, setAllianceTag] = useState("");
+  const [allianceName, setAllianceName] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [leadersWebhook, setLeadersWebhook] = useState("");
   const [membersWebhook, setMembersWebhook] = useState("");
   const [shieldWebhook, setShieldWebhook] = useState("");
@@ -18,8 +18,8 @@ export default function DeskSettingsPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!d || d.error) return;
-        setAllianceTag(d.alliance_tag || "NODC");
-        setAllianceName(d.alliance_name || "No Discord");
+        setAllianceTag(d.alliance_tag || "");
+        setAllianceName(d.alliance_name || "");
         setLeadersWebhook(d.leaders_webhook || "");
         setMembersWebhook(d.members_webhook || "");
         setShieldWebhook(d.shield_webhook || "");
@@ -37,9 +37,8 @@ export default function DeskSettingsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          adminPassword,
-          alliance_tag: allianceTag,
           alliance_name: allianceName,
+          newPassword: newPassword || undefined,
           leaders_webhook: leadersWebhook,
           members_webhook: membersWebhook,
           shield_webhook: shieldWebhook,
@@ -47,7 +46,12 @@ export default function DeskSettingsPage() {
         }),
       });
       const data = await res.json();
-      setStatus(res.ok ? `✅ ${data.message}` : `❌ ${data.error}`);
+      if (res.ok) {
+        setNewPassword("");
+        setStatus(`✅ ${data.message}`);
+      } else {
+        setStatus(`❌ ${data.error}`);
+      }
     } catch {
       setStatus("❌ Network error while saving.");
     } finally {
@@ -61,7 +65,7 @@ export default function DeskSettingsPage() {
       const res = await fetch("/api/desk/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adminPassword, action: "test-webhook", webhookUrl: url }),
+        body: JSON.stringify({ action: "test-webhook", webhookUrl: url }),
       });
       const data = await res.json();
       setStatus(res.ok ? `✅ ${label}: ${data.message}` : `❌ ${data.error}`);
@@ -73,23 +77,38 @@ export default function DeskSettingsPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-serif font-bold">Alliance Settings</h1>
+        <h1 className="text-2xl font-serif font-bold">
+          {allianceTag ? `[${allianceTag}] Alliance Settings` : "Alliance Settings"}
+        </h1>
         <p className="text-xs text-[#e4c7dc] mt-1">
-          Configure your Officers&apos; Desk identity and Discord channel webhooks.
+          Configure your Officers&apos; Desk password and Discord channel webhooks.
         </p>
       </div>
 
       <form onSubmit={saveSettings} className="space-y-5">
         <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3">
-          <div className="text-xs font-bold uppercase text-[#f9a8d4]">Officer Access</div>
-          <input
-            type="password"
-            required
-            placeholder="Enter Admin Password to save or test"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
-          />
+          <div className="text-xs font-bold uppercase text-[#f9a8d4]">Alliance Identity &amp; Password</div>
+          <div className="space-y-1">
+            <label className="text-xs text-[#e4c7dc] block">Alliance Name</label>
+            <input
+              type="text"
+              value={allianceName}
+              onChange={(e) => setAllianceName(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-[#e4c7dc] block">
+              Change Desk Password (leave blank to keep current)
+            </label>
+            <input
+              type="password"
+              placeholder="New password (min 4 characters)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
+            />
+          </div>
         </div>
 
         <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3">
