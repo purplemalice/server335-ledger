@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getDeskAllianceTag } from "@/lib/deskAuth";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -10,10 +11,16 @@ function getSupabase() {
 
 export async function GET() {
   try {
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+    }
+
     const supabase = getSupabase();
     const { data, error } = await supabase
       .from("desk_caravans")
       .select("*")
+      .eq("alliance_tag", allianceTag)
       .order("run_date", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(50);
@@ -27,17 +34,21 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { adminPassword, action, id, player_name, run_date, status, escort_name, notes } = body;
-
-    if (!process.env.ADMIN_PASSWORD || adminPassword !== process.env.ADMIN_PASSWORD) {
-      return NextResponse.json({ error: "Invalid officer password." }, { status: 401 });
+    const allianceTag = await getDeskAllianceTag();
+    if (!allianceTag) {
+      return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
     }
 
+    const body = await req.json();
+    const { action, id, player_name, run_date, status, escort_name, notes } = body;
     const supabase = getSupabase();
 
     if (action === "delete" && id) {
-      const { error } = await supabase.from("desk_caravans").delete().eq("id", id);
+      const { error } = await supabase
+        .from("desk_caravans")
+        .delete()
+        .eq("id", id)
+        .eq("alliance_tag", allianceTag);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true, message: "Caravan entry removed." });
     }
@@ -47,6 +58,7 @@ export async function POST(req: Request) {
     }
 
     const { error } = await supabase.from("desk_caravans").insert({
+      alliance_tag: allianceTag,
       player_name: player_name.trim(),
       run_date,
       status: status || "completed",
@@ -59,25 +71,26 @@ export async function POST(req: Request) {
     try {
       const { data: settings } = await supabase
         .from("desk_settings")
-        .select("caravan_webhook, alliance_tag")
-        .eq("id", 1)
+        .select("caravan_webhook")
+        .eq("alliance_tag", allianceTag)
         .single();
 
       if (settings?.caravan_webhook?.trim()) {
-        const tag = settings.alliance_tag || "NODC";
         await fetch(settings.caravan_webhook.trim(), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             embeds: [
               {
-                title: `[${tag}] Caravan Logged`,
+                title: `[${allianceTag}] Caravan Logged`,
                 color: 0x10b981,
                 fields: [
                   { name: "Member", value: player_name.trim(), inline: true },
                   { name: "Date", value: run_date, inline: true },
                   { name: "Status", value: status || "completed", inline: true },
-                  ...(escort_name?.trim() ? [{ name: "Escort", value: escort_name.trim(), inline: true }] : []),
+                  ...(escort_name?.trim()
+                    ? [{ name: "Escort", value: escort_name.trim(), inline: true }]
+                    : []),
                   ...(notes?.trim() ? [{ name: "Notes", value: notes.trim(), inline: false }] : []),
                 ],
                 timestamp: new Date().toISOString(),
