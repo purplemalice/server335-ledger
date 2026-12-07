@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
-  DESK_COOKIE_NAME,
+  COOKIE_NAME,
   getDeskAllianceTag,
   signDeskToken,
 } from "@/lib/deskAuth";
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
       allianceTag: tag,
     });
 
-    res.cookies.set(DESK_COOKIE_NAME, token, {
+    res.cookies.set(COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
 
 export async function DELETE() {
   const res = NextResponse.json({ ok: true, unlocked: false });
-  res.cookies.set(DESK_COOKIE_NAME, "", {
+  res.cookies.set(COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
