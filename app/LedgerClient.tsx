@@ -1689,23 +1689,6 @@ export default function LedgerClient({
     </div>
   </div>
 )}
-                  {toText(livePlayerDetail.raven.skillName) && (
-                    <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs space-y-1">
-                      <div className="font-bold text-white">
-                        {toText(livePlayerDetail.raven.skillName)}
-                        {toText(livePlayerDetail.raven.skillLevel)
-                          ? ` Lv.${toText(livePlayerDetail.raven.skillLevel)}`
-                          : ""}
-                      </div>
-                      {toText(livePlayerDetail.raven.skillSummary) && (
-                        <p className="text-[11px] text-[#e4c7dc]">
-                          {toText(livePlayerDetail.raven.skillSummary)}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             <div className="bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg overflow-hidden">
