@@ -19,7 +19,7 @@ export async function GET() {
   const { data, error } = await supabase
     .from("desk_settings")
     .select(
-      "alliance_tag, alliance_name, leaders_webhook, members_webhook, shield_webhook, caravan_webhook"
+      "alliance_tag, alliance_name, leaders_webhook, members_webhook, shield_webhook, caravan_webhook, thefts_webhook"
     )
     .eq("alliance_tag", allianceTag)
     .single();
@@ -77,6 +77,7 @@ export async function POST(req: Request) {
     members_webhook: body.members_webhook ? String(body.members_webhook).trim() : null,
     shield_webhook: body.shield_webhook ? String(body.shield_webhook).trim() : null,
     caravan_webhook: body.caravan_webhook ? String(body.caravan_webhook).trim() : null,
+    thefts_webhook: body.thefts_webhook ? String(body.thefts_webhook).trim() : null,
   };
 
   if (body.newPassword && String(body.newPassword).trim().length >= 4) {
