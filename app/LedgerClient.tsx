@@ -156,15 +156,25 @@ interface LivePlayerDetail {
       heroes?: any[];
     }>;
   } | null;
-  raven?: {
+ raven?: {
     power: number;
     stars?: number | null;
     level?: ScalarOrRankObj;
+    skinUrl?: string | null;
+    skillIcon?: string | null;
     skillName?: ScalarOrRankObj;
     skillLevel?: ScalarOrRankObj;
     skillSummary?: ScalarOrRankObj;
     skillTiers?: Array<string | { label?: string; description?: string }>;
-    gears?: Array<string | { name?: string; level?: ScalarOrRankObj }>;
+    gears?: Array<
+      | string
+      | {
+          name?: string;
+          level?: ScalarOrRankObj;
+          icon?: string | null;
+          frame?: string | null;
+        }
+    >;
   } | null;
   growth?: {
     snapshots?: Array<{
@@ -1393,10 +1403,18 @@ export default function LedgerClient({
                               </span>
                             </div>
 
-                            <div className="text-[11px] text-[#e4c7dc]">
-                              {sq?.raven != null ? `Raven Lv. ${toText(sq.raven) || ""}` : "No Raven"} ·{" "}
-                              {heroesList.length} heroes
-                            </div>
+                           <div className="text-[11px] text-[#e4c7dc]">
+  {livePlayerDetail?.raven ? (
+    <span className="text-[#f9a8d4]">
+      Raven
+      {toText(livePlayerDetail.raven.level)
+        ? ` Lv.${toText(livePlayerDetail.raven.level)}`
+        : ""}{" "}
+      ({formatCompact(toNumberOrNull(livePlayerDetail.raven.power) ?? 0, exactNumbers)}) ·{" "}
+    </span>
+  ) : null}
+  {heroesList.length} heroes
+</div>
 
                             <div className="text-[11px] text-[#e4c7dc]">
                               Troops:{" "}
