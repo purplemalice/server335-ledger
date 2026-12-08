@@ -76,6 +76,20 @@ function toIsoTimestamp(val: unknown): string | null {
   return null;
 }
 
+const RAVEN_GEAR_NAMES: Record<number, string> = {
+  0: "Heart of Wisdom",
+  1: "Feather of the Night",
+  2: "Sharp Beak",
+  3: "Tail of Wind",
+  4: "Attacker's Claw",
+  5: "Eye of Perception",
+};
+
+const RAVEN_SET_NAMES: Record<number, string> = {
+  0: "Night Raven Mask",
+  1: "Raven Feather Cloak",
+};
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -113,6 +127,25 @@ export async function GET(req: Request) {
     const p = raw.player || raw.data || raw;
     const avatar = findAvatarUrl(p) ?? findAvatarUrl(raw);
     const playerId = String(p.uid ?? p.id ?? id ?? "");
+
+    // Fetch per-player Arena + Raven data from lastasylumtracker.com
+    let arenaApiData: any = null;
+    if (playerId) {
+      try {
+        const arenaRes = await fetch(
+          `https://lastasylumtracker.com/api/players/${encodeURIComponent(playerId)}/arena`,
+          { next: { revalidate: 300 } }
+        );
+        if (arenaRes.ok) {
+          const parsed = await arenaRes.json();
+          if (parsed?.ok && parsed?.arena) {
+            arenaApiData = parsed;
+          }
+        }
+      } catch {
+        // Non-fatal: player simply won't show Arena/Raven if unavailable
+      }
+    }
 
     // Normalize squads: map troops[].n -> troopCount, troops[].tier -> T9, heroes[].lv -> level
     const squads = Array.isArray(p.squads)
@@ -158,12 +191,16 @@ export async function GET(req: Request) {
         })
       : [];
 
-    // Arena Defensive Lineup
-    const rawArena = p.arena_lineup ?? p.arena ?? p.defensive_lineup ?? null;
+    // Arena Defensive Lineup (prefer live /arena endpoint)
+    const rawArena = arenaApiData?.arena ?? p.arena_lineup ?? p.arena ?? p.defensive_lineup ?? null;
     const arenaLineup = rawArena
       ? {
           power: Number(rawArena.power ?? p.arena_power ?? 0) || 0,
-          lastRefreshed: rawArena.last_refreshed ?? rawArena.refreshed_at ?? null,
+          lastRefreshed:
+            toIsoTimestamp(arenaApiData?.fetched_at) ??
+            rawArena.last_refreshed ??
+            rawArena.refreshed_at ??
+            null,
           teams: Array.isArray(rawArena.teams ?? rawArena.squads)
             ? (rawArena.teams ?? rawArena.squads).map((t: any, idx: number) => ({
                 team: idx + 1,
@@ -171,28 +208,55 @@ export async function GET(req: Request) {
                 power: Number(t.power) || 0,
                 heroPower: t.hero_power != null ? Number(t.hero_power) : null,
                 troops: t.troops != null ? Number(t.troops) : null,
-                heroes: Array.isArray(t.heroes) ? t.heroes : [],
+                heroes: Array.isArray(t.heroes)
+                  ? t.heroes.map((h: any) => ({ ...h, level: h.level ?? h.lv ?? null }))
+                  : [],
               }))
             : [],
         }
       : null;
 
-    // Raven infograph data
-    const rawRaven = p.raven ?? p.raven_info ?? null;
+    // Raven infograph data (prefer live /arena endpoint)
+    const rawRaven = arenaApiData?.arena?.raven ?? p.raven ?? p.raven_info ?? null;
     const raven = rawRaven
       ? {
           power: Number(rawRaven.power ?? 0) || 0,
           stars: rawRaven.stars != null ? Number(rawRaven.stars) : null,
           level: rawRaven.level ?? rawRaven.lv ?? null,
+          skinUrl: rawRaven.skin_url
+            ? `https://lastasylumtracker.com${rawRaven.skin_url}`
+            : null,
+          skillIcon: rawRaven.skill_icon
+            ? `https://lastasylumtracker.com${rawRaven.skill_icon}`
+            : null,
           skillName: rawRaven.skill_name ?? rawRaven.ability_name ?? "Raven Fireworks",
-          skillLevel: rawRaven.skill_level ?? rawRaven.ability_level ?? null,
-          skillSummary: rawRaven.skill_summary ?? rawRaven.description ?? null,
-          skillTiers: Array.isArray(rawRaven.skill_tiers ?? rawRaven.tiers ?? rawRaven.stars_perks)
-            ? rawRaven.skill_tiers ?? rawRaven.tiers ?? rawRaven.stars_perks
-            : [],
-          gears: Array.isArray(rawRaven.gears ?? rawRaven.items ?? rawRaven.skills)
-            ? rawRaven.gears ?? rawRaven.items ?? rawRaven.skills
-            : [],
+          skillLevel: rawRaven.skill_level ?? rawRaven.ability_level ?? rawRaven.lv ?? null,
+          skillSummary:
+            rawRaven.skill_summary ??
+            rawRaven.description ??
+            (rawRaven.skill_pct != null
+              ? `Targets the 2 enemies with the highest HP, dealing ${Number(
+                  rawRaven.skill_pct
+                ).toLocaleString()}% ATK Physical DMG (CD: 13s)`
+              : null),
+          gears: [
+            ...(Array.isArray(rawRaven.gear)
+              ? rawRaven.gear.map((g: any) => ({
+                  name: RAVEN_GEAR_NAMES[Number(g.slot)] ?? `Gear ${Number(g.slot) + 1}`,
+                  level: g.lv ?? g.level ?? null,
+                  icon: g.icon ? `https://lastasylumtracker.com${g.icon}` : null,
+                  frame: g.frame ? `https://lastasylumtracker.com${g.frame}` : null,
+                }))
+              : []),
+            ...(Array.isArray(rawRaven.sets)
+              ? rawRaven.sets.map((s: any) => ({
+                  name: RAVEN_SET_NAMES[Number(s.slot)] ?? `Set ${Number(s.slot) + 1}`,
+                  level: s.lv ?? s.level ?? null,
+                  icon: s.icon ? `https://lastasylumtracker.com${s.icon}` : null,
+                  frame: s.frame ? `https://lastasylumtracker.com${s.frame}` : null,
+                }))
+              : []),
+          ],
         }
       : null;
 
@@ -243,7 +307,7 @@ export async function GET(req: Request) {
       kills: Number(p.kills) || 0,
       damage: p.damage != null ? Number(p.damage) : null,
       castle: latestSanctuary,
-      skin: p.sanctuary?.skin ?? p.skin ?? null,
+      skin: p.sanctuary?.skin ?? p.skin_name ?? p.skin ?? null,
       vip: p.vip != null ? Number(p.vip) : null,
       gender: p.gender ?? null,
       language: p.language ?? null,
