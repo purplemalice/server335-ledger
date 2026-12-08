@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { AllianceDelta, MemberReading } from "@/lib/ledger";
+import { PlayerMightGraph30d, type MightSnapshotPoint } from "@/components/PlayerMightGraph30d";
 import {
   CuteLighthouse,
   PlagueDoctorMask,
