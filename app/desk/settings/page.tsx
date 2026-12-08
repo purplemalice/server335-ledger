@@ -10,6 +10,7 @@ export default function DeskSettingsPage() {
   const [membersWebhook, setMembersWebhook] = useState("");
   const [shieldWebhook, setShieldWebhook] = useState("");
   const [caravanWebhook, setCaravanWebhook] = useState("");
+  const [theftsWebhook, setTheftsWebhook] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -24,6 +25,7 @@ export default function DeskSettingsPage() {
         setMembersWebhook(d.members_webhook || "");
         setShieldWebhook(d.shield_webhook || "");
         setCaravanWebhook(d.caravan_webhook || "");
+        setTheftsWebhook(d.thefts_webhook || "");
       })
       .catch(() => {});
   }, []);
@@ -43,6 +45,7 @@ export default function DeskSettingsPage() {
           members_webhook: membersWebhook,
           shield_webhook: shieldWebhook,
           caravan_webhook: caravanWebhook,
+          thefts_webhook: theftsWebhook,
         }),
       });
       const data = await res.json();
@@ -118,6 +121,7 @@ export default function DeskSettingsPage() {
             { label: "Members' Channel Webhook", value: membersWebhook, setter: setMembersWebhook },
             { label: "Raid Shield Channel Webhook", value: shieldWebhook, setter: setShieldWebhook },
             { label: "Caravans Channel Webhook", value: caravanWebhook, setter: setCaravanWebhook },
+            { label: "Thefts Channel Webhook", value: theftsWebhook, setter: setTheftsWebhook },
           ].map((item) => (
             <div key={item.label} className="space-y-1">
               <label className="text-xs text-[#e4c7dc] block">{item.label}</label>
