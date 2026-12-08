@@ -81,11 +81,7 @@ export async function POST(req: Request) {
       }
 
       const apiData = await apiRes.json();
-      const members = Array.isArray(apiData?.members)
-        ? apiData.members
-        : Array.isArray(apiData?.data)
-        ? apiData.data
-        : [];
+      const members = Array.isArray(apiData?.members) ? apiData.members : [];
 
       const { data: existing } = await supabase
         .from("desk_followups")
@@ -94,85 +90,100 @@ export async function POST(req: Request) {
         .neq("status", "resolved");
 
       const activeIds = new Set((existing || []).map((e) => String(e.player_id)));
+
+      // Load optional watch history if alliance_roster_watch exists
+      const watchMap = new Map<
+        string,
+        { first_seen_at: string; low_donation_since: string | null; last_daily_tech: number; last_active_score: number }
+      >();
+      const { data: watchRows, error: watchErr } = await supabase
+        .from("alliance_roster_watch")
+        .select("player_id, first_seen_at, low_donation_since, last_daily_tech, last_active_score")
+        .eq("alliance_tag", allianceTag);
+
+      if (!watchErr && Array.isArray(watchRows)) {
+        for (const w of watchRows) {
+          watchMap.set(String(w.player_id), {
+            first_seen_at: String(w.first_seen_at),
+            low_donation_since: w.low_donation_since ? String(w.low_donation_since) : null,
+            last_daily_tech: Number(w.last_daily_tech ?? 0),
+            last_active_score: Number(w.last_active_score ?? 0),
+          });
+        }
+      }
+
       const toInsert: any[] = [];
+      const watchUpserts: any[] = [];
       const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
       const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 
       for (const m of members) {
-        const pid = String(m.id ?? m.player_id ?? m.uid ?? "");
-        const pname = String(m.name ?? m.player_name ?? m.nickname ?? "").trim();
-        if (!pid || !pname || activeIds.has(pid)) continue;
+        const pid = String(m.uid ?? m.id ?? m.player_id ?? "");
+        const pname = String(m.nick_name ?? m.name ?? m.player_name ?? "").trim();
+        if (!pid || !pname) continue;
+
+        const activityScore = Number(m.active ?? 0);
+        const dailyTech = Number(m.daily_tech ?? 0);
+        const dailyHonor = Number(m.daily_honor ?? 0);
+        const prevWatch = watchMap.get(pid);
+
+        const firstSeenMs =
+          parseDateMs(m.joined_at) ??
+          parseDateMs(prevWatch?.first_seen_at) ??
+          nowMs;
+
+        const lowDonationSinceMs =
+          dailyTech < 1000
+            ? parseDateMs(prevWatch?.low_donation_since) ?? nowMs
+            : null;
+
+        watchUpserts.push({
+          alliance_tag: allianceTag,
+          player_id: pid,
+          player_name: pname,
+          first_seen_at: new Date(firstSeenMs).toISOString(),
+          low_donation_since: lowDonationSinceMs ? new Date(lowDonationSinceMs).toISOString() : null,
+          last_daily_tech: dailyTech,
+          last_active_score: activityScore,
+          updated_at: nowIso,
+        });
+
+        if (activeIds.has(pid)) continue;
 
         const reasons: string[] = [];
 
         // 1. Did not reach 1,000 donations for over 3 days
-        const donationRaw =
-          m.donations_3d ??
-          m.donation_3d ??
-          m.weekly_donations ??
-          m.donations ??
-          m.donation ??
-          m.daily_donation ??
-          m.daily_tech;
-        const daysUnderDonation =
-          Number(
-            m.days_under_1000_donation ??
-              m.low_donation_days ??
-              m.days_without_donation ??
-              0
-          ) ||
-          (() => {
-            const lastDonMs = parseDateMs(m.last_donation_at ?? m.last_donated_at);
-            return lastDonMs && nowMs - lastDonMs > THREE_DAYS_MS
-              ? Math.floor((nowMs - lastDonMs) / (24 * 60 * 60 * 1000))
-              : 0;
-          })();
-
-        if (
-          donationRaw !== undefined &&
-          donationRaw !== null &&
-          Number(donationRaw) < 1000 &&
-          (daysUnderDonation > 3 || m.below_donation_3d === true)
-        ) {
+        const daysUnder1000 = lowDonationSinceMs
+          ? (nowMs - lowDonationSinceMs) / (24 * 60 * 60 * 1000)
+          : 0;
+        if (dailyTech < 1000 && daysUnder1000 > 3) {
           reasons.push(
-            `Following up because ${pname} has not reached 1,000 donations for over 3 days (recorded: ${Number(donationRaw).toLocaleString()}).`
+            `Following up because ${pname} has not reached 1,000 donations for over 3 days (${Math.floor(
+              daysUnder1000
+            )}d under 1,000; current daily tech: ${dailyTech.toLocaleString()}).`
           );
         }
 
-        // 2. Not been active
-        const isInactive =
-          m.active === false ||
-          m.is_active === false ||
-          String(m.status || "").toLowerCase() === "inactive";
-        if (isInactive) {
+        // 2. Inactive / zero activity or zero donations
+        if (activityScore === 0 || (dailyTech === 0 && dailyHonor === 0)) {
           reasons.push(
-            `Following up because ${pname} has not been active in the alliance.`
+            `Following up because ${pname} shows low or zero activity/donations (activity: ${activityScore}, daily tech: ${dailyTech.toLocaleString()}, daily honor: ${dailyHonor.toLocaleString()}).`
           );
         }
 
-        // 3. Not been online
-        const lastSeenMs = parseDateMs(
-          m.last_online ?? m.last_seen ?? m.last_active_at ?? m.last_login
-        );
-        const offlineDays =
-          Number(m.days_offline ?? m.offline_days ?? m.days_inactive ?? 0) ||
-          (lastSeenMs ? (nowMs - lastSeenMs) / (24 * 60 * 60 * 1000) : 0);
-
-        if (m.online === false || offlineDays > 1) {
-          const dayText =
-            offlineDays >= 1 ? `${Math.floor(offlineDays)} day(s) offline` : "currently offline";
+        // 3. Not been online (only when last_online_at timestamp is present and > 3 days ago)
+        const lastOnlineMs = parseDateMs(m.last_online_at);
+        if (lastOnlineMs && nowMs - lastOnlineMs > THREE_DAYS_MS) {
+          const daysOffline = Math.floor((nowMs - lastOnlineMs) / (24 * 60 * 60 * 1000));
           reasons.push(
-            `Following up because ${pname} has not been online (${dayText}).`
+            `Following up because ${pname} has not been online for over 3 days (${daysOffline} day(s) since last online).`
           );
         }
 
-        // 4. New member needing a quick check-in
-        const joinedMs = parseDateMs(m.joined_at ?? m.join_date ?? m.created_at);
-        const daysInAlliance =
-          Number(m.days_in_alliance ?? m.tenure_days ?? 0) ||
-          (joinedMs ? (nowMs - joinedMs) / (24 * 60 * 60 * 1000) : 0);
-
-        if (m.is_new === true || (daysInAlliance > 0 && daysInAlliance <= 7)) {
+        // 4. New member needing a quick check-in (within first 7 days of joining/first seen)
+        const daysSinceJoin = (nowMs - firstSeenMs) / (24 * 60 * 60 * 1000);
+        if (prevWatch && daysSinceJoin > 0 && daysSinceJoin <= 7) {
           reasons.push(
             `Following up with ${pname} for a quick new-member check-in to make sure they are settling in and have what they need.`
           );
@@ -186,9 +197,15 @@ export async function POST(req: Request) {
             reason: reasons.join(" "),
             status: "open",
             officer_note: "",
-            updated_at: new Date().toISOString(),
+            updated_at: nowIso,
           });
         }
+      }
+
+      if (!watchErr && watchUpserts.length > 0) {
+        await supabase
+          .from("alliance_roster_watch")
+          .upsert(watchUpserts, { onConflict: "alliance_tag,player_id" });
       }
 
       if (toInsert.length > 0) {
@@ -201,7 +218,7 @@ export async function POST(req: Request) {
         message:
           toInsert.length > 0
             ? `Added ${toInsert.length} member(s) to [${allianceTag}] follow-up queue.`
-            : "All members active & donating — 0 new flags!",
+            : "No new follow-up flags found on this scan.",
       });
     }
 
