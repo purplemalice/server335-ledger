@@ -95,13 +95,17 @@ export async function POST(req: Request) {
     if (alertLeaders) {
       const { data: settings } = await supabase
         .from("desk_settings")
-        .select("leaders_webhook")
+        .select("thefts_webhook, leaders_webhook")
         .eq("alliance_tag", allianceTag)
-        .single();
+        .maybeSingle();
 
-      if (settings?.leaders_webhook) {
+      const targetWebhook =
+        (settings?.thefts_webhook || "").trim() ||
+        (settings?.leaders_webhook || "").trim();
+
+      if (targetWebhook) {
         const attackerTag = attacker_alliance?.trim() ? `[${attacker_alliance.trim()}] ` : "";
-        await fetch(settings.leaders_webhook, {
+        await fetch(targetWebhook, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
