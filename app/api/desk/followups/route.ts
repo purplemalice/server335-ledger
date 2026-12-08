@@ -51,7 +51,7 @@ export async function POST(req: Request) {
         `https://api.lastasylumtracker.com/v1/alliances/335/${encodeURIComponent(cleanTag)}`,
         {
           headers: {
-            "x-api-key": process.env.LAST_ASYLUM_API_KEY || "",
+            "x-api-key": process.env.LAP_API_KEY || "",
           },
           cache: "no-store",
         }
