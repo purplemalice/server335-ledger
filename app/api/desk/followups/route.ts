@@ -9,6 +9,18 @@ function getSupabase() {
   return createClient(url, key);
 }
 
+function parseDateMs(val: unknown): number | null {
+  if (!val) return null;
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return val < 1e12 ? val * 1000 : val;
+  }
+  if (typeof val === "string") {
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
 export async function GET() {
   try {
     const allianceTag = await getDeskAllianceTag();
@@ -47,12 +59,16 @@ export async function POST(req: Request) {
     // Auto-scan live alliance roster from Last Asylum Tracker API
     if (action === "auto-scan") {
       const cleanTag = allianceTag.replace(/^\[|\]$/g, "").trim();
+      const apiKey =
+        process.env.LAP_API_KEY ||
+        process.env.LASTASYLUM_API_KEY ||
+        process.env.LAST_ASYLUM_API_KEY ||
+        "";
+
       const apiRes = await fetch(
         `https://api.lastasylumtracker.com/v1/alliances/335/${encodeURIComponent(cleanTag)}`,
         {
-          headers: {
-            "x-api-key": process.env.LAP_API_KEY || "",
-          },
+          headers: apiKey ? { "x-api-key": apiKey } : {},
           cache: "no-store",
         }
       );
@@ -65,7 +81,11 @@ export async function POST(req: Request) {
       }
 
       const apiData = await apiRes.json();
-      const members = Array.isArray(apiData?.members) ? apiData.members : [];
+      const members = Array.isArray(apiData?.members)
+        ? apiData.members
+        : Array.isArray(apiData?.data)
+        ? apiData.data
+        : [];
 
       const { data: existing } = await supabase
         .from("desk_followups")
@@ -75,23 +95,95 @@ export async function POST(req: Request) {
 
       const activeIds = new Set((existing || []).map((e) => String(e.player_id)));
       const toInsert: any[] = [];
+      const nowMs = Date.now();
+      const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 
       for (const m of members) {
-        const pid = String(m.id ?? m.player_id ?? "");
-        const pname = String(m.name ?? m.player_name ?? "").trim();
+        const pid = String(m.id ?? m.player_id ?? m.uid ?? "");
+        const pname = String(m.name ?? m.player_name ?? m.nickname ?? "").trim();
         if (!pid || !pname || activeIds.has(pid)) continue;
 
         const reasons: string[] = [];
-        if (m.active === false) reasons.push("Inactive status");
-        if (typeof m.daily_tech === "number" && m.daily_tech === 0) reasons.push("0 daily tech");
-        if (typeof m.daily_honor === "number" && m.daily_honor === 0) reasons.push("0 daily honor");
+
+        // 1. Did not reach 1,000 donations for over 3 days
+        const donationRaw =
+          m.donations_3d ??
+          m.donation_3d ??
+          m.weekly_donations ??
+          m.donations ??
+          m.donation ??
+          m.daily_donation ??
+          m.daily_tech;
+        const daysUnderDonation =
+          Number(
+            m.days_under_1000_donation ??
+              m.low_donation_days ??
+              m.days_without_donation ??
+              0
+          ) ||
+          (() => {
+            const lastDonMs = parseDateMs(m.last_donation_at ?? m.last_donated_at);
+            return lastDonMs && nowMs - lastDonMs > THREE_DAYS_MS
+              ? Math.floor((nowMs - lastDonMs) / (24 * 60 * 60 * 1000))
+              : 0;
+          })();
+
+        if (
+          donationRaw !== undefined &&
+          donationRaw !== null &&
+          Number(donationRaw) < 1000 &&
+          (daysUnderDonation > 3 || m.below_donation_3d === true)
+        ) {
+          reasons.push(
+            `Following up because ${pname} has not reached 1,000 donations for over 3 days (recorded: ${Number(donationRaw).toLocaleString()}).`
+          );
+        }
+
+        // 2. Not been active
+        const isInactive =
+          m.active === false ||
+          m.is_active === false ||
+          String(m.status || "").toLowerCase() === "inactive";
+        if (isInactive) {
+          reasons.push(
+            `Following up because ${pname} has not been active in the alliance.`
+          );
+        }
+
+        // 3. Not been online
+        const lastSeenMs = parseDateMs(
+          m.last_online ?? m.last_seen ?? m.last_active_at ?? m.last_login
+        );
+        const offlineDays =
+          Number(m.days_offline ?? m.offline_days ?? m.days_inactive ?? 0) ||
+          (lastSeenMs ? (nowMs - lastSeenMs) / (24 * 60 * 60 * 1000) : 0);
+
+        if (m.online === false || offlineDays > 1) {
+          const dayText =
+            offlineDays >= 1 ? `${Math.floor(offlineDays)} day(s) offline` : "currently offline";
+          reasons.push(
+            `Following up because ${pname} has not been online (${dayText}).`
+          );
+        }
+
+        // 4. New member needing a quick check-in
+        const joinedMs = parseDateMs(m.joined_at ?? m.join_date ?? m.created_at);
+        const daysInAlliance =
+          Number(m.days_in_alliance ?? m.tenure_days ?? 0) ||
+          (joinedMs ? (nowMs - joinedMs) / (24 * 60 * 60 * 1000) : 0);
+
+        if (m.is_new === true || (daysInAlliance > 0 && daysInAlliance <= 7)) {
+          reasons.push(
+            `Following up with ${pname} for a quick new-member check-in to make sure they are settling in and have what they need.`
+          );
+        }
 
         if (reasons.length > 0) {
           toInsert.push({
             alliance_tag: allianceTag,
             player_id: pid,
             player_name: pname,
-            reason: reasons.join(" · "),
+            reason: reasons.join(" "),
             status: "open",
             officer_note: "",
             updated_at: new Date().toISOString(),
