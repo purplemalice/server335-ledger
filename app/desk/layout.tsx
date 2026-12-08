@@ -12,7 +12,7 @@ type AllianceOption = {
 const NAV_ITEMS = [
   { href: "/desk", label: "Home" },
   { href: "/desk/members", label: "Members" },
-  { href: "/desk/duel", label: "Duel" }
+  { href: "/desk/duel", label: "Duel" },
   { href: "/desk/calendar", label: "Calendar" },
   { href: "/desk/notices", label: "Notices" },
   { href: "/desk/follow-up", label: "Follow-up" },
