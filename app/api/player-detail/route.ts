@@ -58,6 +58,24 @@ function findAvatarUrl(obj: unknown, seen = new Set<object>()): string | null {
   return null;
 }
 
+function toIsoTimestamp(val: unknown): string | null {
+  if (val == null || val === "") return null;
+  if (typeof val === "number" && Number.isFinite(val)) {
+    const ms = val < 1e12 ? val * 1000 : val;
+    return new Date(ms).toISOString();
+  }
+  if (typeof val === "string") {
+    const asNum = Number(val);
+    if (Number.isFinite(asNum) && asNum > 0) {
+      const ms = asNum < 1e12 ? asNum * 1000 : asNum;
+      return new Date(ms).toISOString();
+    }
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+  }
+  return null;
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -74,7 +92,6 @@ export async function GET(req: Request) {
       if (!id) throw new Error("404");
       raw = await getLapPlayer(id, fresh);
     } catch (err: any) {
-      // Fallback: look up by server + player name if old LastAsylum.gg ID returns 404
       if (!String(err?.message || "").includes("404")) throw err;
 
       let lookupName = nameParam?.trim() || "";
@@ -97,28 +114,48 @@ export async function GET(req: Request) {
     const avatar = findAvatarUrl(p) ?? findAvatarUrl(raw);
     const playerId = String(p.uid ?? p.id ?? id ?? "");
 
-    // Squads + troop counts / tier / last_found
+    // Normalize squads: map troops[].n -> troopCount, troops[].tier -> T9, heroes[].lv -> level
     const squads = Array.isArray(p.squads)
-      ? p.squads.map((s: any, idx: number) => ({
-          team: typeof s.squad === "number" ? s.squad - 1 : idx,
-          label: s.name ?? `Squad ${idx + 1}`,
-          power: Number(s.power) || 0,
-          heroes: Array.isArray(s.heroes) ? s.heroes : [],
-          troops: Array.isArray(s.troops) ? s.troops : [],
-          troopCount:
-            s.troop_count ??
-            s.troops_count ??
-            s.troopCount ??
-            (Array.isArray(s.troops)
-              ? s.troops.reduce(
-                  (sum: number, t: any) => sum + (Number(t?.count ?? t?.amount ?? t) || 0),
-                  0
-                )
-              : null),
-          troopCapacity: s.troop_capacity ?? s.troops_capacity ?? s.troopCapacity ?? null,
-          troopTier: s.troop_tier ?? s.troops_tier ?? s.tier ?? null,
-          lastFound: s.last_found ?? s.lastFound ?? s.refreshed_at ?? null,
-        }))
+      ? p.squads.map((s: any, idx: number) => {
+          const troopsArr = Array.isArray(s.troops) ? s.troops : [];
+          const summedTroops = troopsArr.reduce(
+            (sum: number, t: any) =>
+              sum + (Number(t?.n ?? t?.count ?? t?.amount ?? 0) || 0),
+            0
+          );
+          const highestTier = troopsArr.reduce((max: number, t: any) => {
+            const tierNum = Number(t?.tier ?? 0);
+            return tierNum > max ? tierNum : max;
+          }, 0);
+
+          const heroesArr = Array.isArray(s.heroes)
+            ? s.heroes.map((h: any) => ({
+                ...h,
+                level: h.level ?? h.lv ?? null,
+              }))
+            : [];
+
+          return {
+            team: typeof s.squad === "number" ? s.squad - 1 : typeof s.team === "number" ? s.team : idx,
+            label: s.name ?? `Squad ${idx + 1}`,
+            power: Number(s.power) || 0,
+            raven: s.raven ?? null,
+            heroes: heroesArr,
+            troops: troopsArr,
+            troopCount:
+              s.troop_count ??
+              s.troops_count ??
+              s.troopCount ??
+              (summedTroops > 0 ? summedTroops : null),
+            troopCapacity: s.troop_capacity ?? s.troops_capacity ?? s.troopCapacity ?? null,
+            troopTier:
+              s.troop_tier ??
+              s.troops_tier ??
+              s.tier ??
+              (highestTier > 0 ? `T${highestTier}` : null),
+            lastFound: s.last_found ?? s.lastFound ?? s.refreshed_at ?? null,
+          };
+        })
       : [];
 
     // Arena Defensive Lineup
@@ -159,9 +196,25 @@ export async function GET(req: Request) {
         }
       : null;
 
-    // Growth history (1d / 7d / 30d) from API or Supabase member_readings fallback
-    let growth = p.growth ?? p.history ?? null;
-    if (!growth && playerId) {
+    // Normalize growth: convert API array (observed_at, power, kills, level) into { snapshots: [...] }
+    const rawGrowth = p.growth ?? p.history ?? null;
+    let growth: { snapshots: Array<Record<string, unknown>> } | null = null;
+
+    if (Array.isArray(rawGrowth) && rawGrowth.length > 0) {
+      const normalized = rawGrowth
+        .map((g: any) => ({
+          recorded_at: toIsoTimestamp(g.observed_at ?? g.recorded_at ?? g.capturedAt),
+          power: Number(g.power ?? g.might ?? 0) || 0,
+          kills: g.kills != null ? Number(g.kills) : null,
+          sanctuary_level: g.sanctuary_level ?? g.level ?? null,
+        }))
+        .sort((a, b) =>
+          String(a.recorded_at || "").localeCompare(String(b.recorded_at || ""))
+        );
+      growth = { snapshots: normalized };
+    } else if (rawGrowth && Array.isArray(rawGrowth.snapshots)) {
+      growth = rawGrowth;
+    } else if (playerId) {
       const supabase = getSupabase();
       const { data: historyRows } = await supabase
         .from("member_readings")
@@ -175,6 +228,13 @@ export async function GET(req: Request) {
       }
     }
 
+    const latestSanctuary =
+      p.sanctuary?.lv != null
+        ? Number(p.sanctuary.lv)
+        : growth?.snapshots?.[growth.snapshots.length - 1]?.sanctuary_level != null
+        ? Number(growth.snapshots[growth.snapshots.length - 1].sanctuary_level)
+        : null;
+
     return NextResponse.json({
       id: playerId,
       name: p.nick ?? p.name ?? p.nick_name ?? "Unknown",
@@ -182,7 +242,7 @@ export async function GET(req: Request) {
       power: Number(p.power) || 0,
       kills: Number(p.kills) || 0,
       damage: p.damage != null ? Number(p.damage) : null,
-      castle: p.sanctuary?.lv != null ? Number(p.sanctuary.lv) : null,
+      castle: latestSanctuary,
       skin: p.sanctuary?.skin ?? p.skin ?? null,
       vip: p.vip != null ? Number(p.vip) : null,
       gender: p.gender ?? null,
