@@ -33,6 +33,67 @@ export interface EventSummaryItem {
   endAt: string | null;
 }
 
+type ScalarOrRankObj =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | {
+      rank?: string | number | null;
+      score?: string | number | null;
+      value?: string | number | null;
+      name?: string | null;
+      label?: string | null;
+    };
+
+function toText(val: ScalarOrRankObj): string | null {
+  if (val == null || val === false) return null;
+  if (typeof val === "string" || typeof val === "number") {
+    const str = String(val).trim();
+    return str.length > 0 ? str : null;
+  }
+  if (typeof val === "boolean") return val ? "Yes" : null;
+  if (typeof val === "object") {
+    const rec = val as Record<string, unknown>;
+    const rankPart =
+      rec.rank != null && String(rec.rank).trim() !== "" ? `#${String(rec.rank).trim()}` : "";
+    const scorePart =
+      rec.score != null &&
+      typeof rec.score !== "object" &&
+      String(rec.score).trim() !== ""
+        ? formatCompact(Number(rec.score))
+        : "";
+    if (rankPart && scorePart) return `${rankPart} (${scorePart})`;
+    if (rankPart) return rankPart;
+    if (scorePart) return scorePart;
+    for (const k of ["label", "name", "value", "title", "text"]) {
+      const inner = rec[k];
+      if (inner != null && typeof inner !== "object" && String(inner).trim() !== "") {
+        return String(inner).trim();
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+function toNumberOrNull(val: unknown): number | null {
+  if (val == null || val === "") return null;
+  if (typeof val === "number") return Number.isFinite(val) ? val : null;
+  if (typeof val === "object") {
+    const rec = val as Record<string, unknown>;
+    for (const k of ["value", "score", "power", "count", "level", "lv", "rank"]) {
+      if (typeof rec[k] === "number" && Number.isFinite(rec[k] as number)) {
+        return rec[k] as number;
+      }
+    }
+    return null;
+  }
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
 interface LivePlayerDetail {
   id: string;
   avatar?: string | null;
@@ -43,19 +104,19 @@ interface LivePlayerDetail {
   damage?: number | null;
   castle?: number | null;
   level?: number | null;
-  skin?: string | number | null;
+  skin?: ScalarOrRankObj;
   vip?: number | null;
-  gender?: string | null;
-  language?: string | null;
+  gender?: ScalarOrRankObj;
+  language?: ScalarOrRankObj;
   likes?: number | null;
-  status?: string | null;
+  status?: ScalarOrRankObj;
   ranks?: {
-    power?: number | null;
-    kills?: number | null;
-    heroPower?: number | null;
+    power?: ScalarOrRankObj;
+    kills?: ScalarOrRankObj;
+    heroPower?: ScalarOrRankObj;
   } | null;
   topHero?: any;
-  squadsRefreshed?: string | null;
+  squadsRefreshed?: ScalarOrRankObj;
   city?: { server?: number; x?: number; y?: number } | null;
   alliance?: {
     tag?: string;
@@ -71,8 +132,8 @@ interface LivePlayerDetail {
     raven?: number;
     troopCount?: number | null;
     troopCapacity?: number | null;
-    troopTier?: string | number | null;
-    lastFound?: string | null;
+    troopTier?: ScalarOrRankObj;
+    lastFound?: ScalarOrRankObj;
     heroes?: Array<{
       id: number;
       level: number;
@@ -85,7 +146,7 @@ interface LivePlayerDetail {
   }>;
   arenaLineup?: {
     power: number;
-    lastRefreshed?: string | null;
+    lastRefreshed?: ScalarOrRankObj;
     teams: Array<{
       team: number;
       label?: string;
@@ -98,12 +159,12 @@ interface LivePlayerDetail {
   raven?: {
     power: number;
     stars?: number | null;
-    level?: number | string | null;
-    skillName?: string | null;
-    skillLevel?: number | string | null;
-    skillSummary?: string | null;
+    level?: ScalarOrRankObj;
+    skillName?: ScalarOrRankObj;
+    skillLevel?: ScalarOrRankObj;
+    skillSummary?: ScalarOrRankObj;
     skillTiers?: Array<string | { label?: string; description?: string }>;
-    gears?: Array<string | { name?: string; level?: number | string }>;
+    gears?: Array<string | { name?: string; level?: ScalarOrRankObj }>;
   } | null;
   growth?: {
     snapshots?: Array<{
@@ -121,6 +182,7 @@ type ActiveTab = "ledger" | "events" | "alliances" | "players" | "fight-clock";
 type ChangeTab = "might-up" | "might-down" | "kills-up";
 
 function formatCompact(num: number, exact = false): string {
+  if (!Number.isFinite(num)) return "—";
   if (exact) return Math.round(num).toLocaleString();
   const abs = Math.abs(num);
   const sign = num < 0 ? "−" : "";
@@ -694,6 +756,15 @@ export default function LedgerClient({
   const startSnap = timelineSnapshots[0];
   const endSnap = timelineSnapshots[timelineSnapshots.length - 1];
 
+  const rankPowerText = toText(livePlayerDetail?.ranks?.power);
+  const rankKillsText = toText(livePlayerDetail?.ranks?.kills);
+  const rankHeroText = toText(livePlayerDetail?.ranks?.heroPower);
+  const skinText = toText(livePlayerDetail?.skin);
+  const genderText = toText(livePlayerDetail?.gender);
+  const languageText = toText(livePlayerDetail?.language);
+  const statusText = toText(livePlayerDetail?.status);
+  const squadsRefreshedText = toText(livePlayerDetail?.squadsRefreshed);
+
   return (
     <div className="min-h-screen bg-[#220d1c] text-white font-serif flex flex-col">
       {/* Top Deep Plum Header with Cute Lighthouse Emblem */}
@@ -1015,7 +1086,7 @@ export default function LedgerClient({
                       Server 335 Player Profile · ID {selectedPlayerProfile.playerId}
                     </div>
                     <h2 className="text-3xl font-serif font-bold text-white mt-0.5">
-                      {selectedPlayerProfile.playerName}
+                      {toText(livePlayerDetail?.name) || selectedPlayerProfile.playerName}
                     </h2>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#e4c7dc]">
                       <button
@@ -1051,14 +1122,14 @@ export default function LedgerClient({
                       livePlayerDetail && (
                         <>
                           <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                            {livePlayerDetail.castle && (
+                            {livePlayerDetail.castle != null && (
                               <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
-                                🏰 Castle <strong>Lv.{livePlayerDetail.castle}</strong>
+                                🏰 Castle <strong>Lv.{Number(livePlayerDetail.castle)}</strong>
                               </span>
                             )}
-                            {livePlayerDetail.vip && (
+                            {livePlayerDetail.vip != null && (
                               <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-[#fde68a]">
-                                👑 VIP <strong>{livePlayerDetail.vip}</strong>
+                                👑 VIP <strong>{Number(livePlayerDetail.vip)}</strong>
                               </span>
                             )}
                             {typeof livePlayerDetail.damage === "number" && (
@@ -1073,61 +1144,61 @@ export default function LedgerClient({
                               </span>
                             )}
                             {selectedPlayerProfile.allianceTag.toUpperCase() !== "NODC" &&
-                              livePlayerDetail.alliance?.tag?.toUpperCase() !== "NODC" &&
+                              String(livePlayerDetail.alliance?.tag || "").toUpperCase() !== "NODC" &&
                               livePlayerDetail.city?.x != null &&
                               livePlayerDetail.city?.y != null && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-emerald-300">
                                   📍 Map:{" "}
                                   <strong>
-                                    #335 · {livePlayerDetail.city.x}, {livePlayerDetail.city.y}
+                                    #335 · {Number(livePlayerDetail.city.x)}, {Number(livePlayerDetail.city.y)}
                                   </strong>
                                 </span>
                               )}
                           </div>
 
                           {/* Additional Individual Intel & Rank Details */}
-                          {(livePlayerDetail.ranks?.power != null ||
-                            livePlayerDetail.ranks?.kills != null ||
-                            livePlayerDetail.ranks?.heroPower != null ||
-                            livePlayerDetail.skin ||
-                            livePlayerDetail.gender ||
-                            livePlayerDetail.language ||
-                            livePlayerDetail.status) && (
+                          {(rankPowerText ||
+                            rankKillsText ||
+                            rankHeroText ||
+                            skinText ||
+                            genderText ||
+                            languageText ||
+                            statusText) && (
                             <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                              {livePlayerDetail.ranks?.power != null && (
+                              {rankPowerText && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
-                                  Power Rank: <strong className="text-white">#{livePlayerDetail.ranks.power}</strong>
+                                  Power Rank: <strong className="text-white">{rankPowerText}</strong>
                                 </span>
                               )}
-                              {livePlayerDetail.ranks?.kills != null && (
+                              {rankKillsText && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
-                                  Kills Rank: <strong className="text-white">#{livePlayerDetail.ranks.kills}</strong>
+                                  Kills Rank: <strong className="text-white">{rankKillsText}</strong>
                                 </span>
                               )}
-                              {livePlayerDetail.ranks?.heroPower != null && (
+                              {rankHeroText && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
                                   Hero Power Rank:{" "}
-                                  <strong className="text-white">#{livePlayerDetail.ranks.heroPower}</strong>
+                                  <strong className="text-white">{rankHeroText}</strong>
                                 </span>
                               )}
-                              {livePlayerDetail.skin && (
+                              {skinText && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
-                                  Skin <strong className="text-white">{livePlayerDetail.skin}</strong>
+                                  Skin <strong className="text-white">{skinText}</strong>
                                 </span>
                               )}
-                              {livePlayerDetail.gender && (
+                              {genderText && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
-                                  Gender: <strong className="text-white">{livePlayerDetail.gender}</strong>
+                                  Gender: <strong className="text-white">{genderText}</strong>
                                 </span>
                               )}
-                              {livePlayerDetail.language && (
+                              {languageText && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
-                                  Language: <strong className="text-white">{livePlayerDetail.language}</strong>
+                                  Language: <strong className="text-white">{languageText}</strong>
                                 </span>
                               )}
-                              {livePlayerDetail.status && (
+                              {statusText && (
                                 <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
-                                  Status: <strong className="text-white">{livePlayerDetail.status}</strong>
+                                  Status: <strong className="text-white">{statusText}</strong>
                                 </span>
                               )}
                             </div>
@@ -1147,7 +1218,7 @@ export default function LedgerClient({
                   </div>
                   <div className="text-xl font-bold text-white mt-1">
                     {formatCompact(
-                      livePlayerDetail?.power ?? selectedPlayerProfile.endMight,
+                      toNumberOrNull(livePlayerDetail?.power) ?? selectedPlayerProfile.endMight,
                       exactNumbers
                     )}
                   </div>
@@ -1177,7 +1248,7 @@ export default function LedgerClient({
                   </div>
                   <div className="text-xl font-bold text-white mt-1">
                     {formatCompact(
-                      livePlayerDetail?.kills ?? selectedPlayerProfile.endKills,
+                      toNumberOrNull(livePlayerDetail?.kills) ?? selectedPlayerProfile.endKills,
                       exactNumbers
                     )}
                   </div>
@@ -1196,127 +1267,134 @@ export default function LedgerClient({
               <PlayerMightGraph30d points={mightHistory30d} />
 
               {/* Individual 1d / 7d / 30d Growth Chart & Snapshots */}
-              {livePlayerDetail?.growth?.snapshots && livePlayerDetail.growth.snapshots.length > 0 && (() => {
-                const daysMap = { "1d": 1, "7d": 7, "30d": 30 } as const;
-                const cutoffMs = Date.now() - daysMap[growthWindow] * 24 * 60 * 60 * 1000;
-                const filteredSnaps = livePlayerDetail.growth.snapshots!.filter((s) => {
-                  const rawDate = s.recorded_at ?? s.capturedAt;
-                  if (!rawDate) return true;
-                  const ms = Date.parse(String(rawDate));
-                  return Number.isNaN(ms) ? true : ms >= cutoffMs;
-                });
-                const series =
-                  filteredSnaps.length > 0 ? filteredSnaps : livePlayerDetail.growth!.snapshots!;
-                const maxMight = Math.max(
-                  1,
-                  ...series.map((s) => Number(s.power ?? s.might ?? 0))
-                );
+              {Array.isArray(livePlayerDetail?.growth?.snapshots) &&
+                livePlayerDetail!.growth!.snapshots!.length > 0 &&
+                (() => {
+                  const rawSnaps = livePlayerDetail!.growth!.snapshots!;
+                  const daysMap = { "1d": 1, "7d": 7, "30d": 30 } as const;
+                  const cutoffMs = Date.now() - daysMap[growthWindow] * 24 * 60 * 60 * 1000;
+                  const filteredSnaps = rawSnaps.filter((s) => {
+                    const rawDate = s?.recorded_at ?? s?.capturedAt;
+                    if (!rawDate) return true;
+                    const ms = Date.parse(String(rawDate));
+                    return Number.isNaN(ms) ? true : ms >= cutoffMs;
+                  });
+                  const series = filteredSnaps.length > 0 ? filteredSnaps : rawSnaps;
+                  const maxMight = Math.max(
+                    1,
+                    ...series.map((s) => toNumberOrNull(s?.power ?? s?.might) ?? 0)
+                  );
 
-                return (
-                  <div className="mt-5 pt-4 border-t border-[#5c274e] space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold uppercase text-[#f9a8d4]">
-                        Growth ({growthWindow})
-                      </span>
-                      <div className="flex gap-1.5 text-xs">
-                        {(["1d", "7d", "30d"] as const).map((win) => (
-                          <button
-                            key={win}
-                            type="button"
-                            onClick={() => setGrowthWindow(win)}
-                            className={`px-2.5 py-1 rounded-md font-bold ${
-                              growthWindow === win
-                                ? "bg-[#f472b6] text-[#180713]"
-                                : "bg-[#220d1c] text-[#e4c7dc] border border-[#5c274e] hover:bg-[#411a37]"
-                            }`}
-                          >
-                            {win}
-                          </button>
-                        ))}
+                  return (
+                    <div className="mt-5 pt-4 border-t border-[#5c274e] space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase text-[#f9a8d4]">
+                          Growth ({growthWindow})
+                        </span>
+                        <div className="flex gap-1.5 text-xs">
+                          {(["1d", "7d", "30d"] as const).map((win) => (
+                            <button
+                              key={win}
+                              type="button"
+                              onClick={() => setGrowthWindow(win)}
+                              className={`px-2.5 py-1 rounded-md font-bold ${
+                                growthWindow === win
+                                  ? "bg-[#f472b6] text-[#180713]"
+                                  : "bg-[#220d1c] text-[#e4c7dc] border border-[#5c274e] hover:bg-[#411a37]"
+                              }`}
+                            >
+                              {win}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] space-y-2 text-xs">
+                        {series.slice(-10).map((s, idx) => {
+                          const mVal = toNumberOrNull(s?.power ?? s?.might) ?? 0;
+                          const kVal = toNumberOrNull(s?.kills);
+                          const sLv = toNumberOrNull(s?.sanctuary_level);
+                          const pct = Math.max(4, Math.min(100, Math.round((mVal / maxMight) * 100)));
+                          const stamp = toText(s?.recorded_at ?? s?.capturedAt);
+                          return (
+                            <div key={idx} className="space-y-1">
+                              <div className="flex justify-between text-[11px] text-[#e4c7dc]">
+                                <span>{stamp ? formatServerTime(stamp) : `Snapshot ${idx + 1}`}</span>
+                                <span>
+                                  Might{" "}
+                                  <strong className="text-white">
+                                    {formatCompact(mVal, exactNumbers)}
+                                  </strong>
+                                  {kVal != null
+                                    ? ` · Kills ${formatCompact(kVal, exactNumbers)}`
+                                    : ""}
+                                  {sLv != null ? ` · Sanctuary ${sLv}` : ""}
+                                </span>
+                              </div>
+                              <div className="w-full h-2 bg-[#160612] rounded-full overflow-hidden">
+                                <div className="h-full bg-[#f472b6]" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-
-                    <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] space-y-2 text-xs">
-                      {series.slice(-10).map((s, idx) => {
-                        const mVal = Number(s.power ?? s.might ?? 0);
-                        const pct = Math.max(4, Math.round((mVal / maxMight) * 100));
-                        const stamp = s.recorded_at ?? s.capturedAt ?? "";
-                        return (
-                          <div key={idx} className="space-y-1">
-                            <div className="flex justify-between text-[11px] text-[#e4c7dc]">
-                              <span>
-                                {stamp ? formatServerTime(String(stamp)) : `Snapshot ${idx + 1}`}
-                              </span>
-                              <span>
-                                Might{" "}
-                                <strong className="text-white">
-                                  {formatCompact(mVal, exactNumbers)}
-                                </strong>
-                                {s.kills != null
-                                  ? ` · Kills ${formatCompact(Number(s.kills), exactNumbers)}`
-                                  : ""}
-                                {s.sanctuary_level != null
-                                  ? ` · Sanctuary ${s.sanctuary_level}`
-                                  : ""}
-                              </span>
-                            </div>
-                            <div className="w-full h-2 bg-[#160612] rounded-full overflow-hidden">
-                              <div className="h-full bg-[#f472b6]" style={{ width: `${pct}%` }} />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
+                  );
+                })()}
 
               {/* Live Squads & Troop Counts for This Individual Player */}
-              {livePlayerDetail?.squads && livePlayerDetail.squads.length > 0 && (
+              {Array.isArray(livePlayerDetail?.squads) && livePlayerDetail!.squads!.length > 0 && (
                 <div className="mt-5 pt-4 border-t border-[#5c274e]">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                     <span className="text-xs font-bold uppercase text-[#f9a8d4]">
-                      Observed Squads ({livePlayerDetail.squads.filter((s: any) => Number(s.team) < 100).length})
+                      Observed Squads (
+                      {livePlayerDetail!.squads!.filter((s: any) => Number(s?.team) < 100).length})
                     </span>
-                    {livePlayerDetail.squadsRefreshed && (
+                    {squadsRefreshedText && (
                       <span className="text-[11px] text-[#e4c7dc]">
-                        Last refreshed {livePlayerDetail.squadsRefreshed}
+                        Last refreshed {squadsRefreshedText}
                       </span>
                     )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    {livePlayerDetail.squads
-                      .filter((s: any) => Number(s.team) < 100)
+                    {livePlayerDetail!.squads!
+                      .filter((s: any) => Number(s?.team) < 100)
                       .map((sq: any, idx: number) => {
-                        const heroesList = Array.isArray(sq.heroes) ? sq.heroes : [];
-                        const troopsList = Array.isArray(sq.troops) ? sq.troops : [];
+                        const heroesList = Array.isArray(sq?.heroes) ? sq.heroes : [];
+                        const troopsList = Array.isArray(sq?.troops) ? sq.troops : [];
                         const totalTroops = troopsList.reduce(
-                          (acc: number, t: any) => acc + (Number(t?.count ?? t?.amount ?? t) || 0),
+                          (acc: number, t: any) =>
+                            acc + (toNumberOrNull(t?.count ?? t?.amount ?? t) ?? 0),
                           0
                         );
+                        const explicitTroopCount = toNumberOrNull(sq?.troopCount);
+                        const troopCap = toNumberOrNull(sq?.troopCapacity);
+                        const sqPower = toNumberOrNull(sq?.power);
+                        const tierText = toText(sq?.troopTier);
+                        const lastFoundText = toText(sq?.lastFound);
                         const displayedTroops =
-                          sq.troopCount != null
-                            ? Number(sq.troopCount)
+                          explicitTroopCount != null
+                            ? explicitTroopCount
                             : totalTroops > 0
                             ? totalTroops
                             : null;
 
                         return (
                           <div
-                            key={sq.team ?? idx}
+                            key={toText(sq?.team) ?? idx}
                             className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs space-y-2"
                           >
                             <div className="flex justify-between items-center font-bold text-white">
-                              <span>{sq.label || `Squad ${Number(sq.team ?? idx) + 1}`}</span>
+                              <span>{toText(sq?.label) || `Squad ${Number(sq?.team ?? idx) + 1}`}</span>
                               <span className="text-emerald-300">
-                                {sq.power != null
-                                  ? formatCompact(Number(sq.power), exactNumbers)
+                                {sqPower != null
+                                  ? formatCompact(sqPower, exactNumbers)
                                   : "N/A"}
                               </span>
                             </div>
 
                             <div className="text-[11px] text-[#e4c7dc]">
-                              {sq.raven != null ? `Raven Lv. ${sq.raven}` : "No Raven"} ·{" "}
+                              {sq?.raven != null ? `Raven Lv. ${toText(sq.raven) || ""}` : "No Raven"} ·{" "}
                               {heroesList.length} heroes
                             </div>
 
@@ -1326,37 +1404,41 @@ export default function LedgerClient({
                                 {displayedTroops != null
                                   ? formatCompact(displayedTroops, exactNumbers)
                                   : "—"}
-                                {sq.troopCapacity != null
-                                  ? ` / ${formatCompact(Number(sq.troopCapacity), exactNumbers)}`
+                                {troopCap != null
+                                  ? ` / ${formatCompact(troopCap, exactNumbers)}`
                                   : ""}
                               </strong>
-                              {sq.troopTier ? ` (${sq.troopTier})` : ""}
+                              {tierText ? ` (${tierText})` : ""}
                             </div>
 
-                            {sq.lastFound && (
+                            {lastFoundText && (
                               <div className="text-[10px] text-[#b789ab]">
-                                Last found {sq.lastFound}
+                                Last found {lastFoundText}
                               </div>
                             )}
 
                             {heroesList.length > 0 && (
                               <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-[#421a37]">
                                 {heroesList.map((h: any, hIdx: number) => {
-                                  const rawStar = Number(h.star) || 0;
+                                  const heroId = toText(h?.id) || String(hIdx);
+                                  const rawStar = toNumberOrNull(h?.star) ?? 0;
                                   const isRed = rawStar > 25;
                                   const starCount =
                                     rawStar > 0 ? Math.ceil(rawStar / 5) : 0;
+                                  const hLevel = toNumberOrNull(h?.level);
+                                  const awakenVal = toNumberOrNull(h?.awaken);
+                                  const ewVal = toNumberOrNull(h?.exclusiveStar);
                                   return (
                                     <div
                                       key={hIdx}
-                                      title={`Hero #${h.id}${h.level != null ? ` · Lv.${h.level}` : ""}${starCount > 0 ? ` · ${starCount} ${isRed ? "Red" : "Gold"} Stars` : ""}`}
+                                      title={`Hero #${heroId}${hLevel != null ? ` · Lv.${hLevel}` : ""}${starCount > 0 ? ` · ${starCount} ${isRed ? "Red" : "Gold"} Stars` : ""}`}
                                       className="inline-flex items-center gap-1.5 pr-2 pl-1 py-1 rounded-lg bg-[#33142b] border border-[#6b305b] text-[10px] text-white"
                                     >
                                       <div className="relative w-7 h-7 rounded-md overflow-hidden bg-[#1a0815] border border-[#833b70] flex items-center justify-center shrink-0">
                                         <img
-                                          key={`${h.id}-${heroImgBust}`}
-                                          src={`https://lastasylumtracker.com/static/heroes/${h.id}.png${heroImgBust ? `?v=${heroImgBust}` : ""}`}
-                                          alt={`Hero ${h.id}`}
+                                          key={`${heroId}-${heroImgBust}`}
+                                          src={`https://lastasylumtracker.com/static/heroes/${heroId}.png${heroImgBust ? `?v=${heroImgBust}` : ""}`}
+                                          alt={`Hero ${heroId}`}
                                           className="w-full h-full object-cover"
                                           onLoad={(e) => {
                                             e.currentTarget.style.display = "block";
@@ -1373,13 +1455,13 @@ export default function LedgerClient({
                                           style={{ display: "none" }}
                                           className="w-full h-full items-center justify-center text-[9px] font-mono text-[#e4c7dc]"
                                         >
-                                          {String(h.id).slice(-2)}
+                                          {heroId.slice(-2)}
                                         </span>
                                       </div>
                                       <div className="flex flex-col leading-tight">
-                                        {h.level != null && (
+                                        {hLevel != null && (
                                           <span className="font-semibold text-white">
-                                            Lv.{h.level}
+                                            Lv.{hLevel}
                                           </span>
                                         )}
                                         <div className="flex items-center gap-1">
@@ -1394,12 +1476,12 @@ export default function LedgerClient({
                                               ★{starCount}
                                             </span>
                                           )}
-                                          {Number(h.awaken) > 0 && (
-                                            <span className="text-sky-300">A{h.awaken}</span>
+                                          {awakenVal != null && awakenVal > 0 && (
+                                            <span className="text-sky-300">A{awakenVal}</span>
                                           )}
-                                          {Number(h.exclusiveStar) > 0 && (
+                                          {ewVal != null && ewVal > 0 && (
                                             <span className="text-purple-300">
-                                              EW+{h.exclusiveStar}
+                                              EW+{ewVal}
                                             </span>
                                           )}
                                         </div>
@@ -1417,90 +1499,107 @@ export default function LedgerClient({
               )}
 
               {/* Individual Arena Defensive Lineup */}
-              {livePlayerDetail?.arenaLineup && livePlayerDetail.arenaLineup.teams.length > 0 && (
-                <div className="mt-5 pt-4 border-t border-[#5c274e]">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                    <span className="text-xs font-bold uppercase text-[#f9a8d4]">
-                      Arena Defensive Lineup
-                    </span>
-                    <span className="text-xs text-[#e4c7dc]">
-                      Power:{" "}
-                      <strong className="text-white">
-                        {formatCompact(livePlayerDetail.arenaLineup.power, exactNumbers)}
-                      </strong>
-                      {livePlayerDetail.arenaLineup.lastRefreshed
-                        ? ` · Last refreshed ${livePlayerDetail.arenaLineup.lastRefreshed}`
-                        : ""}
-                    </span>
+              {livePlayerDetail?.arenaLineup &&
+                Array.isArray(livePlayerDetail.arenaLineup.teams) &&
+                livePlayerDetail.arenaLineup.teams.length > 0 && (
+                  <div className="mt-5 pt-4 border-t border-[#5c274e]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                      <span className="text-xs font-bold uppercase text-[#f9a8d4]">
+                        Arena Defensive Lineup
+                      </span>
+                      <span className="text-xs text-[#e4c7dc]">
+                        Power:{" "}
+                        <strong className="text-white">
+                          {formatCompact(
+                            toNumberOrNull(livePlayerDetail.arenaLineup.power) ?? 0,
+                            exactNumbers
+                          )}
+                        </strong>
+                        {toText(livePlayerDetail.arenaLineup.lastRefreshed)
+                          ? ` · Last refreshed ${toText(livePlayerDetail.arenaLineup.lastRefreshed)}`
+                          : ""}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      {livePlayerDetail.arenaLineup.teams.map((tm, ti) => {
+                        const tPower = toNumberOrNull(tm?.power) ?? 0;
+                        const tHeroPower = toNumberOrNull(tm?.heroPower);
+                        const tTroops = toNumberOrNull(tm?.troops);
+                        return (
+                          <div
+                            key={toText(tm?.team) ?? ti}
+                            className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] space-y-1"
+                          >
+                            <div className="flex justify-between font-bold text-white">
+                              <span>{toText(tm?.label) || `Team ${ti + 1}`}</span>
+                              <span className="text-emerald-300">
+                                {formatCompact(tPower, exactNumbers)}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#e4c7dc]">
+                              {tHeroPower != null
+                                ? `Hero power ${formatCompact(tHeroPower, exactNumbers)}`
+                                : ""}
+                              {tHeroPower != null && tTroops != null ? " · " : ""}
+                              {tTroops != null
+                                ? `Troops ${formatCompact(tTroops, exactNumbers)}`
+                                : ""}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                    {livePlayerDetail.arenaLineup.teams.map((tm, ti) => (
-                      <div
-                        key={tm.team ?? ti}
-                        className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] space-y-1"
-                      >
-                        <div className="flex justify-between font-bold text-white">
-                          <span>{tm.label || `Team ${ti + 1}`}</span>
-                          <span className="text-emerald-300">
-                            {formatCompact(Number(tm.power || 0), exactNumbers)}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#e4c7dc]">
-                          {tm.heroPower != null
-                            ? `Hero power ${formatCompact(Number(tm.heroPower), exactNumbers)}`
-                            : ""}
-                          {tm.heroPower != null && tm.troops != null ? " · " : ""}
-                          {tm.troops != null
-                            ? `Troops ${formatCompact(Number(tm.troops), exactNumbers)}`
-                            : ""}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                )}
 
               {/* Individual Raven Infograph */}
-              {livePlayerDetail?.raven && (
+              {livePlayerDetail?.raven && typeof livePlayerDetail.raven === "object" && (
                 <div className="mt-5 pt-4 border-t border-[#5c274e] space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase text-[#f9a8d4]">Raven</span>
                     <span className="text-xs text-[#e4c7dc]">
                       Power:{" "}
                       <strong className="text-white">
-                        {formatCompact(Number(livePlayerDetail.raven.power || 0), exactNumbers)}
+                        {formatCompact(
+                          toNumberOrNull(livePlayerDetail.raven.power) ?? 0,
+                          exactNumbers
+                        )}
                       </strong>
-                      {livePlayerDetail.raven.stars
-                        ? ` · ${"★".repeat(Number(livePlayerDetail.raven.stars))}`
+                      {toNumberOrNull(livePlayerDetail.raven.stars)
+                        ? ` · ${"★".repeat(Math.min(10, toNumberOrNull(livePlayerDetail.raven.stars) || 0))}`
                         : ""}
                     </span>
                   </div>
                   {Array.isArray(livePlayerDetail.raven.gears) &&
                     livePlayerDetail.raven.gears.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
-                        {livePlayerDetail.raven.gears.map((g, gi) => (
-                          <span
-                            key={gi}
-                            className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#6b305b] text-[11px] text-[#f9a8d4]"
-                          >
-                            {typeof g === "string"
+                        {livePlayerDetail.raven.gears.map((g, gi) => {
+                          const gearLabel =
+                            typeof g === "string"
                               ? g
-                              : `${g.name || "Gear"}${g.level ? ` Lv.${g.level}` : ""}`}
-                          </span>
-                        ))}
+                              : `${toText(g?.name) || "Gear"}${toText(g?.level) ? ` Lv.${toText(g?.level)}` : ""}`;
+                          return (
+                            <span
+                              key={gi}
+                              className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#6b305b] text-[11px] text-[#f9a8d4]"
+                            >
+                              {gearLabel}
+                            </span>
+                          );
+                        })}
                       </div>
                     )}
-                  {livePlayerDetail.raven.skillName && (
+                  {toText(livePlayerDetail.raven.skillName) && (
                     <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs space-y-1">
                       <div className="font-bold text-white">
-                        {livePlayerDetail.raven.skillName}
-                        {livePlayerDetail.raven.skillLevel
-                          ? ` Lv.${livePlayerDetail.raven.skillLevel}`
+                        {toText(livePlayerDetail.raven.skillName)}
+                        {toText(livePlayerDetail.raven.skillLevel)
+                          ? ` Lv.${toText(livePlayerDetail.raven.skillLevel)}`
                           : ""}
                       </div>
-                      {livePlayerDetail.raven.skillSummary && (
+                      {toText(livePlayerDetail.raven.skillSummary) && (
                         <p className="text-[11px] text-[#e4c7dc]">
-                          {livePlayerDetail.raven.skillSummary}
+                          {toText(livePlayerDetail.raven.skillSummary)}
                         </p>
                       )}
                     </div>
