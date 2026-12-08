@@ -43,16 +43,78 @@ interface LivePlayerDetail {
   damage?: number | null;
   castle?: number | null;
   level?: number | null;
+  skin?: string | number | null;
   vip?: number | null;
+  gender?: string | null;
+  language?: string | null;
   likes?: number | null;
+  status?: string | null;
+  ranks?: {
+    power?: number | null;
+    kills?: number | null;
+    heroPower?: number | null;
+  } | null;
+  topHero?: any;
+  squadsRefreshed?: string | null;
   city?: { server?: number; x?: number; y?: number } | null;
-  alliance?: { tag?: string; name?: string; rank?: number; activity?: number } | null;
+  alliance?: {
+    tag?: string;
+    name?: string;
+    rank?: number;
+    activity?: number;
+    memberCount?: number;
+  } | null;
   squads?: Array<{
     team: number;
+    label?: string;
     power: number;
     raven?: number;
-    heroes?: Array<{ id: number; level: number; star: number; quality: number }>;
+    troopCount?: number | null;
+    troopCapacity?: number | null;
+    troopTier?: string | number | null;
+    lastFound?: string | null;
+    heroes?: Array<{
+      id: number;
+      level: number;
+      star: number;
+      quality?: number;
+      awaken?: number;
+      exclusiveStar?: number;
+    }>;
+    troops?: Array<{ count?: number; amount?: number; tier?: string | number }>;
   }>;
+  arenaLineup?: {
+    power: number;
+    lastRefreshed?: string | null;
+    teams: Array<{
+      team: number;
+      label?: string;
+      power: number;
+      heroPower?: number | null;
+      troops?: number | null;
+      heroes?: any[];
+    }>;
+  } | null;
+  raven?: {
+    power: number;
+    stars?: number | null;
+    level?: number | string | null;
+    skillName?: string | null;
+    skillLevel?: number | string | null;
+    skillSummary?: string | null;
+    skillTiers?: Array<string | { label?: string; description?: string }>;
+    gears?: Array<string | { name?: string; level?: number | string }>;
+  } | null;
+  growth?: {
+    snapshots?: Array<{
+      recorded_at?: string;
+      capturedAt?: string;
+      power?: number;
+      might?: number;
+      kills?: number;
+      sanctuary_level?: number | null;
+    }>;
+  } | null;
 }
 
 type ActiveTab = "ledger" | "events" | "alliances" | "players" | "fight-clock";
@@ -164,6 +226,7 @@ export default function LedgerClient({
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [livePlayerDetail, setLivePlayerDetail] = useState<LivePlayerDetail | null>(null);
   const [loadingPlayerDetail, setLoadingPlayerDetail] = useState(false);
+  const [growthWindow, setGrowthWindow] = useState<"1d" | "7d" | "30d">("7d");
 
   const [exactNumbers, setExactNumbers] = useState(false);
   const [heroUploadId, setHeroUploadId] = useState("");
@@ -262,7 +325,7 @@ export default function LedgerClient({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Fetch live LastAsylum player details (Castle, VIP, Damage, Coordinates, Squads) whenever a player is opened
+  // Fetch live LastAsylum player details (Castle, VIP, Damage, Coordinates, Squads, Arena, Raven, Growth) whenever a player is opened
   useEffect(() => {
     if (!selectedPlayerId) {
       setLivePlayerDetail(null);
@@ -314,7 +377,7 @@ export default function LedgerClient({
       cancelled = true;
     };
   }, [selectedPlayerId]);
-  
+
   function openPlayerPage(playerId: string) {
     setSelectedPlayerId(playerId);
     const url = new URL(window.location.href);
@@ -665,7 +728,7 @@ export default function LedgerClient({
           >
             <span>🔍 Players</span>
           </button>
-<Link
+          <Link
             href="/desk"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4] transition shrink-0"
           >
@@ -807,60 +870,60 @@ export default function LedgerClient({
                     : "🏰 Populate Numbered Castle Pics"}
                 </button>
               </div>
-            {/* Officer Hero Portrait Uploader (Supabase Storage) */}
-            <div className="mt-3 pt-3 border-t border-[#5c274e] flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-[#f9a8d4] uppercase tracking-wider text-[10px]">
-                Hero Portrait Uploader:
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="Hero ID (e.g. 30006)"
-                value={heroUploadId}
-                onChange={(e) => setHeroUploadId(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-[#1a0815] border border-[#6b305b] text-white placeholder-[#b889aa] w-36"
-              />
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setHeroUploadFile(e.target.files?.[0] || null)}
-                className="text-[11px] text-[#e4c7dc] file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-[#5c274e] file:text-white file:font-semibold hover:file:bg-[#743263]"
-              />
-              <button
-                type="button"
-                disabled={heroUploading || !heroUploadId || !heroUploadFile}
-                onClick={async () => {
-                  if (!heroUploadId || !heroUploadFile) return;
-                  setHeroUploading(true);
-                  setHeroUploadMsg(null);
-                  try {
-                    const fd = new FormData();
-                    fd.append("heroId", heroUploadId);
-                    fd.append("file", heroUploadFile);
-                    const res = await fetch("/api/upload-hero", {
-                      method: "POST",
-                      body: fd,
-                    });
-                    const json = await res.json();
-                    if (!res.ok) throw new Error(json.error || "Upload failed");
-                    setHeroUploadMsg(`Saved portrait for #${json.heroId}`);
-                    setHeroImgBust(Date.now());
-                    setHeroUploadId("");
-                    setHeroUploadFile(null);
-                  } catch (err: any) {
-                    setHeroUploadMsg(err?.message || "Upload error");
-                  } finally {
-                    setHeroUploading(false);
-                  }
-                }}
-                className="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white font-semibold"
-              >
-                {heroUploading ? "Uploading..." : "Upload Portrait"}
-              </button>
-              {heroUploadMsg && (
-                <span className="text-emerald-300 text-[11px]">{heroUploadMsg}</span>
-              )}
-            </div>
+              {/* Officer Hero Portrait Uploader (Supabase Storage) */}
+              <div className="mt-3 pt-3 border-t border-[#5c274e] flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-bold text-[#f9a8d4] uppercase tracking-wider text-[10px]">
+                  Hero Portrait Uploader:
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Hero ID (e.g. 30006)"
+                  value={heroUploadId}
+                  onChange={(e) => setHeroUploadId(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#1a0815] border border-[#6b305b] text-white placeholder-[#b889aa] w-36"
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setHeroUploadFile(e.target.files?.[0] || null)}
+                  className="text-[11px] text-[#e4c7dc] file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-[#5c274e] file:text-white file:font-semibold hover:file:bg-[#743263]"
+                />
+                <button
+                  type="button"
+                  disabled={heroUploading || !heroUploadId || !heroUploadFile}
+                  onClick={async () => {
+                    if (!heroUploadId || !heroUploadFile) return;
+                    setHeroUploading(true);
+                    setHeroUploadMsg(null);
+                    try {
+                      const fd = new FormData();
+                      fd.append("heroId", heroUploadId);
+                      fd.append("file", heroUploadFile);
+                      const res = await fetch("/api/upload-hero", {
+                        method: "POST",
+                        body: fd,
+                      });
+                      const json = await res.json();
+                      if (!res.ok) throw new Error(json.error || "Upload failed");
+                      setHeroUploadMsg(`Saved portrait for #${json.heroId}`);
+                      setHeroImgBust(Date.now());
+                      setHeroUploadId("");
+                      setHeroUploadFile(null);
+                    } catch (err: any) {
+                      setHeroUploadMsg(err?.message || "Upload error");
+                    } finally {
+                      setHeroUploading(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white font-semibold"
+                >
+                  {heroUploading ? "Uploading..." : "Upload Portrait"}
+                </button>
+                {heroUploadMsg && (
+                  <span className="text-emerald-300 text-[11px]">{heroUploadMsg}</span>
+                )}
+              </div>
             </div>
 
             {uploadStatus && (
@@ -937,7 +1000,7 @@ export default function LedgerClient({
               </label>
             </div>
 
-            {/* Player Hero Card with Castle Badge & Live LastAsylum Data */}
+            {/* Player Hero Card with Castle Badge & Individual Live LastAsylum Data */}
             <div className="p-6 bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-4">
@@ -986,40 +1049,90 @@ export default function LedgerClient({
                       </div>
                     ) : (
                       livePlayerDetail && (
-                        <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                          {livePlayerDetail.castle && (
-                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
-                              🏰 Castle <strong>Lv.{livePlayerDetail.castle}</strong>
-                            </span>
+                        <>
+                          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                            {livePlayerDetail.castle && (
+                              <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
+                                🏰 Castle <strong>Lv.{livePlayerDetail.castle}</strong>
+                              </span>
+                            )}
+                            {livePlayerDetail.vip && (
+                              <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-[#fde68a]">
+                                👑 VIP <strong>{livePlayerDetail.vip}</strong>
+                              </span>
+                            )}
+                            {typeof livePlayerDetail.damage === "number" && (
+                              <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
+                                💥 Damage:{" "}
+                                <strong>{formatCompact(livePlayerDetail.damage, exactNumbers)}</strong>
+                              </span>
+                            )}
+                            {typeof livePlayerDetail.likes === "number" && (
+                              <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
+                                ❤️ Likes: <strong>{livePlayerDetail.likes.toLocaleString()}</strong>
+                              </span>
+                            )}
+                            {selectedPlayerProfile.allianceTag.toUpperCase() !== "NODC" &&
+                              livePlayerDetail.alliance?.tag?.toUpperCase() !== "NODC" &&
+                              livePlayerDetail.city?.x != null &&
+                              livePlayerDetail.city?.y != null && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-emerald-300">
+                                  📍 Map:{" "}
+                                  <strong>
+                                    #335 · {livePlayerDetail.city.x}, {livePlayerDetail.city.y}
+                                  </strong>
+                                </span>
+                              )}
+                          </div>
+
+                          {/* Additional Individual Intel & Rank Details */}
+                          {(livePlayerDetail.ranks?.power != null ||
+                            livePlayerDetail.ranks?.kills != null ||
+                            livePlayerDetail.ranks?.heroPower != null ||
+                            livePlayerDetail.skin ||
+                            livePlayerDetail.gender ||
+                            livePlayerDetail.language ||
+                            livePlayerDetail.status) && (
+                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                              {livePlayerDetail.ranks?.power != null && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
+                                  Power Rank: <strong className="text-white">#{livePlayerDetail.ranks.power}</strong>
+                                </span>
+                              )}
+                              {livePlayerDetail.ranks?.kills != null && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
+                                  Kills Rank: <strong className="text-white">#{livePlayerDetail.ranks.kills}</strong>
+                                </span>
+                              )}
+                              {livePlayerDetail.ranks?.heroPower != null && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
+                                  Hero Power Rank:{" "}
+                                  <strong className="text-white">#{livePlayerDetail.ranks.heroPower}</strong>
+                                </span>
+                              )}
+                              {livePlayerDetail.skin && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
+                                  Skin <strong className="text-white">{livePlayerDetail.skin}</strong>
+                                </span>
+                              )}
+                              {livePlayerDetail.gender && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
+                                  Gender: <strong className="text-white">{livePlayerDetail.gender}</strong>
+                                </span>
+                              )}
+                              {livePlayerDetail.language && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
+                                  Language: <strong className="text-white">{livePlayerDetail.language}</strong>
+                                </span>
+                              )}
+                              {livePlayerDetail.status && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e] text-[#e4c7dc]">
+                                  Status: <strong className="text-white">{livePlayerDetail.status}</strong>
+                                </span>
+                              )}
+                            </div>
                           )}
-                          {livePlayerDetail.vip && (
-                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-[#fde68a]">
-                              👑 VIP <strong>{livePlayerDetail.vip}</strong>
-                            </span>
-                          )}
-                          {typeof livePlayerDetail.damage === "number" && (
-                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
-                              💥 Damage:{" "}
-                              <strong>{formatCompact(livePlayerDetail.damage, exactNumbers)}</strong>
-                            </span>
-                          )}
-                          {typeof livePlayerDetail.likes === "number" && (
-                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-white">
-                              ❤️ Likes: <strong>{livePlayerDetail.likes.toLocaleString()}</strong>
-                            </span>
-                          )}
-                          {selectedPlayerProfile.allianceTag.toUpperCase() !== "NODC" &&
-                            livePlayerDetail.alliance?.tag?.toUpperCase() !== "NODC" &&
-                            livePlayerDetail.city?.x != null &&
-                            livePlayerDetail.city?.y != null && (
-                            <span className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#7c376a] text-emerald-300">
-                              📍 Map:{" "}
-                              <strong>
-                                #335 · {livePlayerDetail.city.x}, {livePlayerDetail.city.y}
-                              </strong>
-                            </span>
-                          )}
-                        </div>
+                        </>
                       )
                     )}
                   </div>
@@ -1081,12 +1194,95 @@ export default function LedgerClient({
               </div>
 
               <PlayerMightGraph30d points={mightHistory30d} />
-              
-              {/* Live Squads Summary if available */}
+
+              {/* Individual 1d / 7d / 30d Growth Chart & Snapshots */}
+              {livePlayerDetail?.growth?.snapshots && livePlayerDetail.growth.snapshots.length > 0 && (() => {
+                const daysMap = { "1d": 1, "7d": 7, "30d": 30 } as const;
+                const cutoffMs = Date.now() - daysMap[growthWindow] * 24 * 60 * 60 * 1000;
+                const filteredSnaps = livePlayerDetail.growth.snapshots!.filter((s) => {
+                  const rawDate = s.recorded_at ?? s.capturedAt;
+                  if (!rawDate) return true;
+                  const ms = Date.parse(String(rawDate));
+                  return Number.isNaN(ms) ? true : ms >= cutoffMs;
+                });
+                const series =
+                  filteredSnaps.length > 0 ? filteredSnaps : livePlayerDetail.growth!.snapshots!;
+                const maxMight = Math.max(
+                  1,
+                  ...series.map((s) => Number(s.power ?? s.might ?? 0))
+                );
+
+                return (
+                  <div className="mt-5 pt-4 border-t border-[#5c274e] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase text-[#f9a8d4]">
+                        Growth ({growthWindow})
+                      </span>
+                      <div className="flex gap-1.5 text-xs">
+                        {(["1d", "7d", "30d"] as const).map((win) => (
+                          <button
+                            key={win}
+                            type="button"
+                            onClick={() => setGrowthWindow(win)}
+                            className={`px-2.5 py-1 rounded-md font-bold ${
+                              growthWindow === win
+                                ? "bg-[#f472b6] text-[#180713]"
+                                : "bg-[#220d1c] text-[#e4c7dc] border border-[#5c274e] hover:bg-[#411a37]"
+                            }`}
+                          >
+                            {win}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] space-y-2 text-xs">
+                      {series.slice(-10).map((s, idx) => {
+                        const mVal = Number(s.power ?? s.might ?? 0);
+                        const pct = Math.max(4, Math.round((mVal / maxMight) * 100));
+                        const stamp = s.recorded_at ?? s.capturedAt ?? "";
+                        return (
+                          <div key={idx} className="space-y-1">
+                            <div className="flex justify-between text-[11px] text-[#e4c7dc]">
+                              <span>
+                                {stamp ? formatServerTime(String(stamp)) : `Snapshot ${idx + 1}`}
+                              </span>
+                              <span>
+                                Might{" "}
+                                <strong className="text-white">
+                                  {formatCompact(mVal, exactNumbers)}
+                                </strong>
+                                {s.kills != null
+                                  ? ` · Kills ${formatCompact(Number(s.kills), exactNumbers)}`
+                                  : ""}
+                                {s.sanctuary_level != null
+                                  ? ` · Sanctuary ${s.sanctuary_level}`
+                                  : ""}
+                              </span>
+                            </div>
+                            <div className="w-full h-2 bg-[#160612] rounded-full overflow-hidden">
+                              <div className="h-full bg-[#f472b6]" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Live Squads & Troop Counts for This Individual Player */}
               {livePlayerDetail?.squads && livePlayerDetail.squads.length > 0 && (
                 <div className="mt-5 pt-4 border-t border-[#5c274e]">
-                  <div className="text-xs font-bold uppercase text-[#f9a8d4] mb-2.5">
-                    Observed Squads ({livePlayerDetail.squads.filter((s: any) => Number(s.team) < 100).length})
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <span className="text-xs font-bold uppercase text-[#f9a8d4]">
+                      Observed Squads ({livePlayerDetail.squads.filter((s: any) => Number(s.team) < 100).length})
+                    </span>
+                    {livePlayerDetail.squadsRefreshed && (
+                      <span className="text-[11px] text-[#e4c7dc]">
+                        Last refreshed {livePlayerDetail.squadsRefreshed}
+                      </span>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     {livePlayerDetail.squads
@@ -1095,16 +1291,23 @@ export default function LedgerClient({
                         const heroesList = Array.isArray(sq.heroes) ? sq.heroes : [];
                         const troopsList = Array.isArray(sq.troops) ? sq.troops : [];
                         const totalTroops = troopsList.reduce(
-                          (acc: number, t: any) => acc + (Number(t.count) || 0),
+                          (acc: number, t: any) => acc + (Number(t?.count ?? t?.amount ?? t) || 0),
                           0
                         );
+                        const displayedTroops =
+                          sq.troopCount != null
+                            ? Number(sq.troopCount)
+                            : totalTroops > 0
+                            ? totalTroops
+                            : null;
+
                         return (
                           <div
                             key={sq.team ?? idx}
                             className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs space-y-2"
                           >
                             <div className="flex justify-between items-center font-bold text-white">
-                              <span>Squad {Number(sq.team ?? idx) + 1}</span>
+                              <span>{sq.label || `Squad ${Number(sq.team ?? idx) + 1}`}</span>
                               <span className="text-emerald-300">
                                 {sq.power != null
                                   ? formatCompact(Number(sq.power), exactNumbers)
@@ -1115,10 +1318,26 @@ export default function LedgerClient({
                             <div className="text-[11px] text-[#e4c7dc]">
                               {sq.raven != null ? `Raven Lv. ${sq.raven}` : "No Raven"} ·{" "}
                               {heroesList.length} heroes
-                              {totalTroops > 0
-                                ? ` · ${formatCompact(totalTroops, exactNumbers)} troops`
-                                : ""}
                             </div>
+
+                            <div className="text-[11px] text-[#e4c7dc]">
+                              Troops:{" "}
+                              <strong className="text-white">
+                                {displayedTroops != null
+                                  ? formatCompact(displayedTroops, exactNumbers)
+                                  : "—"}
+                                {sq.troopCapacity != null
+                                  ? ` / ${formatCompact(Number(sq.troopCapacity), exactNumbers)}`
+                                  : ""}
+                              </strong>
+                              {sq.troopTier ? ` (${sq.troopTier})` : ""}
+                            </div>
+
+                            {sq.lastFound && (
+                              <div className="text-[10px] text-[#b789ab]">
+                                Last found {sq.lastFound}
+                              </div>
+                            )}
 
                             {heroesList.length > 0 && (
                               <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-[#421a37]">
@@ -1133,30 +1352,30 @@ export default function LedgerClient({
                                       title={`Hero #${h.id}${h.level != null ? ` · Lv.${h.level}` : ""}${starCount > 0 ? ` · ${starCount} ${isRed ? "Red" : "Gold"} Stars` : ""}`}
                                       className="inline-flex items-center gap-1.5 pr-2 pl-1 py-1 rounded-lg bg-[#33142b] border border-[#6b305b] text-[10px] text-white"
                                     >
-                                   <div className="relative w-7 h-7 rounded-md overflow-hidden bg-[#1a0815] border border-[#833b70] flex items-center justify-center shrink-0">
-<img
-  key={`${h.id}-${heroImgBust}`}
-  src={`https://lastasylumtracker.com/static/heroes/${h.id}.png${heroImgBust ? `?v=${heroImgBust}` : ""}`}
-  alt={`Hero ${h.id}`}
-  className="w-full h-full object-cover"
-  onLoad={(e) => {
-    e.currentTarget.style.display = "block";
-    const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
-    if (fallback) fallback.style.display = "none";
-  }}
-  onError={(e) => {
-    e.currentTarget.style.display = "none";
-    const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
-    if (fallback) fallback.style.display = "flex";
-  }}
-/>
-  <span
-    style={{ display: "none" }}
-    className="w-full h-full items-center justify-center text-[9px] font-mono text-[#e4c7dc]"
-  >
-    {String(h.id).slice(-2)}
-  </span>
-                                     </div>
+                                      <div className="relative w-7 h-7 rounded-md overflow-hidden bg-[#1a0815] border border-[#833b70] flex items-center justify-center shrink-0">
+                                        <img
+                                          key={`${h.id}-${heroImgBust}`}
+                                          src={`https://lastasylumtracker.com/static/heroes/${h.id}.png${heroImgBust ? `?v=${heroImgBust}` : ""}`}
+                                          alt={`Hero ${h.id}`}
+                                          className="w-full h-full object-cover"
+                                          onLoad={(e) => {
+                                            e.currentTarget.style.display = "block";
+                                            const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                                            if (fallback) fallback.style.display = "none";
+                                          }}
+                                          onError={(e) => {
+                                            e.currentTarget.style.display = "none";
+                                            const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                                            if (fallback) fallback.style.display = "flex";
+                                          }}
+                                        />
+                                        <span
+                                          style={{ display: "none" }}
+                                          className="w-full h-full items-center justify-center text-[9px] font-mono text-[#e4c7dc]"
+                                        >
+                                          {String(h.id).slice(-2)}
+                                        </span>
+                                      </div>
                                       <div className="flex flex-col leading-tight">
                                         {h.level != null && (
                                           <span className="font-semibold text-white">
@@ -1194,6 +1413,98 @@ export default function LedgerClient({
                         );
                       })}
                   </div>
+                </div>
+              )}
+
+              {/* Individual Arena Defensive Lineup */}
+              {livePlayerDetail?.arenaLineup && livePlayerDetail.arenaLineup.teams.length > 0 && (
+                <div className="mt-5 pt-4 border-t border-[#5c274e]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <span className="text-xs font-bold uppercase text-[#f9a8d4]">
+                      Arena Defensive Lineup
+                    </span>
+                    <span className="text-xs text-[#e4c7dc]">
+                      Power:{" "}
+                      <strong className="text-white">
+                        {formatCompact(livePlayerDetail.arenaLineup.power, exactNumbers)}
+                      </strong>
+                      {livePlayerDetail.arenaLineup.lastRefreshed
+                        ? ` · Last refreshed ${livePlayerDetail.arenaLineup.lastRefreshed}`
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    {livePlayerDetail.arenaLineup.teams.map((tm, ti) => (
+                      <div
+                        key={tm.team ?? ti}
+                        className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] space-y-1"
+                      >
+                        <div className="flex justify-between font-bold text-white">
+                          <span>{tm.label || `Team ${ti + 1}`}</span>
+                          <span className="text-emerald-300">
+                            {formatCompact(Number(tm.power || 0), exactNumbers)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#e4c7dc]">
+                          {tm.heroPower != null
+                            ? `Hero power ${formatCompact(Number(tm.heroPower), exactNumbers)}`
+                            : ""}
+                          {tm.heroPower != null && tm.troops != null ? " · " : ""}
+                          {tm.troops != null
+                            ? `Troops ${formatCompact(Number(tm.troops), exactNumbers)}`
+                            : ""}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Individual Raven Infograph */}
+              {livePlayerDetail?.raven && (
+                <div className="mt-5 pt-4 border-t border-[#5c274e] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase text-[#f9a8d4]">Raven</span>
+                    <span className="text-xs text-[#e4c7dc]">
+                      Power:{" "}
+                      <strong className="text-white">
+                        {formatCompact(Number(livePlayerDetail.raven.power || 0), exactNumbers)}
+                      </strong>
+                      {livePlayerDetail.raven.stars
+                        ? ` · ${"★".repeat(Number(livePlayerDetail.raven.stars))}`
+                        : ""}
+                    </span>
+                  </div>
+                  {Array.isArray(livePlayerDetail.raven.gears) &&
+                    livePlayerDetail.raven.gears.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {livePlayerDetail.raven.gears.map((g, gi) => (
+                          <span
+                            key={gi}
+                            className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#6b305b] text-[11px] text-[#f9a8d4]"
+                          >
+                            {typeof g === "string"
+                              ? g
+                              : `${g.name || "Gear"}${g.level ? ` Lv.${g.level}` : ""}`}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  {livePlayerDetail.raven.skillName && (
+                    <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] text-xs space-y-1">
+                      <div className="font-bold text-white">
+                        {livePlayerDetail.raven.skillName}
+                        {livePlayerDetail.raven.skillLevel
+                          ? ` Lv.${livePlayerDetail.raven.skillLevel}`
+                          : ""}
+                      </div>
+                      {livePlayerDetail.raven.skillSummary && (
+                        <p className="text-[11px] text-[#e4c7dc]">
+                          {livePlayerDetail.raven.skillSummary}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
