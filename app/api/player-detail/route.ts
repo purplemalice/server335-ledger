@@ -95,26 +95,107 @@ export async function GET(req: Request) {
 
     const p = raw.player || raw.data || raw;
     const avatar = findAvatarUrl(p) ?? findAvatarUrl(raw);
+    const playerId = String(p.uid ?? p.id ?? id ?? "");
 
+    // Squads + troop counts / tier / last_found
     const squads = Array.isArray(p.squads)
       ? p.squads.map((s: any, idx: number) => ({
           team: typeof s.squad === "number" ? s.squad - 1 : idx,
+          label: s.name ?? `Squad ${idx + 1}`,
           power: Number(s.power) || 0,
           heroes: Array.isArray(s.heroes) ? s.heroes : [],
           troops: Array.isArray(s.troops) ? s.troops : [],
+          troopCount:
+            s.troop_count ??
+            s.troops_count ??
+            s.troopCount ??
+            (Array.isArray(s.troops)
+              ? s.troops.reduce(
+                  (sum: number, t: any) => sum + (Number(t?.count ?? t?.amount ?? t) || 0),
+                  0
+                )
+              : null),
+          troopCapacity: s.troop_capacity ?? s.troops_capacity ?? s.troopCapacity ?? null,
+          troopTier: s.troop_tier ?? s.troops_tier ?? s.tier ?? null,
+          lastFound: s.last_found ?? s.lastFound ?? s.refreshed_at ?? null,
         }))
       : [];
 
+    // Arena Defensive Lineup
+    const rawArena = p.arena_lineup ?? p.arena ?? p.defensive_lineup ?? null;
+    const arenaLineup = rawArena
+      ? {
+          power: Number(rawArena.power ?? p.arena_power ?? 0) || 0,
+          lastRefreshed: rawArena.last_refreshed ?? rawArena.refreshed_at ?? null,
+          teams: Array.isArray(rawArena.teams ?? rawArena.squads)
+            ? (rawArena.teams ?? rawArena.squads).map((t: any, idx: number) => ({
+                team: idx + 1,
+                label: t.name ?? `Team ${idx + 1}`,
+                power: Number(t.power) || 0,
+                heroPower: t.hero_power != null ? Number(t.hero_power) : null,
+                troops: t.troops != null ? Number(t.troops) : null,
+                heroes: Array.isArray(t.heroes) ? t.heroes : [],
+              }))
+            : [],
+        }
+      : null;
+
+    // Raven infograph data
+    const rawRaven = p.raven ?? p.raven_info ?? null;
+    const raven = rawRaven
+      ? {
+          power: Number(rawRaven.power ?? 0) || 0,
+          stars: rawRaven.stars != null ? Number(rawRaven.stars) : null,
+          level: rawRaven.level ?? rawRaven.lv ?? null,
+          skillName: rawRaven.skill_name ?? rawRaven.ability_name ?? "Raven Fireworks",
+          skillLevel: rawRaven.skill_level ?? rawRaven.ability_level ?? null,
+          skillSummary: rawRaven.skill_summary ?? rawRaven.description ?? null,
+          skillTiers: Array.isArray(rawRaven.skill_tiers ?? rawRaven.tiers ?? rawRaven.stars_perks)
+            ? rawRaven.skill_tiers ?? rawRaven.tiers ?? rawRaven.stars_perks
+            : [],
+          gears: Array.isArray(rawRaven.gears ?? rawRaven.items ?? rawRaven.skills)
+            ? rawRaven.gears ?? rawRaven.items ?? rawRaven.skills
+            : [],
+        }
+      : null;
+
+    // Growth history (1d / 7d / 30d) from API or Supabase member_readings fallback
+    let growth = p.growth ?? p.history ?? null;
+    if (!growth && playerId) {
+      const supabase = getSupabase();
+      const { data: historyRows } = await supabase
+        .from("member_readings")
+        .select("recorded_at, power, kills, sanctuary_level")
+        .eq("player_id", playerId)
+        .order("recorded_at", { ascending: true })
+        .limit(90);
+
+      if (Array.isArray(historyRows) && historyRows.length > 0) {
+        growth = { snapshots: historyRows };
+      }
+    }
+
     return NextResponse.json({
-      id: String(p.uid ?? id),
-      name: p.nick ?? p.name ?? "Unknown",
+      id: playerId,
+      name: p.nick ?? p.name ?? p.nick_name ?? "Unknown",
       server: Number(p.kid ?? p.server ?? 335),
       power: Number(p.power) || 0,
       kills: Number(p.kills) || 0,
       damage: p.damage != null ? Number(p.damage) : null,
       castle: p.sanctuary?.lv != null ? Number(p.sanctuary.lv) : null,
+      skin: p.sanctuary?.skin ?? p.skin ?? null,
       vip: p.vip != null ? Number(p.vip) : null,
+      gender: p.gender ?? null,
+      language: p.language ?? null,
       likes: p.likes != null ? Number(p.likes) : null,
+      status: p.status ?? null,
+      ranks: {
+        power: p.power_rank ?? p.ranks?.power ?? null,
+        kills: p.kills_rank ?? p.ranks?.kills ?? null,
+        heroPower: p.hero_power_rank ?? p.ranks?.hero_power ?? null,
+      },
+      topHero: p.top_hero ?? p.topHero ?? null,
+      squadsRefreshed: p.squads_refreshed_at ?? p.squadsRefreshed ?? null,
       avatar,
       city:
         p.x != null && p.y != null
@@ -124,9 +205,13 @@ export async function GET(req: Request) {
         ? {
             tag: p.alliance.abbreviation ?? p.alliance.tag ?? "",
             name: p.alliance.name ?? "",
+            memberCount: p.alliance.member_count ?? null,
           }
         : null,
       squads,
+      arenaLineup,
+      raven,
+      growth,
       cached: Boolean(raw.cached),
       quota: raw.quota ?? null,
     });
