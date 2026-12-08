@@ -290,6 +290,31 @@ export default function LedgerClient({
     };
   }, [selectedPlayerId]);
 
+  const [mightHistory30d, setMightHistory30d] = useState<MightSnapshotPoint[]>([]);
+
+  useEffect(() => {
+    if (!selectedPlayerId) {
+      setMightHistory30d([]);
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/player-might-history?id=${encodeURIComponent(selectedPlayerId)}`)
+      .then((res) => (res.ok ? res.json() : { points: [] }))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data.points)) {
+          setMightHistory30d(data.points);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMightHistory30d([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPlayerId]);
+  
   function openPlayerPage(playerId: string) {
     setSelectedPlayerId(playerId);
     const url = new URL(window.location.href);
@@ -1055,6 +1080,8 @@ export default function LedgerClient({
                 </div>
               </div>
 
+              <PlayerMightGraph30d points={mightHistory30d} />
+              
               {/* Live Squads Summary if available */}
               {livePlayerDetail?.squads && livePlayerDetail.squads.length > 0 && (
                 <div className="mt-5 pt-4 border-t border-[#5c274e]">
