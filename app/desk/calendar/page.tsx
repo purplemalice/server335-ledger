@@ -143,20 +143,8 @@ export default function DeskCalendarPage() {
             type="text"
             inputMode="numeric"
             placeholder="HH:MM (24h ST, e.g. 18:30)"
-            pattern="^([01]\d|2[0-3]):[0-5]\d$"
             value={eventTime}
             onChange={(e) => setEventTime(e.target.value)}
-            onBlur={(e) => {
-              const raw = e.target.value.trim();
-              const match = raw.match(/^(\d{1,2}):(\d{2})$/);
-              if (match) {
-                const hh = Math.min(23, Math.max(0, Number(match[1])));
-                const mm = Math.min(59, Math.max(0, Number(match[2])));
-                setEventTime(
-                  `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
-                );
-              }
-            }}
             className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white font-mono"
           />
         </div>
