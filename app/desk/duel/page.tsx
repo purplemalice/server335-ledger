@@ -143,12 +143,108 @@ function formatPts(n: number) {
   return n.toLocaleString();
 }
 
+const INITIAL_NODC_ROSTER = [
+  "HamPanties",
+  "Ksenie",
+  "DrSicAmego",
+  "summergrace93",
+  "Msdubs",
+  "12shadow0",
+  "DrKohakuStone",
+  "DrBubonicBouncer",
+  "DrCinnamonBuns",
+  "CJ412",
+  "Señor-SnowbaLL",
+  "Mollyb19",
+  "Jannylbl",
+  "Dunstable",
+  "areeo",
+  "Pablo-111",
+  "DaGrinch",
+  "Fullánk",
+  "SaintMeliora",
+  "azul-azul",
+  "HelloClitty",
+  "limoman",
+  "Truckman",
+  "WolframPlague",
+  "GeneralDSolo",
+  "HamBoxers",
+  "nakiris",
+  "Mewzu",
+  "Clumsyhippo",
+  "DrDoomfenshmirtzy",
+  "JoMass",
+  "WarriorM26",
+  "DraCandle",
+  "R€D•R€AP€R",
+  "DenverDeeMarie",
+  "SevoSays",
+  "CanadianMom",
+  "Pice",
+  "Belze2678",
+  "Fizzgig96",
+  "clrprsntdngr",
+  "Audimc",
+  "TheGrayHawk",
+  "Leviticor",
+  "StealthRat",
+  "Darkrider317",
+  "CoffeeFerret",
+  "Greensmoke",
+  "NardthegiantDoctor",
+  "DrRuriStone",
+  "FlimFlam",
+  "sinir",
+  "Dru-15",
+  "DrKlopek",
+  "Dark8Angel8",
+  "TheDuchessDoom",
+  "ClassClown",
+  "nilf",
+  "TacticalDoom",
+  "Winhobbes",
+  "GobbleFreak",
+  "Thalgaren",
+  "RemiLee",
+  "Krillerkruller",
+  "SalvageDoctor",
+  "PlaugeDoctorDude",
+  "VOLKEYY",
+  "DoctorEDM",
+  "MzKellz",
+  "Marremelad",
+  "thorncherry",
+  "GatDan",
+  "DrKellyx",
+  "6cTCUOjg",
+  "HazelGreene",
+  "WillMaFingaDo",
+  "~Emrys",
+  "coyotefreepile",
+  "meathouse",
+  "Jaffa58",
+  "ChildStoneSpy27",
+  "Anarazell",
+  "DazzaC",
+  "HekateHekate",
+  "moon1990-2",
+  "angelichellfire",
+  "DrAbery",
+  "StarChild77",
+  "Win1102",
+  "AFC1903",
+  "krystalmoonstar",
+  "breezy44801",
+  "DoctorNix25",
+];
+
 export default function AllianceDuelPage() {
   const [weekStart, setWeekStart] = useState(getCurrentWeekMondayUtc());
   const [saveMode, setSaveMode] = useState<"set" | "add">("set");
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<string | null>(null);
-  const [knownRoster, setKnownRoster] = useState<string[]>([]);
+  const [knownRoster, setKnownRoster] = useState<string[]>(INITIAL_NODC_ROSTER);
   const [draftRows, setDraftRows] = useState<ParsedDraftRow[]>([]);
   const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
   const [saving, setSaving] = useState(false);
@@ -169,6 +265,8 @@ export default function AllianceDuelPage() {
 
       const rosterFromApi: string[] = Array.isArray(data.rosterNames)
         ? data.rosterNames
+        : Array.isArray(data.roster)
+        ? data.roster
         : [];
       setKnownRoster((prev) =>
         Array.from(
