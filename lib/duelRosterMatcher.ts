@@ -1,12 +1,17 @@
-export interface DuelEntry {
-  playerName: string;
+export interface RawDuelRow {
+  player_name: string;
   points: number;
-  rawExtractedName?: string;
-  matchStatus?: "auto" | "needs-review" | "new";
-  candidates?: string[];
 }
 
-function normalizeName(s: string): string {
+export interface MatchedDuelRow {
+  player_name: string;
+  points: number;
+  raw_extracted_name?: string;
+  match_status: "auto" | "needs-review" | "confirmed";
+  candidates: string[];
+}
+
+function normalizeForMatch(s: string): string {
   return s
     .toLowerCase()
     .normalize("NFKD")
@@ -15,9 +20,9 @@ function normalizeName(s: string): string {
     .trim();
 }
 
-function similarity(a: string, b: string): number {
-  const na = normalizeName(a);
-  const nb = normalizeName(b);
+export function nameSimilarity(a: string, b: string): number {
+  const na = normalizeForMatch(a);
+  const nb = normalizeForMatch(b);
   if (!na || !nb) return 0;
   if (na === nb) return 1;
   if (na.includes(nb) || nb.includes(na)) {
@@ -39,57 +44,57 @@ function similarity(a: string, b: string): number {
     }
   }
 
-  const dist = dp[na.length][nb.length];
-  return 1 - dist / Math.max(na.length, nb.length);
+  return 1 - dp[na.length][nb.length] / Math.max(na.length, nb.length);
 }
 
 export function matchExtractedDuelRows(
-  extracted: Array<{ playerName: string; points: number }>,
+  extracted: RawDuelRow[],
   rosterNames: string[],
-  pinnedSelfPoints?: number | null
-): DuelEntry[] {
-  const seenPoints = new Set<number>();
-  const usedRoster = new Set<string>();
+  existingPoints: Set<number> = new Set(),
+  autoMatchThreshold = 0.62
+): MatchedDuelRow[] {
+  const seenPoints = new Set<number>(existingPoints);
+  const claimedNames = new Set<string>();
 
   return extracted
     .filter((row) => {
-      const cleanName = (row.playerName || "").trim();
+      const cleanName = (row.player_name || "").trim();
       if (!cleanName || !Number.isFinite(row.points) || row.points <= 0) return false;
-      // Drop pinned bottom self-bar duplicate if same exact points already appeared above
-      if (pinnedSelfPoints && row.points === pinnedSelfPoints && seenPoints.has(row.points)) {
-        return false;
-      }
+      if (seenPoints.has(row.points)) return false;
       seenPoints.add(row.points);
       return true;
     })
     .map((row) => {
-      const scored = rosterNames
-        .map((name) => ({ name, score: similarity(row.playerName, name) }))
-        .sort((a, b) => b.score - a.score);
+      const ranked = rosterNames
+        .map((candidate) => ({
+          candidate,
+          score: nameSimilarity(row.player_name, candidate),
+        }))
+        .sort((x, y) => y.score - x.score);
 
-      const best = scored[0];
-      const topCandidates = scored
-        .filter((s) => !usedRoster.has(s.name))
-        .slice(0, 4)
-        .map((s) => s.name);
+      const candidates = ranked
+        .filter((r) => !claimedNames.has(r.candidate))
+        .slice(0, 5)
+        .map((r) => r.candidate);
 
-      if (best && best.score >= 0.62 && !usedRoster.has(best.name)) {
-        usedRoster.add(best.name);
+      const best = ranked[0];
+      if (best && best.score >= autoMatchThreshold && !claimedNames.has(best.candidate)) {
+        claimedNames.add(best.candidate);
         return {
-          playerName: best.name,
+          player_name: best.candidate,
           points: row.points,
-          rawExtractedName: row.playerName,
-          matchStatus: "auto",
-          candidates: topCandidates,
+          raw_extracted_name: row.player_name,
+          match_status: "auto" as const,
+          candidates,
         };
       }
 
       return {
-        playerName: row.playerName.trim(),
+        player_name: row.player_name.trim(),
         points: row.points,
-        rawExtractedName: row.playerName,
-        matchStatus: "needs-review",
-        candidates: topCandidates,
+        raw_extracted_name: row.player_name,
+        match_status: "needs-review" as const,
+        candidates,
       };
     });
 }
