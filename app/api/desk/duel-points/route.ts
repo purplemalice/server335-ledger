@@ -31,12 +31,37 @@ export async function GET(req: Request) {
     query = query.order("week_start_date", { ascending: false }).limit(200);
   }
 
-  const { data, error } = await query;
+  const [{ data, error }, { data: memberRows }, { data: pastDuelRows }] =
+    await Promise.all([
+      query,
+      supabase
+        .from("member_readings")
+        .select("player_name")
+        .ilike("alliance_id", `%${allianceTag}%`)
+        .limit(500),
+      supabase
+        .from("alliance_duel_contributions")
+        .select("player_name")
+        .eq("alliance_tag", allianceTag)
+        .limit(500),
+    ]);
+
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ contributions: data || [] });
+  const rosterNames = Array.from(
+    new Set(
+      [...(memberRows || []), ...(pastDuelRows || [])]
+        .map((r: any) => String(r.player_name || "").trim())
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  return NextResponse.json({
+    contributions: data || [],
+    rosterNames,
+  });
 }
 
 export async function POST(req: Request) {
@@ -73,46 +98,4 @@ export async function POST(req: Request) {
   const supabase = getSupabase();
 
   let finalRows = cleaned.map((item: any) => ({
-    alliance_tag: allianceTag,
-    week_start_date: weekStartDate,
-    player_uid: item.player_uid,
-    player_name: item.player_name,
-    points: item.points,
-    source_note: item.source_note,
-    updated_at: new Date().toISOString(),
-  }));
-
-  if (mode === "add") {
-    const names = cleaned.map((c: any) => c.player_name);
-    const { data: existingRows } = await supabase
-      .from("alliance_duel_contributions")
-      .select("player_name, points")
-      .eq("alliance_tag", allianceTag)
-      .eq("week_start_date", weekStartDate)
-      .in("player_name", names);
-
-    const existingMap = new Map<string, number>();
-    for (const row of existingRows || []) {
-      existingMap.set(String(row.player_name), Number(row.points) || 0);
-    }
-
-    finalRows = finalRows.map((row: any) => ({
-      ...row,
-      points: (existingMap.get(row.player_name) || 0) + row.points,
-    }));
-  }
-
-  const { error } = await supabase
-    .from("alliance_duel_contributions")
-    .upsert(finalRows, { onConflict: "alliance_tag,week_start_date,player_name" });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({
-    ok: true,
-    savedCount: finalRows.length,
-    message: `Saved ${finalRows.length} Alliance Duel entries for ${weekStartDate}.`,
-  });
-}
+    alliance_tag:
