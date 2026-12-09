@@ -86,6 +86,85 @@ function parseOcrLines(text: string): RawDuelRow[] {
   return rows;
 }
 
+function parseWordsIntoRows(
+  words: Array<{
+    text?: string;
+    bbox?: { x0: number; y0: number; x1: number; y1: number };
+  }>
+): RawDuelRow[] {
+  const cleanWords = words
+    .map((w) => ({
+      text: (w.text || "").trim(),
+      x0: w.bbox?.x0 ?? 0,
+      y0: w.bbox?.y0 ?? 0,
+      x1: w.bbox?.x1 ?? 0,
+      y1: w.bbox?.y1 ?? 0,
+    }))
+    .filter((w) => w.text.length > 0);
+
+  if (cleanWords.length === 0) return [];
+
+  const bands: Array<{ cy: number; items: typeof cleanWords }> = [];
+  for (const w of cleanWords) {
+    const cy = (w.y0 + w.y1) / 2;
+    const band = bands.find((b) => Math.abs(b.cy - cy) <= 22);
+    if (band) {
+      band.items.push(w);
+      band.cy =
+        band.items.reduce((acc, it) => acc + (it.y0 + it.y1) / 2, 0) /
+        band.items.length;
+    } else {
+      bands.push({ cy, items: [w] });
+    }
+  }
+
+  bands.sort((a, b) => a.cy - b.cy);
+
+  const rows: RawDuelRow[] = [];
+  for (const band of bands) {
+    const sorted = [...band.items].sort((a, b) => a.x0 - b.x0);
+
+    let pts = 0;
+    let ptsIdx = -1;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const candidatePts = parsePointsToken(sorted[i].text);
+      if (candidatePts >= 1000) {
+        pts = candidatePts;
+        ptsIdx = i;
+        break;
+      }
+    }
+    if (pts <= 0 || ptsIdx <= 0) continue;
+
+    const leftTokens = sorted
+      .slice(0, ptsIdx)
+      .map((t) => t.text)
+      .filter((txt) => {
+        const low = txt.toLowerCase();
+        if (/^[#\-•*\d.,]+$/.test(txt)) return false;
+        if (
+          low === "rank" ||
+          low === "player" ||
+          low === "point" ||
+          low === "points"
+        ) {
+          return false;
+        }
+        if (low.includes("discord") || low.includes("[nodc]") || low === "nodc") {
+          return false;
+        }
+        return true;
+      });
+
+    const playerName = leftTokens.join(" ").replace(/[|]+/g, " ").trim();
+    if (playerName.length >= 2 && !isNoiseLine(playerName)) {
+      rows.push({ player_name: playerName, points: pts });
+    }
+  }
+
+  return rows;
+}
+
 function parseQuickPasteLines(rawText: string): RawDuelRow[] {
   const lines = rawText
     .split(/\r?\n/)
@@ -112,23 +191,23 @@ function parseQuickPasteLines(rawText: string): RawDuelRow[] {
   return rows;
 }
 
-async function autoCropLeaderboardToDataUrl(file: File): Promise<string> {
+async function prepareLeaderboardImageForOcr(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   try {
-    // Automatically crop away left rank/avatar column, top tab header, and bottom pinned self-bar
-    const sx = Math.round(bitmap.width * 0.16);
-    const sy = Math.round(bitmap.height * 0.15);
-    const sw = Math.round(bitmap.width * 0.84);
-    const sh = Math.round(bitmap.height * 0.67);
+    const sx = 0;
+    const sy = Math.round(bitmap.height * 0.19);
+    const sw = bitmap.width;
+    const sh = Math.round(bitmap.height * 0.64);
 
-    const scale = 2;
+    const scale = 2.5;
     const canvas = document.createElement("canvas");
-    canvas.width = sw * scale;
-    canvas.height = sh * scale;
+    canvas.width = Math.round(sw * scale);
+    canvas.height = Math.round(sh * scale);
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return URL.createObjectURL(file);
 
+    ctx.filter = "contrast(1.45) brightness(1.05)";
     ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL("image/png");
   } finally {
@@ -293,14 +372,23 @@ export default function AllianceDuelPage() {
     const existingPoints = new Set<number>([
       ...draftRows.map((r) => Number(r.points) || 0),
     ]);
-    const matched = matchExtractedDuelRows(rawExtracted, knownRoster, existingPoints, 0.48);
+    const matched = matchExtractedDuelRows(
+      rawExtracted,
+      knownRoster,
+      existingPoints,
+      0.35
+    );
 
     setDraftRows((prev) => [...prev, ...matched]);
-    const needsReview = matched.filter((m) => m.match_status === "needs-review").length;
+    const needsReview = matched.filter(
+      (m) => m.match_status === "needs-review"
+    ).length;
 
     setStatus(
       needsReview > 0
-        ? `${sourceLabel}: auto-matched ${matched.length - needsReview} rows and flagged ${needsReview} unknown/unclear name(s) below.`
+        ? `${sourceLabel}: auto-matched ${
+            matched.length - needsReview
+          } rows and flagged ${needsReview} unknown/unclear name(s) below.`
         : `${sourceLabel}: extracted and auto-matched ${matched.length} rows.`
     );
   }
@@ -314,12 +402,19 @@ export default function AllianceDuelPage() {
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        setScanProgress(`Auto-cropping & scanning ${i + 1} of ${files.length} (${file.name})...`);
-        const croppedUrl = await autoCropLeaderboardToDataUrl(file);
-        const result = await Tesseract.recognize(croppedUrl, "eng", {
-          tessedit_pageseg_mode: "6",
-        } as Record<string, string>);
-        rawExtracted.push(...parseOcrLines(result.data.text || ""));
+        setScanProgress(
+          `Auto-cropping & scanning ${i + 1} of ${files.length} (${file.name})...`
+        );
+        const preparedUrl = await prepareLeaderboardImageForOcr(file);
+        const result = await Tesseract.recognize(preparedUrl, "eng");
+        const wordRows = Array.isArray((result.data as any).words)
+          ? parseWordsIntoRows((result.data as any).words)
+          : [];
+        rawExtracted.push(
+          ...(wordRows.length > 0
+            ? wordRows
+            : parseOcrLines(result.data.text || ""))
+        );
       }
 
       setScanProgress(null);
@@ -394,9 +489,13 @@ export default function AllianceDuelPage() {
   return (
     <div className="space-y-6 text-xs text-white">
       <div>
-        <h1 className="text-2xl font-serif font-bold">Weekly Alliance Duel Tracker</h1>
+        <h1 className="text-2xl font-serif font-bold">
+          Weekly Alliance Duel Tracker
+        </h1>
         <p className="text-[#e4c7dc] mt-1">
-          Upload duel leaderboard screenshots (auto-cropped for names &amp; points), auto-match known alliance members, and confirm any new or unclear names before saving.
+          Upload duel leaderboard screenshots (auto-cropped for names &amp;
+          points), auto-match known alliance members, and confirm any new or
+          unclear names before saving.
         </p>
       </div>
 
@@ -439,7 +538,9 @@ export default function AllianceDuelPage() {
               onClick={() => setShowQuickPaste((prev) => !prev)}
               className="px-2.5 py-1 rounded bg-[#471d3c] hover:bg-[#5c274e] text-[11px] font-semibold text-[#f9a8d4]"
             >
-              {showQuickPaste ? "Hide Quick Paste" : "⚡ Quick Paste List (100+ Members)"}
+              {showQuickPaste
+                ? "Hide Quick Paste"
+                : "⚡ Quick Paste List (100+ Members)"}
             </button>
           </div>
 
@@ -451,7 +552,9 @@ export default function AllianceDuelPage() {
             onChange={(e) => handleFilesSelected(e.target.files)}
             className="text-xs text-[#e4c7dc] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#f472b6] file:text-[#180713] file:font-bold hover:file:bg-[#f9a8d4]"
           />
-          {scanProgress && <div className="text-[#f9a8d4] animate-pulse">{scanProgress}</div>}
+          {scanProgress && (
+            <div className="text-[#f9a8d4] animate-pulse">{scanProgress}</div>
+          )}
         </div>
 
         {showQuickPaste && (
@@ -534,7 +637,11 @@ export default function AllianceDuelPage() {
                           setDraftRows((prev) =>
                             prev.map((r, i) =>
                               i === idx
-                                ? { ...r, player_name: val, match_status: "confirmed" }
+                                ? {
+                                    ...r,
+                                    player_name: val,
+                                    match_status: "confirmed",
+                                  }
                                 : r
                             )
                           );
@@ -548,7 +655,9 @@ export default function AllianceDuelPage() {
                         onChange={(e) => {
                           const val = Number(e.target.value) || 0;
                           setDraftRows((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, points: val } : r))
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, points: val } : r
+                            )
                           );
                         }}
                         className="w-36 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white text-right"
@@ -568,7 +677,9 @@ export default function AllianceDuelPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
                         <span>
                           New or unclear OCR name:{" "}
-                          <strong>&ldquo;{row.raw_extracted_name || row.player_name}&rdquo;</strong>
+                          <strong>
+                            &ldquo;{row.raw_extracted_name || row.player_name}&rdquo;
+                          </strong>
                         </span>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {knownRoster.length > 0 && (
@@ -606,7 +717,9 @@ export default function AllianceDuelPage() {
                             onClick={() =>
                               setDraftRows((prev) =>
                                 prev.map((r, i) =>
-                                  i === idx ? { ...r, match_status: "confirmed" } : r
+                                  i === idx
+                                    ? { ...r, match_status: "confirmed" }
+                                    : r
                                 )
                               )
                             }
@@ -636,7 +749,9 @@ export default function AllianceDuelPage() {
                 onClick={handleSaveDraft}
                 className="px-4 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold hover:bg-[#f9a8d4] disabled:opacity-50"
               >
-                {saving ? "Saving..." : `Save ${draftRows.length} Contributions`}
+                {saving
+                  ? "Saving..."
+                  : `Save ${draftRows.length} Contributions`}
               </button>
               <button
                 type="button"
@@ -680,7 +795,9 @@ export default function AllianceDuelPage() {
               {savedRows.map((row, idx) => {
                 const share =
                   totalAlliancePoints > 0
-                    ? ((Number(row.points) / totalAlliancePoints) * 100).toFixed(1)
+                    ? ((Number(row.points) / totalAlliancePoints) * 100).toFixed(
+                        1
+                      )
                     : "0.0";
                 return (
                   <tr key={`${row.player_name}-${idx}`}>
