@@ -20,7 +20,7 @@ const CATEGORIES = [
   "KvK",
   "Origin of The Curse",
   "Royal City Scramble",
-  "Shield",
+  "SHIELD UP BUTTERCUP",
   "Other",
 ];
 
@@ -142,9 +142,17 @@ export default function DeskCalendarPage() {
     <input
             type="text"
             inputMode="numeric"
+            maxLength={5}
             placeholder="HH:MM (24h ST, e.g. 18:30)"
             value={eventTime}
-            onChange={(e) => setEventTime(e.target.value)}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
+              const formatted =
+                digits.length > 2
+                  ? `${digits.slice(0, 2)}:${digits.slice(2)}`
+                  : digits;
+              setEventTime(formatted);
+            }}
             className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white font-mono"
           />
         </div>
