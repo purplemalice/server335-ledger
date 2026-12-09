@@ -19,7 +19,6 @@ export default function DeskTheftsPage() {
   const [attackerAlliance, setAttackerAlliance] = useState("");
   const [incidentDate, setIncidentDate] = useState("");
   const [notes, setNotes] = useState("");
-  const [alertLeaders, setAlertLeaders] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -47,7 +46,7 @@ export default function DeskTheftsPage() {
           attacker_alliance: attackerAlliance,
           incident_date: incidentDate,
           notes,
-          alertLeaders,
+          alertLeaders: true,
         }),
       });
       const data = await res.json();
@@ -152,15 +151,6 @@ export default function DeskTheftsPage() {
           onChange={(e) => setNotes(e.target.value)}
           className="w-full px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
         />
-
-        <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
-          <input
-            type="checkbox"
-            checked={alertLeaders}
-            onChange={(e) => setAlertLeaders(e.target.checked)}
-          />
-          Post alert to Discord Leaders&apos; Channel
-        </label>
 
         {msg && (
           <div className="p-2.5 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-[#f9a8d4]">
