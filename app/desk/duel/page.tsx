@@ -2,17 +2,17 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Tesseract from "tesseract.js";
+import {
+  matchExtractedDuelRows,
+  type MatchedDuelRow as ParsedDraftRow,
+  type RawDuelRow,
+} from "@/lib/duelRosterMatcher";
 
 type DuelEntry = {
   id?: number;
   player_name: string;
   points: number;
   week_start_date: string;
-};
-
-type ParsedDraftRow = {
-  player_name: string;
-  points: number;
 };
 
 function getCurrentWeekMondayUtc() {
@@ -38,14 +38,16 @@ function parsePointsToken(raw: string): number {
   return Math.round(base);
 }
 
-function parseOcrLines(text: string): ParsedDraftRow[] {
+function parseOcrLines(text: string): RawDuelRow[] {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const rows: ParsedDraftRow[] = [];
+  const rows: RawDuelRow[] = [];
   for (const line of lines) {
+    if (/^my alliance\b/i.test(line)) continue;
+
     const tokenMatch = line.match(/([0-9][0-9,\.]*\s*[kKmMbB]?)\s*$/);
     if (!tokenMatch) continue;
     const points = parsePointsToken(tokenMatch[1]);
@@ -54,6 +56,7 @@ function parseOcrLines(text: string): ParsedDraftRow[] {
     const namePart = line
       .slice(0, tokenMatch.index)
       .replace(/^[#\-•*\d.\s]+/, "")
+      .replace(/\[NODC\].*$/i, "")
       .replace(/[|]+/g, " ")
       .trim();
 
@@ -76,6 +79,7 @@ export default function AllianceDuelPage() {
   const [saveMode, setSaveMode] = useState<"set" | "add">("set");
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState<string | null>(null);
+  const [knownRoster, setKnownRoster] = useState<string[]>([]);
   const [draftRows, setDraftRows] = useState<ParsedDraftRow[]>([]);
   const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
   const [saving, setSaving] = useState(false);
@@ -87,7 +91,23 @@ export default function AllianceDuelPage() {
     );
     if (res.ok) {
       const data = await res.json();
-      setSavedRows(Array.isArray(data.contributions) ? data.contributions : []);
+      const contribs: DuelEntry[] = Array.isArray(data.contributions)
+        ? data.contributions
+        : [];
+      setSavedRows(contribs);
+
+      const rosterFromApi: string[] = Array.isArray(data.rosterNames)
+        ? data.rosterNames
+        : [];
+      setKnownRoster((prev) =>
+        Array.from(
+          new Set([
+            ...prev,
+            ...rosterFromApi,
+            ...contribs.map((c) => c.player_name).filter(Boolean),
+          ])
+        )
+      );
     }
   }
 
@@ -95,25 +115,38 @@ export default function AllianceDuelPage() {
     loadWeek(weekStart).catch(() => {});
   }, [weekStart]);
 
+  const unreviewedCount = useMemo(
+    () => draftRows.filter((r) => r.match_status === "needs-review").length,
+    [draftRows]
+  );
+
   async function handleFilesSelected(files: FileList | null) {
     if (!files || files.length === 0) return;
     setScanning(true);
     setStatus(null);
-    const aggregated: ParsedDraftRow[] = [];
+    const rawExtracted: RawDuelRow[] = [];
 
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         setScanProgress(`Scanning screenshot ${i + 1} of ${files.length} (${file.name})...`);
         const result = await Tesseract.recognize(file, "eng");
-        const extracted = parseOcrLines(result.data.text || "");
-        aggregated.push(...extracted);
+        rawExtracted.push(...parseOcrLines(result.data.text || ""));
       }
 
-      setDraftRows((prev) => [...prev, ...aggregated]);
+      const existingPoints = new Set<number>(
+        draftRows.map((r) => Number(r.points) || 0)
+      );
+      const matched = matchExtractedDuelRows(rawExtracted, knownRoster, existingPoints);
+
+      setDraftRows((prev) => [...prev, ...matched]);
       setScanProgress(null);
+
+      const needsReview = matched.filter((m) => m.match_status === "needs-review").length;
       setStatus(
-        `Extracted ${aggregated.length} rows from ${files.length} screenshot(s). Review or edit any name/points below before saving.`
+        needsReview > 0
+          ? `Matched ${matched.length - needsReview} rows automatically and flagged ${needsReview} unknown/unclear name(s) below.`
+          : `Extracted and auto-matched ${matched.length} rows from ${files.length} screenshot(s).`
       );
     } catch (err: any) {
       setScanProgress(null);
@@ -128,6 +161,11 @@ export default function AllianceDuelPage() {
     setSaving(true);
     setStatus(null);
 
+    const payloadEntries = draftRows.map(({ player_name, points }) => ({
+      player_name: player_name.trim(),
+      points: Number(points) || 0,
+    }));
+
     try {
       const res = await fetch("/api/desk/duel-points", {
         method: "POST",
@@ -135,13 +173,21 @@ export default function AllianceDuelPage() {
         body: JSON.stringify({
           week_start_date: weekStart,
           mode: saveMode,
-          entries: draftRows,
+          entries: payloadEntries,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setStatus(`Error: ${data.error || "Save failed"}`);
       } else {
+        setKnownRoster((prev) =>
+          Array.from(
+            new Set([
+              ...prev,
+              ...payloadEntries.map((e) => e.player_name).filter(Boolean),
+            ])
+          )
+        );
         setDraftRows([]);
         setStatus(data.message);
         await loadWeek(weekStart);
@@ -163,7 +209,7 @@ export default function AllianceDuelPage() {
       <div>
         <h1 className="text-2xl font-serif font-bold">Weekly Alliance Duel Tracker</h1>
         <p className="text-[#e4c7dc] mt-1">
-          Upload duel leaderboard screenshots, verify extracted point totals, and track member contributions for the week.
+          Upload duel leaderboard screenshots, auto-match known alliance members, and confirm any new or unclear names before saving.
         </p>
       </div>
 
@@ -213,57 +259,145 @@ export default function AllianceDuelPage() {
 
         {draftRows.length > 0 && (
           <div className="space-y-3 pt-3 border-t border-[#5c274e]">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold uppercase text-[#f9a8d4]">
                 Review Extracted Entries ({draftRows.length})
+                {unreviewedCount > 0 ? ` · ${unreviewedCount} need name check` : ""}
               </span>
               <button
                 type="button"
-                onClick={() => setDraftRows((prev) => [...prev, { player_name: "", points: 0 }])}
+                onClick={() =>
+                  setDraftRows((prev) => [
+                    ...prev,
+                    {
+                      player_name: "",
+                      points: 0,
+                      match_status: "confirmed",
+                      candidates: [],
+                    },
+                  ])
+                }
                 className="px-2.5 py-1 rounded bg-[#471d3c] hover:bg-[#5c274e] font-semibold"
               >
                 + Add Row
               </button>
             </div>
 
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {draftRows.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder="Player name"
-                    value={row.player_name}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDraftRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, player_name: val } : r))
-                      );
-                    }}
-                    className="flex-1 rounded-lg border border-[#6b305b] bg-[#220d1c] px-2.5 py-1.5 text-white"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Points"
-                    value={row.points}
-                    onChange={(e) => {
-                      const val = Number(e.target.value) || 0;
-                      setDraftRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, points: val } : r))
-                      );
-                    }}
-                    className="w-36 rounded-lg border border-[#6b305b] bg-[#220d1c] px-2.5 py-1.5 text-white text-right"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraftRows((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="px-2 py-1.5 rounded bg-[#220d1c] border border-[#6b305b] text-rose-300"
+            <div className="space-y-2 max-h-80 overflow-y-auto">
+              {draftRows.map((row, idx) => {
+                const isUnknown = row.match_status === "needs-review";
+                return (
+                  <div
+                    key={idx}
+                    className={`p-2 rounded-lg border space-y-1.5 ${
+                      isUnknown
+                        ? "bg-[#2b1024] border-amber-400/70"
+                        : "bg-[#220d1c] border-[#6b305b]"
+                    }`}
                   >
-                    ✕
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Player name"
+                        value={row.player_name}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftRows((prev) =>
+                            prev.map((r, i) =>
+                              i === idx
+                                ? { ...r, player_name: val, match_status: "confirmed" }
+                                : r
+                            )
+                          );
+                        }}
+                        className="flex-1 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white"
+                      />
+                      <input
+                        type="number"
+                        placeholder="Points"
+                        value={row.points}
+                        onChange={(e) => {
+                          const val = Number(e.target.value) || 0;
+                          setDraftRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, points: val } : r))
+                          );
+                        }}
+                        className="w-36 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white text-right"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftRows((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="px-2 py-1.5 rounded bg-[#190814] border border-[#6b305b] text-rose-300"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {isUnknown ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
+                        <span>
+                          New or unclear OCR name:{" "}
+                          <strong>&ldquo;{row.raw_extracted_name || row.player_name}&rdquo;</strong>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {knownRoster.length > 0 && (
+                            <select
+                              defaultValue=""
+                              onChange={(e) => {
+                                if (!e.target.value) return;
+                                setDraftRows((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx
+                                      ? {
+                                          ...r,
+                                          player_name: e.target.value,
+                                          match_status: "confirmed",
+                                        }
+                                      : r
+                                  )
+                                );
+                              }}
+                              className="rounded border border-[#6b305b] bg-[#220d1c] px-2 py-1 text-[11px] text-white"
+                            >
+                              <option value="">Pick existing member...</option>
+                              {(row.candidates && row.candidates.length > 0
+                                ? row.candidates
+                                : knownRoster
+                              ).map((name) => (
+                                <option key={name} value={name}>
+                                  {name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, match_status: "confirmed" } : r
+                                )
+                              )
+                            }
+                            className="px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-semibold"
+                          >
+                            Keep as New Name
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      row.raw_extracted_name &&
+                      row.raw_extracted_name !== row.player_name && (
+                        <div className="text-[10px] text-[#c79bbd]">
+                          Auto-matched from OCR &ldquo;{row.raw_extracted_name}&rdquo;
+                        </div>
+                      )
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             <div className="flex gap-2">
