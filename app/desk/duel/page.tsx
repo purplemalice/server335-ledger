@@ -38,6 +38,24 @@ function parsePointsToken(raw: string): number {
   return Math.round(base);
 }
 
+function isNoiseLine(line: string): boolean {
+  const lower = line.toLowerCase().trim();
+  if (!lower) return true;
+  if (
+    lower === "daily" ||
+    lower === "weekly" ||
+    lower === "rank" ||
+    lower === "player" ||
+    lower === "point" ||
+    lower === "points" ||
+    lower === "my alliance"
+  ) {
+    return true;
+  }
+  if (/^no\s*discord$/i.test(lower)) return true;
+  return false;
+}
+
 function parseOcrLines(text: string): RawDuelRow[] {
   const lines = text
     .split(/\r?\n/)
@@ -46,7 +64,7 @@ function parseOcrLines(text: string): RawDuelRow[] {
 
   const rows: RawDuelRow[] = [];
   for (const line of lines) {
-    if (/^my alliance\b/i.test(line)) continue;
+    if (isNoiseLine(line)) continue;
 
     const tokenMatch = line.match(/([0-9][0-9,\.]*\s*[kKmMbB]?)\s*$/);
     if (!tokenMatch) continue;
@@ -56,15 +74,66 @@ function parseOcrLines(text: string): RawDuelRow[] {
     const namePart = line
       .slice(0, tokenMatch.index)
       .replace(/^[#\-•*\d.\s]+/, "")
-      .replace(/\[NODC\].*$/i, "")
+      .replace(/\[[^\]]*\].*$/, "")
+      .replace(/no\s*discord.*$/i, "")
       .replace(/[|]+/g, " ")
       .trim();
 
-    if (namePart.length >= 2) {
+    if (namePart.length >= 2 && !isNoiseLine(namePart)) {
       rows.push({ player_name: namePart, points });
     }
   }
   return rows;
+}
+
+function parseQuickPasteLines(rawText: string): RawDuelRow[] {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const rows: RawDuelRow[] = [];
+  for (const line of lines) {
+    const tokenMatch = line.match(/([0-9][0-9,\.]*\s*[kKmMbB]?)\s*$/);
+    if (!tokenMatch) continue;
+    const points = parsePointsToken(tokenMatch[1]);
+    if (points <= 0) continue;
+
+    const namePart = line
+      .slice(0, tokenMatch.index)
+      .replace(/^[#\-•*\d.\s]+/, "")
+      .replace(/[,\t|]+/g, " ")
+      .trim();
+
+    if (namePart.length >= 1) {
+      rows.push({ player_name: namePart, points });
+    }
+  }
+  return rows;
+}
+
+async function autoCropLeaderboardToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    // Automatically crop away left rank/avatar column, top tab header, and bottom pinned self-bar
+    const sx = Math.round(bitmap.width * 0.16);
+    const sy = Math.round(bitmap.height * 0.15);
+    const sw = Math.round(bitmap.width * 0.84);
+    const sh = Math.round(bitmap.height * 0.67);
+
+    const scale = 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = sw * scale;
+    canvas.height = sh * scale;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return URL.createObjectURL(file);
+
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  } finally {
+    bitmap.close();
+  }
 }
 
 function formatPts(n: number) {
@@ -84,6 +153,8 @@ export default function AllianceDuelPage() {
   const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [showQuickPaste, setShowQuickPaste] = useState(false);
+  const [quickPasteText, setQuickPasteText] = useState("");
 
   async function loadWeek(targetWeek: string) {
     const res = await fetch(
@@ -120,6 +191,22 @@ export default function AllianceDuelPage() {
     [draftRows]
   );
 
+  function addParsedRowsToDraft(rawExtracted: RawDuelRow[], sourceLabel: string) {
+    const existingPoints = new Set<number>([
+      ...draftRows.map((r) => Number(r.points) || 0),
+    ]);
+    const matched = matchExtractedDuelRows(rawExtracted, knownRoster, existingPoints, 0.48);
+
+    setDraftRows((prev) => [...prev, ...matched]);
+    const needsReview = matched.filter((m) => m.match_status === "needs-review").length;
+
+    setStatus(
+      needsReview > 0
+        ? `${sourceLabel}: auto-matched ${matched.length - needsReview} rows and flagged ${needsReview} unknown/unclear name(s) below.`
+        : `${sourceLabel}: extracted and auto-matched ${matched.length} rows.`
+    );
+  }
+
   async function handleFilesSelected(files: FileList | null) {
     if (!files || files.length === 0) return;
     setScanning(true);
@@ -129,31 +216,33 @@ export default function AllianceDuelPage() {
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        setScanProgress(`Scanning screenshot ${i + 1} of ${files.length} (${file.name})...`);
-        const result = await Tesseract.recognize(file, "eng");
+        setScanProgress(`Auto-cropping & scanning ${i + 1} of ${files.length} (${file.name})...`);
+        const croppedUrl = await autoCropLeaderboardToDataUrl(file);
+        const result = await Tesseract.recognize(croppedUrl, "eng", {
+          tessedit_pageseg_mode: "6",
+        } as Record<string, string>);
         rawExtracted.push(...parseOcrLines(result.data.text || ""));
       }
 
-      const existingPoints = new Set<number>(
-        draftRows.map((r) => Number(r.points) || 0)
-      );
-      const matched = matchExtractedDuelRows(rawExtracted, knownRoster, existingPoints);
-
-      setDraftRows((prev) => [...prev, ...matched]);
       setScanProgress(null);
-
-      const needsReview = matched.filter((m) => m.match_status === "needs-review").length;
-      setStatus(
-        needsReview > 0
-          ? `Matched ${matched.length - needsReview} rows automatically and flagged ${needsReview} unknown/unclear name(s) below.`
-          : `Extracted and auto-matched ${matched.length} rows from ${files.length} screenshot(s).`
-      );
+      addParsedRowsToDraft(rawExtracted, `Scanned ${files.length} screenshot(s)`);
     } catch (err: any) {
       setScanProgress(null);
       setStatus(`Error scanning screenshot: ${err?.message || "OCR failed"}`);
     } finally {
       setScanning(false);
     }
+  }
+
+  function handleApplyQuickPaste() {
+    const parsed = parseQuickPasteLines(quickPasteText);
+    if (parsed.length === 0) {
+      setStatus("No valid lines found. Format each line as: PlayerName 12,345,678");
+      return;
+    }
+    addParsedRowsToDraft(parsed, `Quick-pasted ${parsed.length} row(s)`);
+    setQuickPasteText("");
+    setShowQuickPaste(false);
   }
 
   async function handleSaveDraft() {
@@ -209,7 +298,7 @@ export default function AllianceDuelPage() {
       <div>
         <h1 className="text-2xl font-serif font-bold">Weekly Alliance Duel Tracker</h1>
         <p className="text-[#e4c7dc] mt-1">
-          Upload duel leaderboard screenshots, auto-match known alliance members, and confirm any new or unclear names before saving.
+          Upload duel leaderboard screenshots (auto-cropped for names &amp; points), auto-match known alliance members, and confirm any new or unclear names before saving.
         </p>
       </div>
 
@@ -243,9 +332,19 @@ export default function AllianceDuelPage() {
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
-            Upload Leaderboard Screenshots
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+              Upload Leaderboard Screenshots (Auto-Cropped)
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowQuickPaste((prev) => !prev)}
+              className="px-2.5 py-1 rounded bg-[#471d3c] hover:bg-[#5c274e] text-[11px] font-semibold text-[#f9a8d4]"
+            >
+              {showQuickPaste ? "Hide Quick Paste" : "⚡ Quick Paste List (100+ Members)"}
+            </button>
+          </div>
+
           <input
             type="file"
             accept="image/*"
@@ -256,6 +355,38 @@ export default function AllianceDuelPage() {
           />
           {scanProgress && <div className="text-[#f9a8d4] animate-pulse">{scanProgress}</div>}
         </div>
+
+        {showQuickPaste && (
+          <div className="p-3 rounded-lg bg-[#220d1c] border border-[#6b305b] space-y-2">
+            <div className="text-[11px] text-[#e4c7dc]">
+              Paste one player and point total per line (e.g.{" "}
+              <code className="text-[#f9a8d4]">Msdubs 62,829,784</code>):
+            </div>
+            <textarea
+              rows={6}
+              value={quickPasteText}
+              onChange={(e) => setQuickPasteText(e.target.value)}
+              placeholder={"Msdubs 62,829,784\nKsenie 49,449,763"}
+              className="w-full rounded-lg border border-[#6b305b] bg-[#190814] p-2.5 font-mono text-xs text-white placeholder-[#9d6e8f]"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleApplyQuickPaste}
+                className="px-3 py-1.5 rounded-lg bg-[#10b981] text-[#062419] font-bold hover:bg-[#34d399]"
+              >
+                Parse &amp; Match Lines
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickPasteText("")}
+                className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#e4c7dc]"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
 
         {draftRows.length > 0 && (
           <div className="space-y-3 pt-3 border-t border-[#5c274e]">
