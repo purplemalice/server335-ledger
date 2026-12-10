@@ -5,7 +5,10 @@ import { getDeskAllianceTag } from "@/lib/deskAuth";
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY!;
   return createClient(url, key);
 }
 
@@ -17,6 +20,26 @@ function parseDateMs(val: unknown): number | null {
   if (typeof val === "string") {
     const parsed = Date.parse(val);
     return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
+function readNum(obj: any, keys: string[]): number {
+  for (const k of keys) {
+    const raw = obj?.[k];
+    if (raw !== undefined && raw !== null && raw !== "") {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return 0;
+}
+
+function readDateVal(obj: any, keys: string[]): unknown {
+  for (const k of keys) {
+    if (obj?.[k] !== undefined && obj?.[k] !== null && obj?.[k] !== "") {
+      return obj[k];
+    }
   }
   return null;
 }
@@ -94,7 +117,12 @@ export async function POST(req: Request) {
       // Load optional watch history if alliance_roster_watch exists
       const watchMap = new Map<
         string,
-        { first_seen_at: string; low_donation_since: string | null; last_daily_tech: number; last_active_score: number }
+        {
+          first_seen_at: string;
+          low_donation_since: string | null;
+          last_daily_tech: number;
+          last_active_score: number;
+        }
       >();
       const { data: watchRows, error: watchErr } = await supabase
         .from("alliance_roster_watch")
@@ -123,15 +151,16 @@ export async function POST(req: Request) {
         const pname = String(m.nick_name ?? m.name ?? m.player_name ?? "").trim();
         if (!pid || !pname) continue;
 
-        const activityScore = Number(m.active ?? 0);
-        const dailyTech = Number(m.daily_tech ?? 0);
-        const dailyHonor = Number(m.daily_honor ?? 0);
+        const activityScore = readNum(m, ["active", "activity", "active_score", "activity_score"]);
+        const dailyTech = readNum(m, ["daily_tech", "tech_donation", "tech_donations", "donations"]);
+        const dailyHonor = readNum(m, ["daily_honor", "honor_donation", "honor_donations", "honor"]);
         const prevWatch = watchMap.get(pid);
 
+        const explicitJoinMs = parseDateMs(
+          readDateVal(m, ["joined_at", "join_time", "joined_date", "created_at"])
+        );
         const firstSeenMs =
-          parseDateMs(m.joined_at) ??
-          parseDateMs(prevWatch?.first_seen_at) ??
-          nowMs;
+          explicitJoinMs ?? parseDateMs(prevWatch?.first_seen_at) ?? nowMs;
 
         const lowDonationSinceMs =
           dailyTech < 1000
@@ -153,10 +182,11 @@ export async function POST(req: Request) {
 
         const reasons: string[] = [];
 
-        // 1. Did not reach 1,000 donations for over 3 days
-        const daysUnder1000 = lowDonationSinceMs
-          ? (nowMs - lowDonationSinceMs) / (24 * 60 * 60 * 1000)
-          : 0;
+        // 1. Did not reach 1,000 donations for over 3 days (only when donation tracking has prior history)
+        const daysUnder1000 =
+          prevWatch?.low_donation_since && lowDonationSinceMs
+            ? (nowMs - lowDonationSinceMs) / (24 * 60 * 60 * 1000)
+            : 0;
         if (dailyTech < 1000 && daysUnder1000 > 3) {
           reasons.push(
             `Following up because ${pname} has not reached 1,000 donations for over 3 days (${Math.floor(
@@ -165,15 +195,17 @@ export async function POST(req: Request) {
           );
         }
 
-        // 2. Inactive / zero activity or zero donations
-        if (activityScore === 0 || (dailyTech === 0 && dailyHonor === 0)) {
+        // 2. Inactive / zero activity AND zero donations/honor
+        if (activityScore === 0 && dailyTech === 0 && dailyHonor === 0) {
           reasons.push(
-            `Following up because ${pname} shows low or zero activity/donations (activity: ${activityScore}, daily tech: ${dailyTech.toLocaleString()}, daily honor: ${dailyHonor.toLocaleString()}).`
+            `Following up because ${pname} shows zero activity/donations (activity: ${activityScore}, daily tech: ${dailyTech.toLocaleString()}, daily honor: ${dailyHonor.toLocaleString()}).`
           );
         }
 
         // 3. Not been online (only when last_online_at timestamp is present and > 3 days ago)
-        const lastOnlineMs = parseDateMs(m.last_online_at);
+        const lastOnlineMs = parseDateMs(
+          readDateVal(m, ["last_online_at", "last_seen_at", "last_active_at", "online_at"])
+        );
         if (lastOnlineMs && nowMs - lastOnlineMs > THREE_DAYS_MS) {
           const daysOffline = Math.floor((nowMs - lastOnlineMs) / (24 * 60 * 60 * 1000));
           reasons.push(
@@ -181,12 +213,14 @@ export async function POST(req: Request) {
           );
         }
 
-        // 4. New member needing a quick check-in (within first 7 days of joining/first seen)
-        const daysSinceJoin = (nowMs - firstSeenMs) / (24 * 60 * 60 * 1000);
-        if (prevWatch && daysSinceJoin > 0 && daysSinceJoin <= 7) {
-          reasons.push(
-            `Following up with ${pname} for a quick new-member check-in to make sure they are settling in and have what they need.`
-          );
+        // 4. New member check-in (only when an explicit join date is within the past 7 days)
+        if (explicitJoinMs) {
+          const daysSinceJoin = (nowMs - explicitJoinMs) / (24 * 60 * 60 * 1000);
+          if (daysSinceJoin >= 0 && daysSinceJoin <= 7) {
+            reasons.push(
+              `Following up with ${pname} for a quick new-member check-in to make sure they are settling in and have what they need.`
+            );
+          }
         }
 
         if (reasons.length > 0) {
