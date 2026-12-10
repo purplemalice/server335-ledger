@@ -10,6 +10,7 @@ type CalEvent = {
   category: string;
   recurrence?: "none" | "daily" | "weekly";
   reminders?: number[];
+  delete_after_hours?: number;
   notes: string;
   visible_to_members: boolean;
 };
@@ -28,8 +29,12 @@ const CATEGORIES = [
   "Other",
 ];
 
-// Server Time is UTC-2 (e.g. 22:03 ST when UTC is 00:03)
+// Server Time is UTC-2
 const SERVER_TIME_OFFSET_HOURS = -2;
+
+function getDeleteAfterHours(category: string): number {
+  return category === "SHIELD UP BUTTERCUP" ? 24 : 2;
+}
 
 function getCurrentServerTimeParts() {
   const now = new Date();
@@ -55,8 +60,9 @@ export default function DeskCalendarPage() {
   const [eventTime, setEventTime] = useState(initialServer.time);
   const [category, setCategory] = useState("Alliance Duel");
   const [recurrence, setRecurrence] = useState<RecurrenceOption>("none");
-  const [remind1h, setRemind1h] = useState(true);
-  const [remind15m, setRemind15m] = useState(true);
+  const [remind5h, setRemind5h] = useState(true);
+  const [remind2h, setRemind2h] = useState(true);
+  const [remind30m, setRemind30m] = useState(true);
   const [notes, setNotes] = useState("");
   const [visibleToMembers, setVisibleToMembers] = useState(true);
   const [announceToDiscord, setAnnounceToDiscord] = useState(true);
@@ -79,8 +85,11 @@ export default function DeskCalendarPage() {
     setStatus(null);
     try {
       const reminderMinutes: number[] = [];
-      if (remind1h) reminderMinutes.push(60);
-      if (remind15m) reminderMinutes.push(15);
+      if (remind5h) reminderMinutes.push(300);
+      if (remind2h) reminderMinutes.push(120);
+      if (remind30m) reminderMinutes.push(30);
+
+      const deleteAfterHours = getDeleteAfterHours(category);
 
       const res = await fetch("/api/desk/calendar", {
         method: "POST",
@@ -92,6 +101,9 @@ export default function DeskCalendarPage() {
           server_timezone_offset_hours: SERVER_TIME_OFFSET_HOURS,
           category,
           recurrence,
+          rollover_only: true,
+          post_all_at_once: false,
+          delete_after_hours: deleteAfterHours,
           reminder_minutes: reminderMinutes,
           notes,
           visible_to_members: visibleToMembers,
@@ -164,8 +176,8 @@ export default function DeskCalendarPage() {
             className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
           >
             <option value="none">One-Time Event</option>
-            <option value="daily">Auto-Repeat Daily</option>
-            <option value="weekly">Auto-Repeat Weekly</option>
+            <option value="daily">Rollover Daily</option>
+            <option value="weekly">Rollover Weekly</option>
           </select>
 
           <input
@@ -190,7 +202,7 @@ export default function DeskCalendarPage() {
             type="text"
             inputMode="numeric"
             maxLength={5}
-            placeholder="HH:MM (24h ST, e.g. 22:03)"
+            placeholder="HH:MM (24h ST, e.g. 22:15)"
             value={eventTime}
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
@@ -234,19 +246,28 @@ export default function DeskCalendarPage() {
           <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
             <input
               type="checkbox"
-              checked={remind1h}
-              onChange={(e) => setRemind1h(e.target.checked)}
+              checked={remind5h}
+              onChange={(e) => setRemind5h(e.target.checked)}
             />
-            1h reminder
+            5h reminder
           </label>
 
           <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
             <input
               type="checkbox"
-              checked={remind15m}
-              onChange={(e) => setRemind15m(e.target.checked)}
+              checked={remind2h}
+              onChange={(e) => setRemind2h(e.target.checked)}
             />
-            15m reminder
+            2h reminder
+          </label>
+
+          <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
+            <input
+              type="checkbox"
+              checked={remind30m}
+              onChange={(e) => setRemind30m(e.target.checked)}
+            />
+            30m reminder
           </label>
         </div>
 
@@ -272,52 +293,64 @@ export default function DeskCalendarPage() {
         {events.length === 0 ? (
           <div className="text-xs text-[#e4c7dc]">No events scheduled yet.</div>
         ) : (
-          events.map((ev) => (
-            <div
-              key={ev.id}
-              className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e] flex items-start justify-between gap-3"
-            >
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-sm text-white">{ev.title}</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#471d3c] text-[#f9a8d4]">
-                    {ev.category}
-                  </span>
-                  {ev.recurrence && ev.recurrence !== "none" && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-emerald-300">
-                      {ev.recurrence === "weekly" ? "Weekly" : "Daily"}
-                    </span>
-                  )}
-                  {Array.isArray(ev.reminders) && ev.reminders.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-[#f9a8d4]">
-                      {ev.reminders
-                        .map((m) => (m === 60 ? "1h" : `${m}m`))
-                        .join(" + ")}{" "}
-                      reminders
-                    </span>
-                  )}
-                  {!ev.visible_to_members && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-[#e4c7dc]">
-                      Officers Only
-                    </span>
-                  )}
-                </div>
-                <div className="text-[11px] text-[#e4c7dc] mt-0.5">
-                  {ev.event_date} · {ev.event_time_utc} ST (UTC-2)
-                </div>
-                {ev.notes && (
-                  <div className="text-xs text-white/85 mt-1">{ev.notes}</div>
-                )}
-              </div>
+          events.map((ev) => {
+            const deleteHrs =
+              typeof ev.delete_after_hours === "number"
+                ? ev.delete_after_hours
+                : getDeleteAfterHours(ev.category);
 
-              <button
-                onClick={() => removeEvent(ev.id)}
-                className="text-[11px] text-[#f9a8d4] hover:text-white underline shrink-0"
+            return (
+              <div
+                key={ev.id}
+                className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e] flex items-start justify-between gap-3"
               >
-                Delete
-              </button>
-            </div>
-          ))
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-sm text-white">{ev.title}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#471d3c] text-[#f9a8d4]">
+                      {ev.category}
+                    </span>
+                    {ev.recurrence && ev.recurrence !== "none" && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-emerald-300">
+                        {ev.recurrence === "weekly" ? "Weekly Rollover" : "Daily Rollover"}
+                      </span>
+                    )}
+                    {Array.isArray(ev.reminders) && ev.reminders.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-[#f9a8d4]">
+                        {ev.reminders
+                          .map((m) =>
+                            m >= 60 && m % 60 === 0 ? `${m / 60}h` : `${m}m`
+                          )
+                          .join(" + ")}{" "}
+                        reminders
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-[#e4c7dc]">
+                      Auto-del +{deleteHrs}h
+                    </span>
+                    {!ev.visible_to_members && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-[#e4c7dc]">
+                        Officers Only
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#e4c7dc] mt-0.5">
+                    {ev.event_date} · {ev.event_time_utc} ST (UTC-2)
+                  </div>
+                  {ev.notes && (
+                    <div className="text-xs text-white/85 mt-1">{ev.notes}</div>
+                  )}
+                </div>
+
+                <button
+                  onClick={() => removeEvent(ev.id)}
+                  className="text-[11px] text-[#f9a8d4] hover:text-white underline shrink-0"
+                >
+                  Delete
+                </button>
+              </div>
+            );
+          })
         )}
       </div>
     </div>
