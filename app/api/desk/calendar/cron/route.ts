@@ -9,7 +9,10 @@ const REMINDER_WINDOWS = [300, 120, 60, 30, 15]; // 5h, 2h, 1h, 30m, 15m
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY!;
   return createClient(url, key);
 }
 
@@ -96,6 +99,7 @@ export async function GET(req: NextRequest) {
     let remindersSent = 0;
     let messagesDeleted = 0;
     let eventsRolled = 0;
+    const updateErrors: string[] = [];
 
     for (const ev of events || []) {
       const startMs = getStartUtcMs(ev.event_date, ev.event_time_utc);
@@ -147,7 +151,7 @@ export async function GET(req: NextRequest) {
           });
         }
 
-        await supabase
+        const { error: rollErr } = await supabase
           .from("desk_calendar")
           .update({
             event_date: nextDate,
@@ -158,7 +162,11 @@ export async function GET(req: NextRequest) {
           })
           .eq("id", ev.id);
 
-        eventsRolled += 1;
+        if (rollErr) {
+          updateErrors.push(`rollover event ${ev.id}: ${rollErr.message}`);
+        } else {
+          eventsRolled += 1;
+        }
         continue;
       }
 
@@ -180,6 +188,9 @@ export async function GET(req: NextRequest) {
 
       for (const win of configuredWindows) {
         if (!sentSet.has(win) && minutesRemaining <= win && minutesRemaining > -5) {
+          sentSet.add(win);
+          updatedSent = true;
+
           if (webhookUrl) {
             await postWebhook(webhookUrl, {
               embeds: [
@@ -194,14 +205,12 @@ export async function GET(req: NextRequest) {
             });
             remindersSent += 1;
           }
-          sentSet.add(win);
-          updatedSent = true;
         }
       }
 
       if (updatedSent) {
         const sentArray = Array.from(sentSet);
-        await supabase
+        const { error: updateErr } = await supabase
           .from("desk_calendar")
           .update({
             sent_reminders: sentArray,
@@ -209,6 +218,10 @@ export async function GET(req: NextRequest) {
             reminded_15m: sentSet.has(15),
           })
           .eq("id", ev.id);
+
+        if (updateErr) {
+          updateErrors.push(`reminder event ${ev.id}: ${updateErr.message}`);
+        }
       }
     }
 
@@ -217,6 +230,7 @@ export async function GET(req: NextRequest) {
       remindersSent,
       messagesDeleted,
       eventsRolled,
+      updateErrors,
     });
   } catch (err: any) {
     return NextResponse.json(
