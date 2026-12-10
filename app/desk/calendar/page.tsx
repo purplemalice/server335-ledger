@@ -24,11 +24,31 @@ const CATEGORIES = [
   "Other",
 ];
 
+// Server Time is UTC-2 (e.g. 22:01 ST when UTC is 00:01)
+const SERVER_TIME_OFFSET_HOURS = -2;
+
+function getCurrentServerTimeParts() {
+  const now = new Date();
+  const shifted = new Date(
+    now.getTime() + SERVER_TIME_OFFSET_HOURS * 60 * 60 * 1000
+  );
+  const yyyy = shifted.getUTCFullYear();
+  const mm = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(shifted.getUTCDate()).padStart(2, "0");
+  const hh = String(shifted.getUTCHours()).padStart(2, "0");
+  const min = String(shifted.getUTCMinutes()).padStart(2, "0");
+  return {
+    date: `${yyyy}-${mm}-${dd}`,
+    time: `${hh}:${min}`,
+  };
+}
+
 export default function DeskCalendarPage() {
+  const initialServer = getCurrentServerTimeParts();
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [title, setTitle] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [eventTime, setEventTime] = useState("00:00");
+  const [eventDate, setEventDate] = useState(initialServer.date);
+  const [eventTime, setEventTime] = useState(initialServer.time);
   const [category, setCategory] = useState("Alliance Duel");
   const [notes, setNotes] = useState("");
   const [visibleToMembers, setVisibleToMembers] = useState(true);
@@ -58,6 +78,7 @@ export default function DeskCalendarPage() {
           title,
           event_date: eventDate,
           event_time_utc: eventTime,
+          server_timezone_offset_hours: SERVER_TIME_OFFSET_HOURS,
           category,
           notes,
           visible_to_members: visibleToMembers,
@@ -98,9 +119,11 @@ export default function DeskCalendarPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-serif font-bold">Calendar (Server Time / UTC)</h1>
+        <h1 className="text-2xl font-serif font-bold">
+          Calendar (Server Time / UTC-2)
+        </h1>
         <p className="text-xs text-[#e4c7dc] mt-1">
-          Schedule alliance events, shield reminders, and siege times in ST.
+          Schedule alliance events, shield reminders, and siege times in ST (UTC-2).
         </p>
       </div>
 
@@ -139,11 +162,11 @@ export default function DeskCalendarPage() {
             onChange={(e) => setEventDate(e.target.value)}
             className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
           />
-    <input
+          <input
             type="text"
             inputMode="numeric"
             maxLength={5}
-            placeholder="HH:MM (24h ST, e.g. 18:30)"
+            placeholder="HH:MM (24h ST, e.g. 22:01)"
             value={eventTime}
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
@@ -201,7 +224,9 @@ export default function DeskCalendarPage() {
       </form>
 
       <div className="space-y-2.5">
-        <h2 className="text-sm font-bold uppercase text-[#f9a8d4]">Scheduled Events</h2>
+        <h2 className="text-sm font-bold uppercase text-[#f9a8d4]">
+          Scheduled Events
+        </h2>
         {events.length === 0 ? (
           <div className="text-xs text-[#e4c7dc]">No events scheduled yet.</div>
         ) : (
@@ -223,9 +248,11 @@ export default function DeskCalendarPage() {
                   )}
                 </div>
                 <div className="text-[11px] text-[#e4c7dc] mt-0.5">
-                  {ev.event_date} · {ev.event_time_utc} ST (UTC)
+                  {ev.event_date} · {ev.event_time_utc} ST (UTC-2)
                 </div>
-                {ev.notes && <div className="text-xs text-white/85 mt-1">{ev.notes}</div>}
+                {ev.notes && (
+                  <div className="text-xs text-white/85 mt-1">{ev.notes}</div>
+                )}
               </div>
 
               <button
