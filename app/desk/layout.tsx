@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ServerTimeClock } from "@/components/ServerTimeClock";
 
 type AllianceOption = {
   alliance_tag: string;
@@ -188,6 +189,7 @@ export default function DeskLayout({ children }: { children: React.ReactNode }) 
               [{activeTag}]
             </span>
             <span className="font-serif font-bold text-sm">Officers&apos; Desk</span>
+            <ServerTimeClock />
           </div>
 
           <div className="flex items-center gap-3 text-xs">
