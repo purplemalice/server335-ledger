@@ -8,6 +8,8 @@ type CalEvent = {
   event_date: string;
   event_time_utc: string;
   category: string;
+  recurrence?: "none" | "daily" | "weekly";
+  reminders?: number[];
   notes: string;
   visible_to_members: boolean;
 };
@@ -45,30 +47,6 @@ function getCurrentServerTimeParts() {
   };
 }
 
-function addDaysToDateString(dateStr: string, daysToAdd: number): string {
-  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return dateStr;
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const d = new Date(Date.UTC(year, month, day + daysToAdd));
-  const yyyy = d.getUTCFullYear();
-  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(d.getUTCDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function buildOccurrenceDates(startDate: string, recurrence: RecurrenceOption): string[] {
-  if (!startDate) return [];
-  if (recurrence === "daily") {
-    return Array.from({ length: 7 }, (_, i) => addDaysToDateString(startDate, i));
-  }
-  if (recurrence === "weekly") {
-    return Array.from({ length: 6 }, (_, i) => addDaysToDateString(startDate, i * 7));
-  }
-  return [startDate];
-}
-
 export default function DeskCalendarPage() {
   const initialServer = getCurrentServerTimeParts();
   const [events, setEvents] = useState<CalEvent[]>([]);
@@ -77,6 +55,8 @@ export default function DeskCalendarPage() {
   const [eventTime, setEventTime] = useState(initialServer.time);
   const [category, setCategory] = useState("Alliance Duel");
   const [recurrence, setRecurrence] = useState<RecurrenceOption>("none");
+  const [remind1h, setRemind1h] = useState(true);
+  const [remind15m, setRemind15m] = useState(true);
   const [notes, setNotes] = useState("");
   const [visibleToMembers, setVisibleToMembers] = useState(true);
   const [announceToDiscord, setAnnounceToDiscord] = useState(true);
@@ -98,46 +78,36 @@ export default function DeskCalendarPage() {
     setSaving(true);
     setStatus(null);
     try {
-      const targetDates = buildOccurrenceDates(eventDate, recurrence);
-      let createdCount = 0;
+      const reminderMinutes: number[] = [];
+      if (remind1h) reminderMinutes.push(60);
+      if (remind15m) reminderMinutes.push(15);
 
-      for (const dateItem of targetDates) {
-        const res = await fetch("/api/desk/calendar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title,
-            event_date: dateItem,
-            event_time_utc: eventTime,
-            server_timezone_offset_hours: SERVER_TIME_OFFSET_HOURS,
-            category,
-            notes,
-            visible_to_members: visibleToMembers,
-            announceToDiscord,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setStatus(
-            createdCount > 0
-              ? `⚠️ Added ${createdCount} event(s), then stopped: ${data.error}`
-              : `❌ ${data.error}`
-          );
-          await loadEvents();
-          return;
-        }
-        createdCount += 1;
+      const res = await fetch("/api/desk/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          event_date: eventDate,
+          event_time_utc: eventTime,
+          server_timezone_offset_hours: SERVER_TIME_OFFSET_HOURS,
+          category,
+          recurrence,
+          reminder_minutes: reminderMinutes,
+          notes,
+          visible_to_members: visibleToMembers,
+          announceToDiscord,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setStatus(`✅ ${data.message}`);
+        setTitle("");
+        setNotes("");
+        setRecurrence("none");
+        await loadEvents();
+      } else {
+        setStatus(`❌ ${data.error}`);
       }
-
-      setStatus(
-        createdCount > 1
-          ? `✅ Added ${createdCount} recurring ${recurrence} events starting ${eventDate}.`
-          : `✅ Event added to calendar!`
-      );
-      setTitle("");
-      setNotes("");
-      setRecurrence("none");
-      await loadEvents();
     } catch {
       setStatus("❌ Network error while saving event.");
     } finally {
@@ -194,8 +164,8 @@ export default function DeskCalendarPage() {
             className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
           >
             <option value="none">One-Time Event</option>
-            <option value="daily">Repeat Daily (7 days)</option>
-            <option value="weekly">Repeat Weekly (6 weeks)</option>
+            <option value="daily">Auto-Repeat Daily</option>
+            <option value="weekly">Auto-Repeat Weekly</option>
           </select>
 
           <input
@@ -260,6 +230,24 @@ export default function DeskCalendarPage() {
             />
             Post live countdown to Discord
           </label>
+
+          <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
+            <input
+              type="checkbox"
+              checked={remind1h}
+              onChange={(e) => setRemind1h(e.target.checked)}
+            />
+            1h reminder
+          </label>
+
+          <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
+            <input
+              type="checkbox"
+              checked={remind15m}
+              onChange={(e) => setRemind15m(e.target.checked)}
+            />
+            15m reminder
+          </label>
         </div>
 
         {status && (
@@ -295,6 +283,19 @@ export default function DeskCalendarPage() {
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#471d3c] text-[#f9a8d4]">
                     {ev.category}
                   </span>
+                  {ev.recurrence && ev.recurrence !== "none" && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-emerald-300">
+                      {ev.recurrence === "weekly" ? "Weekly" : "Daily"}
+                    </span>
+                  )}
+                  {Array.isArray(ev.reminders) && ev.reminders.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-[#f9a8d4]">
+                      {ev.reminders
+                        .map((m) => (m === 60 ? "1h" : `${m}m`))
+                        .join(" + ")}{" "}
+                      reminders
+                    </span>
+                  )}
                   {!ev.visible_to_members && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#220d1c] text-[#e4c7dc]">
                       Officers Only
