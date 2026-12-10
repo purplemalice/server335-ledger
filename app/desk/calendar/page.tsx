@@ -60,9 +60,8 @@ export default function DeskCalendarPage() {
   const [eventTime, setEventTime] = useState(initialServer.time);
   const [category, setCategory] = useState("Alliance Duel");
   const [recurrence, setRecurrence] = useState<RecurrenceOption>("none");
-  const [remind5h, setRemind5h] = useState(true);
-  const [remind2h, setRemind2h] = useState(true);
-  const [remind30m, setRemind30m] = useState(true);
+  const [remind1h, setRemind1h] = useState(true);
+  const [remind15m, setRemind15m] = useState(true);
   const [notes, setNotes] = useState("");
   const [visibleToMembers, setVisibleToMembers] = useState(true);
   const [announceToDiscord, setAnnounceToDiscord] = useState(true);
@@ -85,9 +84,8 @@ export default function DeskCalendarPage() {
     setStatus(null);
     try {
       const reminderMinutes: number[] = [];
-      if (remind5h) reminderMinutes.push(300);
-      if (remind2h) reminderMinutes.push(120);
-      if (remind30m) reminderMinutes.push(30);
+      if (remind1h) reminderMinutes.push(60);
+      if (remind15m) reminderMinutes.push(15);
 
       const deleteAfterHours = getDeleteAfterHours(category);
 
@@ -202,7 +200,7 @@ export default function DeskCalendarPage() {
             type="text"
             inputMode="numeric"
             maxLength={5}
-            placeholder="HH:MM (24h ST, e.g. 22:15)"
+            placeholder="HH:MM (24h ST, e.g. 22:23)"
             value={eventTime}
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
@@ -246,28 +244,19 @@ export default function DeskCalendarPage() {
           <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
             <input
               type="checkbox"
-              checked={remind5h}
-              onChange={(e) => setRemind5h(e.target.checked)}
+              checked={remind1h}
+              onChange={(e) => setRemind1h(e.target.checked)}
             />
-            5h reminder
+            1h reminder
           </label>
 
           <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
             <input
               type="checkbox"
-              checked={remind2h}
-              onChange={(e) => setRemind2h(e.target.checked)}
+              checked={remind15m}
+              onChange={(e) => setRemind15m(e.target.checked)}
             />
-            2h reminder
-          </label>
-
-          <label className="flex items-center gap-2 text-xs text-[#e4c7dc]">
-            <input
-              type="checkbox"
-              checked={remind30m}
-              onChange={(e) => setRemind30m(e.target.checked)}
-            />
-            30m reminder
+            15m reminder
           </label>
         </div>
 
