@@ -12,6 +12,8 @@ type CalEvent = {
   visible_to_members: boolean;
 };
 
+type RecurrenceOption = "none" | "daily" | "weekly";
+
 const CATEGORIES = [
   "Alliance Duel",
   "Cheese Trap",
@@ -24,7 +26,7 @@ const CATEGORIES = [
   "Other",
 ];
 
-// Server Time is UTC-2 (e.g. 22:01 ST when UTC is 00:01)
+// Server Time is UTC-2 (e.g. 22:03 ST when UTC is 00:03)
 const SERVER_TIME_OFFSET_HOURS = -2;
 
 function getCurrentServerTimeParts() {
@@ -43,6 +45,30 @@ function getCurrentServerTimeParts() {
   };
 }
 
+function addDaysToDateString(dateStr: string, daysToAdd: number): string {
+  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return dateStr;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const d = new Date(Date.UTC(year, month, day + daysToAdd));
+  const yyyy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function buildOccurrenceDates(startDate: string, recurrence: RecurrenceOption): string[] {
+  if (!startDate) return [];
+  if (recurrence === "daily") {
+    return Array.from({ length: 7 }, (_, i) => addDaysToDateString(startDate, i));
+  }
+  if (recurrence === "weekly") {
+    return Array.from({ length: 6 }, (_, i) => addDaysToDateString(startDate, i * 7));
+  }
+  return [startDate];
+}
+
 export default function DeskCalendarPage() {
   const initialServer = getCurrentServerTimeParts();
   const [events, setEvents] = useState<CalEvent[]>([]);
@@ -50,6 +76,7 @@ export default function DeskCalendarPage() {
   const [eventDate, setEventDate] = useState(initialServer.date);
   const [eventTime, setEventTime] = useState(initialServer.time);
   const [category, setCategory] = useState("Alliance Duel");
+  const [recurrence, setRecurrence] = useState<RecurrenceOption>("none");
   const [notes, setNotes] = useState("");
   const [visibleToMembers, setVisibleToMembers] = useState(true);
   const [announceToDiscord, setAnnounceToDiscord] = useState(true);
@@ -71,29 +98,46 @@ export default function DeskCalendarPage() {
     setSaving(true);
     setStatus(null);
     try {
-      const res = await fetch("/api/desk/calendar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          event_date: eventDate,
-          event_time_utc: eventTime,
-          server_timezone_offset_hours: SERVER_TIME_OFFSET_HOURS,
-          category,
-          notes,
-          visible_to_members: visibleToMembers,
-          announceToDiscord,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setStatus(`✅ ${data.message}`);
-        setTitle("");
-        setNotes("");
-        loadEvents();
-      } else {
-        setStatus(`❌ ${data.error}`);
+      const targetDates = buildOccurrenceDates(eventDate, recurrence);
+      let createdCount = 0;
+
+      for (const dateItem of targetDates) {
+        const res = await fetch("/api/desk/calendar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title,
+            event_date: dateItem,
+            event_time_utc: eventTime,
+            server_timezone_offset_hours: SERVER_TIME_OFFSET_HOURS,
+            category,
+            notes,
+            visible_to_members: visibleToMembers,
+            announceToDiscord,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setStatus(
+            createdCount > 0
+              ? `⚠️ Added ${createdCount} event(s), then stopped: ${data.error}`
+              : `❌ ${data.error}`
+          );
+          await loadEvents();
+          return;
+        }
+        createdCount += 1;
       }
+
+      setStatus(
+        createdCount > 1
+          ? `✅ Added ${createdCount} recurring ${recurrence} events starting ${eventDate}.`
+          : `✅ Event added to calendar!`
+      );
+      setTitle("");
+      setNotes("");
+      setRecurrence("none");
+      await loadEvents();
     } catch {
       setStatus("❌ Network error while saving event.");
     } finally {
@@ -131,7 +175,7 @@ export default function DeskCalendarPage() {
         onSubmit={addEvent}
         className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -142,6 +186,16 @@ export default function DeskCalendarPage() {
                 {c}
               </option>
             ))}
+          </select>
+
+          <select
+            value={recurrence}
+            onChange={(e) => setRecurrence(e.target.value as RecurrenceOption)}
+            className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-xs text-white"
+          >
+            <option value="none">One-Time Event</option>
+            <option value="daily">Repeat Daily (7 days)</option>
+            <option value="weekly">Repeat Weekly (6 weeks)</option>
           </select>
 
           <input
@@ -166,7 +220,7 @@ export default function DeskCalendarPage() {
             type="text"
             inputMode="numeric"
             maxLength={5}
-            placeholder="HH:MM (24h ST, e.g. 22:01)"
+            placeholder="HH:MM (24h ST, e.g. 22:03)"
             value={eventTime}
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
