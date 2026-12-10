@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getDeskAllianceTag } from "@/lib/deskAuth";
 
+const DEFAULT_SERVER_OFFSET_HOURS = -2;
+
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const key =
@@ -9,10 +11,25 @@ function getSupabase() {
   return createClient(url, key);
 }
 
-function toUnixSeconds(eventDate: string, eventTimeUtc: string): number | null {
-  const cleanTime = (eventTimeUtc || "00:00").slice(0, 5);
-  const ms = Date.parse(`${eventDate}T${cleanTime}:00Z`);
-  return Number.isNaN(ms) ? null : Math.floor(ms / 1000);
+function toUnixSeconds(
+  eventDate: string,
+  eventTimeSt: string,
+  offsetHours = DEFAULT_SERVER_OFFSET_HOURS
+): number | null {
+  const cleanTime = (eventTimeSt || "00:00").slice(0, 5);
+  const dateMatch = eventDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const timeMatch = cleanTime.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!dateMatch || !timeMatch) return null;
+
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]) - 1;
+  const day = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+
+  // Server Time is UTC-2, so true UTC is +2 hours ahead: hour - (-2) = hour + 2
+  const utcMs = Date.UTC(year, month, day, hour - offsetHours, minute, 0);
+  return Number.isNaN(utcMs) ? null : Math.floor(utcMs / 1000);
 }
 
 export async function GET() {
@@ -51,6 +68,7 @@ export async function POST(req: Request) {
       title,
       event_date,
       event_time_utc,
+      server_timezone_offset_hours,
       category,
       notes,
       visible_to_members,
@@ -75,6 +93,10 @@ export async function POST(req: Request) {
 
     const cleanTime = event_time_utc || "00:00";
     const isPublic = visible_to_members !== false;
+    const offsetHours =
+      typeof server_timezone_offset_hours === "number"
+        ? server_timezone_offset_hours
+        : DEFAULT_SERVER_OFFSET_HOURS;
 
     const { error } = await supabase.from("desk_calendar").insert({
       alliance_tag: allianceTag,
@@ -99,8 +121,10 @@ export async function POST(req: Request) {
 
       const webhookUrl = isPublic ? settings?.members_webhook : settings?.leaders_webhook;
       if (webhookUrl) {
-        const unix = toUnixSeconds(event_date, cleanTime);
-        const countdown = unix ? `<t:${unix}:F> (<t:${unix}:R>)` : `${event_date} · ${cleanTime} ST (UTC)`;
+        const unix = toUnixSeconds(event_date, cleanTime, offsetHours);
+        const countdown = unix
+          ? `<t:${unix}:F> (<t:${unix}:R>)`
+          : `${event_date} · ${cleanTime} ST (UTC${offsetHours >= 0 ? `+${offsetHours}` : offsetHours})`;
 
         await fetch(webhookUrl, {
           method: "POST",
