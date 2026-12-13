@@ -2802,7 +2802,7 @@ export default function LedgerClient({
         <div className="flex items-center gap-2">
           <CuteLighthouse className="w-5 h-5" />
           <span>
-            The Sweetest Kingdom 335 · Fan-made community tracker for Last Asylum: Plague.
+            Nevermore&apos;s 335 Watch · Fan-made community tracker for Last Asylum: Plague.
           </span>
         </div>
         <button
