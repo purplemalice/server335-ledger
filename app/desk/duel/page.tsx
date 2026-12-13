@@ -22,8 +22,6 @@ type WeekSummary = {
   under_baseline_count: number;
 };
 
-const BASELINE_POINTS = 18_000_000; // 3M/day x 6 days
-
 function getCurrentWeekMondayUtc() {
   const now = new Date();
   const day = now.getUTCDay();
@@ -206,6 +204,17 @@ export default function AllianceDuelPage() {
   const [quickPasteText, setQuickPasteText] = useState("");
   const [showEntryForm, setShowEntryForm] = useState(false);
 
+  // Customizable daily or weekly baseline
+  const [baselineMode, setBaselineMode] = useState<"daily" | "weekly">("daily");
+  const [baselineMillions, setBaselineMillions] = useState<number>(3);
+
+  const activeBaselinePts = useMemo(() => {
+    const clean = baselineMillions > 0 ? baselineMillions : 3;
+    return baselineMode === "daily"
+      ? Math.round(clean * 6 * 1_000_000)
+      : Math.round(clean * 1_000_000);
+  }, [baselineMode, baselineMillions]);
+
   async function loadWeek(targetWeek: string) {
     const res = await fetch(
       `/api/desk/duel-points?week=${encodeURIComponent(targetWeek)}`
@@ -325,7 +334,7 @@ export default function AllianceDuelPage() {
     }
   }
 
-  async function handleFlagUnder18M() {
+  async function handleFlagUnderBaseline() {
     setFlagging(true);
     setStatus(null);
     try {
@@ -335,6 +344,8 @@ export default function AllianceDuelPage() {
         body: JSON.stringify({
           action: "scan-duel-18m",
           week_start_date: weekStart,
+          threshold_mode: baselineMode,
+          threshold_millions: baselineMillions,
         }),
       });
       const data = await res.json();
@@ -344,7 +355,7 @@ export default function AllianceDuelPage() {
         setStatus(`❌ ${data.error}`);
       }
     } catch {
-      setStatus("❌ Network error sending under-18M members to Follow-up Queue.");
+      setStatus("❌ Network error sending under-target members to Follow-up Queue.");
     } finally {
       setFlagging(false);
     }
@@ -353,16 +364,15 @@ export default function AllianceDuelPage() {
   const weekStats = useMemo(() => {
     const total = savedRows.reduce((sum, r) => sum + Number(r.points || 0), 0);
     const metCount = savedRows.filter(
-      (r) => Number(r.points || 0) >= BASELINE_POINTS
+      (r) => Number(r.points || 0) >= activeBaselinePts
     ).length;
     const underCount = savedRows.filter(
-      (r) => Number(r.points || 0) < BASELINE_POINTS
+      (r) => Number(r.points || 0) < activeBaselinePts
     ).length;
     const topPlayer = savedRows[0] || null;
     return { total, metCount, underCount, topPlayer };
-  }, [savedRows]);
+  }, [savedRows, activeBaselinePts]);
 
-  // Combine current week + all historical weeks into a clickable calendar list
   const weekOptions = useMemo(() => {
     const map = new Map<string, WeekSummary>();
     map.set(currentMonday, {
@@ -388,8 +398,9 @@ export default function AllianceDuelPage() {
             Weekly Alliance Duel Tracker
           </h1>
           <p className="text-[#e4c7dc] mt-1">
-            Baseline goal: <strong className="text-white">18.00M / week</strong>{" "}
-            (3.00M / day). Click any week below to inspect the overall standings.
+            Current baseline goal:{" "}
+            <strong className="text-white">{formatPts(activeBaselinePts)} / week</strong>{" "}
+            ({formatPts(Math.round(activeBaselinePts / 6))} / day). Click any week below to inspect standings.
           </p>
         </div>
 
@@ -721,6 +732,54 @@ export default function AllianceDuelPage() {
         </div>
       )}
 
+      {/* Customizable Baseline Control Bar */}
+      <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold uppercase text-[#f9a8d4]">
+            Custom Duel Minimum:
+          </span>
+          <input
+            type="number"
+            min={0.5}
+            step={0.5}
+            value={baselineMillions}
+            onChange={(e) => setBaselineMillions(Number(e.target.value) || 0)}
+            className="w-16 rounded-lg bg-[#220d1c] border border-[#6b305b] px-2 py-1 text-center font-bold text-white"
+          />
+          <span className="font-bold text-[#f9a8d4]">M</span>
+          <select
+            value={baselineMode}
+            onChange={(e) => {
+              const next = e.target.value as "daily" | "weekly";
+              setBaselineMode(next);
+              setBaselineMillions(next === "daily" ? 3 : 18);
+            }}
+            className="rounded-lg bg-[#220d1c] border border-[#6b305b] px-2.5 py-1 text-white"
+          >
+            <option value="daily">Per Day (×6 days)</option>
+            <option value="weekly">Per Week Total</option>
+          </select>
+          <span className="text-[#e4c7dc]">
+            = <strong className="text-white">{formatPts(activeBaselinePts)}</strong> weekly target
+          </span>
+        </div>
+
+        {weekStats.underCount > 0 && (
+          <button
+            type="button"
+            disabled={flagging}
+            onClick={handleFlagUnderBaseline}
+            className="px-3 py-1.5 rounded-lg bg-amber-400 text-[#180713] font-bold text-[11px] hover:bg-amber-300 disabled:opacity-50"
+          >
+            {flagging
+              ? "Sending to Follow-Ups..."
+              : `Send ${weekStats.underCount} Under-${formatPts(
+                  activeBaselinePts
+                )} to Follow-Ups`}
+          </button>
+        )}
+      </div>
+
       {/* Selected Week Overall Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
@@ -734,7 +793,7 @@ export default function AllianceDuelPage() {
 
         <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
           <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
-            Met 18M+ Baseline
+            Met {formatPts(activeBaselinePts)}+ Target
           </div>
           <div className="text-lg font-bold text-emerald-300 mt-1">
             {weekStats.metCount} member{weekStats.metCount === 1 ? "" : "s"}
@@ -743,7 +802,7 @@ export default function AllianceDuelPage() {
 
         <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
           <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
-            Under 18M Baseline
+            Under {formatPts(activeBaselinePts)} Target
           </div>
           <div className="text-lg font-bold text-amber-300 mt-1">
             {weekStats.underCount} member{weekStats.underCount === 1 ? "" : "s"}
@@ -771,18 +830,6 @@ export default function AllianceDuelPage() {
             Week of {formatWeekRangeLabel(weekStart)} ({weekStart}) ·{" "}
             {savedRows.length} members
           </div>
-          {weekStats.underCount > 0 && (
-            <button
-              type="button"
-              disabled={flagging}
-              onClick={handleFlagUnder18M}
-              className="px-3 py-1.5 rounded-lg bg-amber-400 text-[#180713] font-bold text-[11px] hover:bg-amber-300 disabled:opacity-50"
-            >
-              {flagging
-                ? "Sending to Follow-Ups..."
-                : `Send ${weekStats.underCount} Under-18M to Follow-Ups`}
-            </button>
-          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -793,7 +840,7 @@ export default function AllianceDuelPage() {
                 <th className="py-2">Member</th>
                 <th className="py-2 text-right">Weekly Points</th>
                 <th className="py-2 text-right">Daily Avg (6d)</th>
-                <th className="py-2 text-right">18M Baseline</th>
+                <th className="py-2 text-right">Target Status</th>
                 <th className="py-2 text-right">Share</th>
               </tr>
             </thead>
@@ -801,7 +848,7 @@ export default function AllianceDuelPage() {
               {savedRows.map((row, idx) => {
                 const pts = Number(row.points || 0);
                 const dailyAvg = Math.round(pts / 6);
-                const met18M = pts >= BASELINE_POINTS;
+                const metTarget = pts >= activeBaselinePts;
                 const share =
                   weekStats.total > 0
                     ? ((pts / weekStats.total) * 100).toFixed(1)
@@ -809,13 +856,13 @@ export default function AllianceDuelPage() {
                 return (
                   <tr
                     key={`${row.player_name}-${idx}`}
-                    className={!met18M ? "bg-amber-500/5" : ""}
+                    className={!metTarget ? "bg-amber-500/5" : ""}
                   >
                     <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
                     <td className="py-2 font-semibold">{row.player_name}</td>
                     <td
                       className={`py-2 text-right font-bold ${
-                        met18M ? "text-emerald-300" : "text-amber-300"
+                        metTarget ? "text-emerald-300" : "text-amber-300"
                       }`}
                     >
                       {formatPts(pts)}
@@ -824,13 +871,13 @@ export default function AllianceDuelPage() {
                       {formatPts(dailyAvg)}/d
                     </td>
                     <td className="py-2 text-right">
-                      {met18M ? (
+                      {metTarget ? (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
-                          ✓ 18M+
+                          ✓ Met
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300">
-                          −{formatPts(BASELINE_POINTS - pts)}
+                          −{formatPts(activeBaselinePts - pts)}
                         </span>
                       )}
                     </td>
