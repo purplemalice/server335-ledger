@@ -14,6 +14,16 @@ type DuelEntry = {
   week_start_date: string;
 };
 
+type WeekSummary = {
+  week_start_date: string;
+  total_points: number;
+  member_count: number;
+  met_baseline_count: number;
+  under_baseline_count: number;
+};
+
+const BASELINE_POINTS = 18_000_000; // 3M/day x 6 days
+
 function getCurrentWeekMondayUtc() {
   const now = new Date();
   const day = now.getUTCDay();
@@ -22,6 +32,22 @@ function getCurrentWeekMondayUtc() {
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diffToMonday)
   );
   return monday.toISOString().slice(0, 10);
+}
+
+function formatWeekRangeLabel(mondayIso: string) {
+  try {
+    const start = new Date(`${mondayIso}T00:00:00Z`);
+    const end = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000);
+    const fmt = (d: Date) =>
+      d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    return `${fmt(start)} – ${fmt(end)}`;
+  } catch {
+    return mondayIso;
+  }
 }
 
 function parsePointsToken(raw: string): number {
@@ -167,14 +193,18 @@ const INITIAL_NODC_ROSTER = [
 ];
 
 export default function AllianceDuelPage() {
-  const [weekStart, setWeekStart] = useState(getCurrentWeekMondayUtc());
+  const currentMonday = useMemo(() => getCurrentWeekMondayUtc(), []);
+  const [weekStart, setWeekStart] = useState(currentMonday);
   const [saveMode, setSaveMode] = useState<"set" | "add">("set");
   const [knownRoster, setKnownRoster] = useState<string[]>(INITIAL_NODC_ROSTER);
+  const [availableWeeks, setAvailableWeeks] = useState<WeekSummary[]>([]);
   const [draftRows, setDraftRows] = useState<ParsedDraftRow[]>([]);
   const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
   const [saving, setSaving] = useState(false);
+  const [flagging, setFlagging] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [quickPasteText, setQuickPasteText] = useState("");
+  const [showEntryForm, setShowEntryForm] = useState(false);
 
   async function loadWeek(targetWeek: string) {
     const res = await fetch(
@@ -186,6 +216,10 @@ export default function AllianceDuelPage() {
         ? data.contributions
         : [];
       setSavedRows(contribs);
+
+      if (Array.isArray(data.availableWeeks)) {
+        setAvailableWeeks(data.availableWeeks);
+      }
 
       const rosterFromApi: string[] = Array.isArray(data.rosterNames)
         ? data.rosterNames
@@ -291,277 +325,464 @@ export default function AllianceDuelPage() {
     }
   }
 
-  const totalAlliancePoints = useMemo(
-    () => savedRows.reduce((sum, r) => sum + Number(r.points || 0), 0),
-    [savedRows]
-  );
+  async function handleFlagUnder18M() {
+    setFlagging(true);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/desk/followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "scan-duel-18m",
+          week_start_date: weekStart,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setStatus(`✅ ${data.message}`);
+      } else {
+        setStatus(`❌ ${data.error}`);
+      }
+    } catch {
+      setStatus("❌ Network error sending under-18M members to Follow-up Queue.");
+    } finally {
+      setFlagging(false);
+    }
+  }
+
+  const weekStats = useMemo(() => {
+    const total = savedRows.reduce((sum, r) => sum + Number(r.points || 0), 0);
+    const metCount = savedRows.filter(
+      (r) => Number(r.points || 0) >= BASELINE_POINTS
+    ).length;
+    const underCount = savedRows.filter(
+      (r) => Number(r.points || 0) < BASELINE_POINTS
+    ).length;
+    const topPlayer = savedRows[0] || null;
+    return { total, metCount, underCount, topPlayer };
+  }, [savedRows]);
+
+  // Combine current week + all historical weeks into a clickable calendar list
+  const weekOptions = useMemo(() => {
+    const map = new Map<string, WeekSummary>();
+    map.set(currentMonday, {
+      week_start_date: currentMonday,
+      total_points: 0,
+      member_count: 0,
+      met_baseline_count: 0,
+      under_baseline_count: 0,
+    });
+    for (const w of availableWeeks) {
+      map.set(w.week_start_date, w);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      b.week_start_date.localeCompare(a.week_start_date)
+    );
+  }, [availableWeeks, currentMonday]);
 
   return (
     <div className="space-y-6 text-xs text-white">
-      <div>
-        <h1 className="text-2xl font-serif font-bold">
-          Weekly Alliance Duel Tracker
-        </h1>
-        <p className="text-[#e4c7dc] mt-1">
-          Paste member names and weekly duel points, auto-match known alliance
-          members, and confirm any new names before saving.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-serif font-bold">
+            Weekly Alliance Duel Tracker
+          </h1>
+          <p className="text-[#e4c7dc] mt-1">
+            Baseline goal: <strong className="text-white">18.00M / week</strong>{" "}
+            (3.00M / day). Click any week below to inspect the overall standings.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowEntryForm((prev) => !prev)}
+          className="px-3.5 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4] shrink-0"
+        >
+          {showEntryForm ? "Hide Points Uploader ▲" : "+ Log / Paste Duel Points"}
+        </button>
       </div>
 
-      <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="space-y-1">
-            <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
-              Duel Week (Monday UTC)
-            </span>
+      {/* Clickable Weekly Calendar / History Strip */}
+      <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold uppercase text-[#f9a8d4]">
+            Duel Weeks Calendar ({weekOptions.length})
+          </span>
+          <label className="flex items-center gap-2 text-[11px] text-[#e4c7dc]">
+            <span>Jump to Monday:</span>
             <input
               type="date"
               value={weekStart}
               onChange={(e) => setWeekStart(e.target.value)}
-              className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-3 py-1.5 text-white"
+              className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-2.5 py-1 text-white"
             />
           </label>
-
-          <label className="space-y-1">
-            <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
-              On Save Mode
-            </span>
-            <select
-              value={saveMode}
-              onChange={(e) => setSaveMode(e.target.value as "set" | "add")}
-              className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-3 py-1.5 text-white"
-            >
-              <option value="set">Set / Overwrite Week Total</option>
-              <option value="add">Add Points to Existing Week Total</option>
-            </select>
-          </label>
         </div>
 
-        <div className="p-3 rounded-lg bg-[#220d1c] border border-[#6b305b] space-y-2">
-          <label className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
-            Quick Paste Duel Points (One Player &amp; Points Per Line)
-          </label>
-          <div className="text-[11px] text-[#e4c7dc]">
-            Supports commas, decimals, or suffixes like{" "}
-            <code className="text-[#f9a8d4]">M</code> /{" "}
-            <code className="text-[#f9a8d4]">K</code> (e.g.{" "}
-            <code className="text-[#f9a8d4]">Msdubs 62,829,784</code>):
-          </div>
-          <textarea
-            rows={8}
-            value={quickPasteText}
-            onChange={(e) => setQuickPasteText(e.target.value)}
-            placeholder={"Msdubs 62,829,784\nKsenie 49,449,763"}
-            className="w-full rounded-lg border border-[#6b305b] bg-[#190814] p-2.5 font-mono text-xs text-white placeholder-[#9d6e8f]"
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleApplyQuickPaste}
-              className="px-3 py-1.5 rounded-lg bg-[#10b981] text-[#062419] font-bold hover:bg-[#34d399]"
-            >
-              Parse &amp; Match Lines
-            </button>
-            <button
-              type="button"
-              onClick={() => setQuickPasteText("")}
-              className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#e4c7dc]"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-
-        {draftRows.length > 0 && (
-          <div className="space-y-3 pt-3 border-t border-[#5c274e]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold uppercase text-[#f9a8d4]">
-                Review Entries ({draftRows.length})
-                {unreviewedCount > 0 ? ` · ${unreviewedCount} need name check` : ""}
-              </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
+          {weekOptions.map((wk) => {
+            const isSelected = wk.week_start_date === weekStart;
+            const isCurrent = wk.week_start_date === currentMonday;
+            return (
               <button
+                key={wk.week_start_date}
                 type="button"
-                onClick={() =>
-                  setDraftRows((prev) => [
-                    ...prev,
-                    {
-                      player_name: "",
-                      points: 0,
-                      match_status: "confirmed",
-                      candidates: [],
-                    },
-                  ])
-                }
-                className="px-2.5 py-1 rounded bg-[#471d3c] hover:bg-[#5c274e] font-semibold"
+                onClick={() => setWeekStart(wk.week_start_date)}
+                className={`p-3 rounded-xl border text-left transition ${
+                  isSelected
+                    ? "bg-[#f472b6] text-[#180713] border-[#f472b6] shadow-md"
+                    : "bg-[#220d1c] text-white border-[#5c274e] hover:border-[#f472b6]"
+                }`}
               >
-                + Add Row
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-80 overflow-y-auto">
-              {draftRows.map((row, idx) => {
-                const isUnknown = row.match_status === "needs-review";
-                return (
+                <div className="flex items-center justify-between gap-1 font-bold text-xs">
+                  <span>{formatWeekRangeLabel(wk.week_start_date)}</span>
+                  {isCurrent && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9px] uppercase ${
+                        isSelected
+                          ? "bg-[#180713] text-[#f9a8d4]"
+                          : "bg-[#471d3c] text-[#f9a8d4]"
+                      }`}
+                    >
+                      Current
+                    </span>
+                  )}
+                </div>
+                <div
+                  className={`text-[11px] mt-1 font-semibold ${
+                    isSelected ? "text-[#180713]" : "text-emerald-300"
+                  }`}
+                >
+                  {wk.member_count > 0
+                    ? `${formatPts(wk.total_points)} pts · ${wk.member_count} players`
+                    : "No scores logged yet"}
+                </div>
+                {wk.member_count > 0 && (
                   <div
-                    key={idx}
-                    className={`p-2 rounded-lg border space-y-1.5 ${
-                      isUnknown
-                        ? "bg-[#2b1024] border-amber-400/70"
-                        : "bg-[#220d1c] border-[#6b305b]"
+                    className={`text-[10px] mt-0.5 ${
+                      isSelected ? "text-[#180713]/80" : "text-[#e4c7dc]"
                     }`}
                   >
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="Player name"
-                        value={row.player_name}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setDraftRows((prev) =>
-                            prev.map((r, i) =>
-                              i === idx
-                                ? {
-                                    ...r,
-                                    player_name: val,
-                                    match_status: "confirmed",
-                                  }
-                                : r
-                            )
-                          );
-                        }}
-                        className="flex-1 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white"
-                      />
-                      <input
-                        type="number"
-                        placeholder="Points"
-                        value={row.points}
-                        onChange={(e) => {
-                          const val = Number(e.target.value) || 0;
-                          setDraftRows((prev) =>
-                            prev.map((r, i) =>
-                              i === idx ? { ...r, points: val } : r
-                            )
-                          );
-                        }}
-                        className="w-36 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white text-right"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraftRows((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        className="px-2 py-1.5 rounded bg-[#190814] border border-[#6b305b] text-rose-300"
-                      >
-                        ✕
-                      </button>
-                    </div>
-
-                    {isUnknown ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
-                        <span>
-                          Unmatched name:{" "}
-                          <strong>
-                            &ldquo;{row.raw_extracted_name || row.player_name}&rdquo;
-                          </strong>
-                        </span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {knownRoster.length > 0 && (
-                            <select
-                              defaultValue=""
-                              onChange={(e) => {
-                                if (!e.target.value) return;
-                                setDraftRows((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx
-                                      ? {
-                                          ...r,
-                                          player_name: e.target.value,
-                                          match_status: "confirmed",
-                                        }
-                                      : r
-                                  )
-                                );
-                              }}
-                              className="rounded border border-[#6b305b] bg-[#220d1c] px-2 py-1 text-[11px] text-white"
-                            >
-                              <option value="">Pick existing member...</option>
-                              {(row.candidates && row.candidates.length > 0
-                                ? row.candidates
-                                : knownRoster
-                              ).map((name) => (
-                                <option key={name} value={name}>
-                                  {name}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraftRows((prev) =>
-                                prev.map((r, i) =>
-                                  i === idx
-                                    ? { ...r, match_status: "confirmed" }
-                                    : r
-                                )
-                              )
-                            }
-                            className="px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-semibold"
-                          >
-                            Keep as New Name
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      row.raw_extracted_name &&
-                      row.raw_extracted_name !== row.player_name && (
-                        <div className="text-[10px] text-[#c79bbd]">
-                          Matched &ldquo;{row.raw_extracted_name}&rdquo; to roster
-                        </div>
-                      )
-                    )}
+                    ✓ {wk.met_baseline_count} met 18M · ⚠ {wk.under_baseline_count} under
                   </div>
-                );
-              })}
-            </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
+      {/* Collapsible Quick Paste / Points Entry Drawer */}
+      {showEntryForm && (
+        <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="space-y-1">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                Target Week (Monday UTC)
+              </span>
+              <input
+                type="date"
+                value={weekStart}
+                onChange={(e) => setWeekStart(e.target.value)}
+                className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-3 py-1.5 text-white"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                On Save Mode
+              </span>
+              <select
+                value={saveMode}
+                onChange={(e) => setSaveMode(e.target.value as "set" | "add")}
+                className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-3 py-1.5 text-white"
+              >
+                <option value="set">Set / Overwrite Week Total</option>
+                <option value="add">Add Points to Existing Week Total</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="p-3 rounded-lg bg-[#220d1c] border border-[#6b305b] space-y-2">
+            <label className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+              Quick Paste Duel Points (One Player &amp; Points Per Line)
+            </label>
+            <div className="text-[11px] text-[#e4c7dc]">
+              Supports commas, decimals, or suffixes like{" "}
+              <code className="text-[#f9a8d4]">M</code> /{" "}
+              <code className="text-[#f9a8d4]">K</code> (e.g.{" "}
+              <code className="text-[#f9a8d4]">Msdubs 62,829,784</code>):
+            </div>
+            <textarea
+              rows={6}
+              value={quickPasteText}
+              onChange={(e) => setQuickPasteText(e.target.value)}
+              placeholder={"Msdubs 62,829,784\nKsenie 49,449,763"}
+              className="w-full rounded-lg border border-[#6b305b] bg-[#190814] p-2.5 font-mono text-xs text-white placeholder-[#9d6e8f]"
+            />
             <div className="flex gap-2">
               <button
                 type="button"
-                disabled={saving}
-                onClick={handleSaveDraft}
-                className="px-4 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold hover:bg-[#f9a8d4] disabled:opacity-50"
+                onClick={handleApplyQuickPaste}
+                className="px-3 py-1.5 rounded-lg bg-[#10b981] text-[#062419] font-bold hover:bg-[#34d399]"
               >
-                {saving
-                  ? "Saving..."
-                  : `Save ${draftRows.length} Contributions`}
+                Parse &amp; Match Lines
               </button>
               <button
                 type="button"
-                onClick={() => setDraftRows([])}
-                className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-[#e4c7dc]"
+                onClick={() => setQuickPasteText("")}
+                className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#e4c7dc]"
               >
-                Clear Draft
+                Clear
               </button>
             </div>
           </div>
-        )}
 
-        {status && (
-          <div className="p-2.5 rounded-lg bg-[#220d1c] border border-[#6b305b] text-[#f9a8d4]">
-            {status}
+          {draftRows.length > 0 && (
+            <div className="space-y-3 pt-3 border-t border-[#5c274e]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold uppercase text-[#f9a8d4]">
+                  Review Entries ({draftRows.length})
+                  {unreviewedCount > 0 ? ` · ${unreviewedCount} need name check` : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraftRows((prev) => [
+                      ...prev,
+                      {
+                        player_name: "",
+                        points: 0,
+                        match_status: "confirmed",
+                        candidates: [],
+                      },
+                    ])
+                  }
+                  className="px-2.5 py-1 rounded bg-[#471d3c] hover:bg-[#5c274e] font-semibold"
+                >
+                  + Add Row
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-80 overflow-y-auto">
+                {draftRows.map((row, idx) => {
+                  const isUnknown = row.match_status === "needs-review";
+                  return (
+                    <div
+                      key={idx}
+                      className={`p-2 rounded-lg border space-y-1.5 ${
+                        isUnknown
+                          ? "bg-[#2b1024] border-amber-400/70"
+                          : "bg-[#220d1c] border-[#6b305b]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Player name"
+                          value={row.player_name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraftRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? {
+                                      ...r,
+                                      player_name: val,
+                                      match_status: "confirmed",
+                                    }
+                                  : r
+                              )
+                            );
+                          }}
+                          className="flex-1 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Points"
+                          value={row.points}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 0;
+                            setDraftRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, points: val } : r
+                              )
+                            );
+                          }}
+                          className="w-36 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white text-right"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftRows((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="px-2 py-1.5 rounded bg-[#190814] border border-[#6b305b] text-rose-300"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {isUnknown ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
+                          <span>
+                            Unmatched name:{" "}
+                            <strong>
+                              &ldquo;{row.raw_extracted_name || row.player_name}&rdquo;
+                            </strong>
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {knownRoster.length > 0 && (
+                              <select
+                                defaultValue=""
+                                onChange={(e) => {
+                                  if (!e.target.value) return;
+                                  setDraftRows((prev) =>
+                                    prev.map((r, i) =>
+                                      i === idx
+                                        ? {
+                                            ...r,
+                                            player_name: e.target.value,
+                                            match_status: "confirmed",
+                                          }
+                                        : r
+                                    )
+                                  );
+                                }}
+                                className="rounded border border-[#6b305b] bg-[#220d1c] px-2 py-1 text-[11px] text-white"
+                              >
+                                <option value="">Pick existing member...</option>
+                                {(row.candidates && row.candidates.length > 0
+                                  ? row.candidates
+                                  : knownRoster
+                                ).map((name) => (
+                                  <option key={name} value={name}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftRows((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx
+                                      ? { ...r, match_status: "confirmed" }
+                                      : r
+                                  )
+                                )
+                              }
+                              className="px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-semibold"
+                            >
+                              Keep as New Name
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        row.raw_extracted_name &&
+                        row.raw_extracted_name !== row.player_name && (
+                          <div className="text-[10px] text-[#c79bbd]">
+                            Matched &ldquo;{row.raw_extracted_name}&rdquo; to roster
+                          </div>
+                        )
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveDraft}
+                  className="px-4 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold hover:bg-[#f9a8d4] disabled:opacity-50"
+                >
+                  {saving
+                    ? "Saving..."
+                    : `Save ${draftRows.length} Contributions`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftRows([])}
+                  className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-[#e4c7dc]"
+                >
+                  Clear Draft
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {status && (
+        <div className="p-2.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#f9a8d4]">
+          {status}
+        </div>
+      )}
+
+      {/* Selected Week Overall Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Alliance Weekly Total
           </div>
-        )}
+          <div className="text-lg font-bold text-emerald-300 mt-1">
+            {formatPts(weekStats.total)}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Met 18M+ Baseline
+          </div>
+          <div className="text-lg font-bold text-emerald-300 mt-1">
+            {weekStats.metCount} member{weekStats.metCount === 1 ? "" : "s"}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Under 18M Baseline
+          </div>
+          <div className="text-lg font-bold text-amber-300 mt-1">
+            {weekStats.underCount} member{weekStats.underCount === 1 ? "" : "s"}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Weekly MVP
+          </div>
+          <div className="text-sm font-bold text-white mt-1 truncate">
+            {weekStats.topPlayer
+              ? `${weekStats.topPlayer.player_name} (${formatPts(
+                  Number(weekStats.topPlayer.points)
+                )})`
+              : "—"}
+          </div>
+        </div>
       </div>
 
+      {/* Leaderboard Table for Selected Week */}
       <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-bold uppercase text-[#f9a8d4]">
-            Week of {weekStart} Leaderboard ({savedRows.length} members)
+            Week of {formatWeekRangeLabel(weekStart)} ({weekStart}) ·{" "}
+            {savedRows.length} members
           </div>
-          <div className="text-emerald-300 font-bold">
-            Alliance Total: {formatPts(totalAlliancePoints)} pts
-          </div>
+          {weekStats.underCount > 0 && (
+            <button
+              type="button"
+              disabled={flagging}
+              onClick={handleFlagUnder18M}
+              className="px-3 py-1.5 rounded-lg bg-amber-400 text-[#180713] font-bold text-[11px] hover:bg-amber-300 disabled:opacity-50"
+            >
+              {flagging
+                ? "Sending to Follow-Ups..."
+                : `Send ${weekStats.underCount} Under-18M to Follow-Ups`}
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -571,23 +792,47 @@ export default function AllianceDuelPage() {
                 <th className="py-2">#</th>
                 <th className="py-2">Member</th>
                 <th className="py-2 text-right">Weekly Points</th>
+                <th className="py-2 text-right">Daily Avg (6d)</th>
+                <th className="py-2 text-right">18M Baseline</th>
                 <th className="py-2 text-right">Share</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#471d3c]">
               {savedRows.map((row, idx) => {
+                const pts = Number(row.points || 0);
+                const dailyAvg = Math.round(pts / 6);
+                const met18M = pts >= BASELINE_POINTS;
                 const share =
-                  totalAlliancePoints > 0
-                    ? ((Number(row.points) / totalAlliancePoints) * 100).toFixed(
-                        1
-                      )
+                  weekStats.total > 0
+                    ? ((pts / weekStats.total) * 100).toFixed(1)
                     : "0.0";
                 return (
-                  <tr key={`${row.player_name}-${idx}`}>
+                  <tr
+                    key={`${row.player_name}-${idx}`}
+                    className={!met18M ? "bg-amber-500/5" : ""}
+                  >
                     <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
                     <td className="py-2 font-semibold">{row.player_name}</td>
-                    <td className="py-2 text-right font-bold text-emerald-300">
-                      {formatPts(Number(row.points || 0))}
+                    <td
+                      className={`py-2 text-right font-bold ${
+                        met18M ? "text-emerald-300" : "text-amber-300"
+                      }`}
+                    >
+                      {formatPts(pts)}
+                    </td>
+                    <td className="py-2 text-right text-[#e4c7dc]">
+                      {formatPts(dailyAvg)}/d
+                    </td>
+                    <td className="py-2 text-right">
+                      {met18M ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
+                          ✓ 18M+
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300">
+                          −{formatPts(BASELINE_POINTS - pts)}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 text-right text-[#e4c7dc]">{share}%</td>
                   </tr>
@@ -595,7 +840,7 @@ export default function AllianceDuelPage() {
               })}
               {savedRows.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-4 text-center text-[#e4c7dc]">
+                  <td colSpan={6} className="py-4 text-center text-[#e4c7dc]">
                     No Alliance Duel points logged for {weekStart} yet.
                   </td>
                 </tr>
