@@ -44,6 +44,10 @@ function readDateVal(obj: any, keys: string[]): unknown {
   return null;
 }
 
+function formatMillions(pts: number): string {
+  return `${(pts / 1_000_000).toFixed(2)}M`;
+}
+
 export async function GET() {
   try {
     const allianceTag = await getDeskAllianceTag();
@@ -76,8 +80,113 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { action, id, player_id, player_name, reason, status, officer_note } = body;
+    const {
+      action,
+      id,
+      player_id,
+      player_name,
+      reason,
+      status,
+      officer_note,
+      snooze_until,
+      week_start_date,
+    } = body;
     const supabase = getSupabase();
+
+    // Scan weekly alliance duel contributions for members under the 18M (3M/day) baseline
+    if (action === "scan-duel-18m") {
+      const BASELINE = 18_000_000;
+      let targetWeek = String(week_start_date || "").trim();
+
+      if (!targetWeek) {
+        const { data: latestWeekRow } = await supabase
+          .from("alliance_duel_contributions")
+          .select("week_start_date")
+          .eq("alliance_tag", allianceTag)
+          .order("week_start_date", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        targetWeek = String(latestWeekRow?.week_start_date || "").trim();
+      }
+
+      if (!targetWeek) {
+        return NextResponse.json(
+          { error: "No Alliance Duel weeks logged yet to scan." },
+          { status: 400 }
+        );
+      }
+
+      const [{ data: duelRows, error: duelErr }, { data: existing }] =
+        await Promise.all([
+          supabase
+            .from("alliance_duel_contributions")
+            .select("player_uid, player_name, points")
+            .eq("alliance_tag", allianceTag)
+            .eq("week_start_date", targetWeek),
+          supabase
+            .from("desk_followups")
+            .select("player_id, player_name, status")
+            .eq("alliance_tag", allianceTag)
+            .neq("status", "resolved"),
+        ]);
+
+      if (duelErr) {
+        return NextResponse.json({ error: duelErr.message }, { status: 500 });
+      }
+
+      const activeNames = new Set(
+        (existing || []).map((e) => String(e.player_name || "").trim().toLowerCase())
+      );
+      const activeIds = new Set(
+        (existing || [])
+          .map((e) => String(e.player_id || "").trim())
+          .filter(Boolean)
+      );
+
+      const nowIso = new Date().toISOString();
+      const toInsert: any[] = [];
+
+      for (const row of duelRows || []) {
+        const pname = String(row.player_name || "").trim();
+        const pid = String(row.player_uid || "").trim();
+        const pts = Number(row.points) || 0;
+        if (!pname || pts >= BASELINE) continue;
+
+        if (activeNames.has(pname.toLowerCase())) continue;
+        if (pid && activeIds.has(pid)) continue;
+
+        const dailyAvg = formatMillions(pts / 6);
+        toInsert.push({
+          alliance_tag: allianceTag,
+          player_id: pid || pname,
+          player_name: pname,
+          reason: `Weekly Alliance Duel points under 18.00M baseline for week of ${targetWeek}: scored ${formatMillions(
+            pts
+          )} (~${dailyAvg}/day vs 3.00M/day minimum).`,
+          status: "open",
+          officer_note: "",
+          updated_at: nowIso,
+        });
+      }
+
+      if (toInsert.length > 0) {
+        const { error: insErr } = await supabase
+          .from("desk_followups")
+          .insert(toInsert);
+        if (insErr) {
+          return NextResponse.json({ error: insErr.message }, { status: 500 });
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        message:
+          toInsert.length > 0
+            ? `Flagged ${toInsert.length} member(s) under 18M duel points for week of ${targetWeek}.`
+            : `All tracked members for week of ${targetWeek} either met 18M+ or are already in the queue.`,
+      });
+    }
 
     // Auto-scan live alliance roster from Last Asylum Tracker API
     if (action === "auto-scan") {
@@ -114,7 +223,6 @@ export async function POST(req: Request) {
 
       const activeIds = new Set((existing || []).map((e) => String(e.player_id)));
 
-      // Load optional watch history if alliance_roster_watch exists
       const watchMap = new Map<
         string,
         {
@@ -182,7 +290,6 @@ export async function POST(req: Request) {
 
         const reasons: string[] = [];
 
-        // 1. Did not reach 1,000 donations for over 3 days (only when donation tracking has prior history)
         const daysUnder1000 =
           prevWatch?.low_donation_since && lowDonationSinceMs
             ? (nowMs - lowDonationSinceMs) / (24 * 60 * 60 * 1000)
@@ -195,14 +302,12 @@ export async function POST(req: Request) {
           );
         }
 
-        // 2. Inactive / zero activity AND zero donations/honor
         if (activityScore === 0 && dailyTech === 0 && dailyHonor === 0) {
           reasons.push(
             `Following up because ${pname} shows zero activity/donations (activity: ${activityScore}, daily tech: ${dailyTech.toLocaleString()}, daily honor: ${dailyHonor.toLocaleString()}).`
           );
         }
 
-        // 3. Not been online (only when last_online_at timestamp is present and > 3 days ago)
         const lastOnlineMs = parseDateMs(
           readDateVal(m, ["last_online_at", "last_seen_at", "last_active_at", "online_at"])
         );
@@ -213,7 +318,6 @@ export async function POST(req: Request) {
           );
         }
 
-        // 4. New member check-in (only when an explicit join date is within the past 7 days)
         if (explicitJoinMs) {
           const daysSinceJoin = (nowMs - explicitJoinMs) / (24 * 60 * 60 * 1000);
           if (daysSinceJoin >= 0 && daysSinceJoin <= 7) {
@@ -263,6 +367,7 @@ export async function POST(req: Request) {
           status: status ?? "open",
           officer_note: officer_note ?? "",
           reason: reason ?? "",
+          snooze_until: snooze_until ?? null,
           updated_at: new Date().toISOString(),
         })
         .eq("id", id)
@@ -283,6 +388,7 @@ export async function POST(req: Request) {
       reason: reason || "Activity check",
       status: status || "open",
       officer_note: officer_note || "",
+      snooze_until: snooze_until ?? null,
       updated_at: new Date().toISOString(),
     });
 
