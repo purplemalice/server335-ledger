@@ -217,7 +217,7 @@ export async function POST(req: Request) {
 
     // Auto-scan live alliance roster from Last Asylum Tracker API
     if (action === "auto-scan") {
-      const cleanTag = allianceTag.replace(/^[|]$/g, "").trim();
+      const cleanTag = allianceTag.replace(/^\[|\]$/g, "").trim();
       const apiKey =
         process.env.LAP_API_KEY ||
         process.env.LASTASYLUM_API_KEY ||
@@ -294,3 +294,134 @@ export async function POST(req: Request) {
         const explicitJoinMs = parseDateMs(
           readDateVal(m, ["joined_at", "join_time", "joined_date", "created_at"])
         );
+        const firstSeenMs =
+          explicitJoinMs ?? parseDateMs(prevWatch?.first_seen_at) ?? nowMs;
+
+        const lowDonationSinceMs =
+          dailyTech < 1000
+            ? parseDateMs(prevWatch?.low_donation_since) ?? nowMs
+            : null;
+
+        watchUpserts.push({
+          alliance_tag: allianceTag,
+          player_id: pid,
+          player_name: pname,
+          first_seen_at: new Date(firstSeenMs).toISOString(),
+          low_donation_since: lowDonationSinceMs ? new Date(lowDonationSinceMs).toISOString() : null,
+          last_daily_tech: dailyTech,
+          last_active_score: activityScore,
+          updated_at: nowIso,
+        });
+
+        if (activeIds.has(pid)) continue;
+
+        const reasons: string[] = [];
+
+        const daysUnder1000 =
+          prevWatch?.low_donation_since && lowDonationSinceMs
+            ? (nowMs - lowDonationSinceMs) / (24 * 60 * 60 * 1000)
+            : 0;
+        if (dailyTech < 1000 && daysUnder1000 > 3) {
+          reasons.push(
+            `Following up because ${pname} has not reached 1,000 donations for over 3 days (${Math.floor(
+              daysUnder1000
+            )}d under 1,000; current daily tech: ${dailyTech.toLocaleString()}).`
+          );
+        }
+
+        if (activityScore === 0 && dailyTech === 0 && dailyHonor === 0) {
+          reasons.push(
+            `Following up because ${pname} shows zero activity/donations (activity: ${activityScore}, daily tech: ${dailyTech.toLocaleString()}, daily honor: ${dailyHonor.toLocaleString()}).`
+          );
+        }
+
+        const lastOnlineMs = parseDateMs(
+          readDateVal(m, ["last_online_at", "last_seen_at", "last_active_at", "online_at"])
+        );
+        if (lastOnlineMs && nowMs - lastOnlineMs > THREE_DAYS_MS) {
+          const daysOffline = Math.floor((nowMs - lastOnlineMs) / (24 * 60 * 60 * 1000));
+          reasons.push(
+            `Following up because ${pname} has not been online for over 3 days (${daysOffline} day(s) since last online).`
+          );
+        }
+
+        if (explicitJoinMs) {
+          const daysSinceJoin = (nowMs - explicitJoinMs) / (24 * 60 * 60 * 1000);
+          if (daysSinceJoin >= 0 && daysSinceJoin <= 7) {
+            reasons.push(
+              `Following up with ${pname} for a quick new-member check-in to make sure they are settling in and have what they need.`
+            );
+          }
+        }
+
+        if (reasons.length > 0) {
+          toInsert.push({
+            alliance_tag: allianceTag,
+            player_id: pid,
+            player_name: pname,
+            reason: reasons.join(" "),
+            status: "open",
+            officer_note: "",
+            updated_at: nowIso,
+          });
+        }
+      }
+
+      if (!watchErr && watchUpserts.length > 0) {
+        await supabase
+          .from("alliance_roster_watch")
+          .upsert(watchUpserts, { onConflict: "alliance_tag,player_id" });
+      }
+
+      if (toInsert.length > 0) {
+        const { error: insErr } = await supabase.from("desk_followups").insert(toInsert);
+        if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
+      }
+
+      return NextResponse.json({
+        ok: true,
+        message:
+          toInsert.length > 0
+            ? `Added ${toInsert.length} member(s) to [${allianceTag}] follow-up queue.`
+            : "No new follow-up flags found on this scan.",
+      });
+    }
+
+    if (id) {
+      const { error } = await supabase
+        .from("desk_followups")
+        .update({
+          status: status ?? "open",
+          officer_note: officer_note ?? "",
+          reason: reason ?? "",
+          snooze_until: snooze_until ?? null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .eq("alliance_tag", allianceTag);
+
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: true, message: "Follow-up updated." });
+    }
+
+    if (!player_id || !player_name) {
+      return NextResponse.json({ error: "Player ID and name are required." }, { status: 400 });
+    }
+
+    const { error } = await supabase.from("desk_followups").insert({
+      alliance_tag: allianceTag,
+      player_id: String(player_id),
+      player_name,
+      reason: reason || "Activity check",
+      status: status || "open",
+      officer_note: officer_note || "",
+      snooze_until: snooze_until ?? null,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true, message: `Flagged ${player_name} for follow-up.` });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Save failed" }, { status: 500 });
+  }
+}
