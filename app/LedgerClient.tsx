@@ -1050,7 +1050,7 @@ export default function LedgerClient({
                 Nevermore&apos;s 335 Watch
               </h1>
               <p className="text-xs sm:text-sm text-[#e4c7dc] font-sans mt-1">
-                kept by NODC &amp; Server 335 Officers · synced via LastAsylum.gg
+                kept by NODC HamPanties 
               </p>
             </div>
           </div>
