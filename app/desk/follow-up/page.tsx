@@ -31,6 +31,8 @@ export default function DeskFollowUpPage() {
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [scanningDuel, setScanningDuel] = useState(false);
+  const [duelMode, setDuelMode] = useState<"daily" | "weekly">("daily");
+  const [duelTargetM, setDuelTargetM] = useState<number>(3);
 
   async function loadFollowUps() {
     setLoading(true);
@@ -75,7 +77,11 @@ export default function DeskFollowUpPage() {
       const res = await fetch("/api/desk/followups", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "scan-duel-18m" }),
+        body: JSON.stringify({
+          action: "scan-duel-18m",
+          threshold_mode: duelMode,
+          threshold_millions: duelTargetM,
+        }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -124,8 +130,6 @@ export default function DeskFollowUpPage() {
     }
   }
 
-  // Determine effective bucket for each follow-up:
-  // If a "check_back" item's snooze_until date has passed, surface it back in "open" (Needs Attention)
   function getEffectiveBucket(item: FollowUp): TabKey {
     const st = (item.status || "open").toLowerCase();
     if (st === "check_back") {
@@ -159,18 +163,43 @@ export default function DeskFollowUpPage() {
         <div>
           <h1 className="text-2xl font-serif font-bold">Follow-up Queue</h1>
           <p className="text-xs text-[#e4c7dc] mt-1">
-            Track inactive players, &lt; 18M weekly duel baselines, and officer warnings.
+            Track inactive players, customizable weekly duel baselines, and officer warnings.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 shrink-0">
-          <button
-            onClick={runDuelScan}
-            disabled={scanningDuel || scanning}
-            className="px-3.5 py-2 rounded-lg bg-[#33142b] border border-[#f472b6] text-[#f9a8d4] font-bold text-xs hover:bg-[#471d3c] disabled:opacity-50"
-          >
-            {scanningDuel ? "Checking Duel..." : "Scan Duel < 18M"}
-          </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#33142b] border border-[#f472b6]">
+            <span className="text-[11px] font-bold text-[#f9a8d4]">Duel &lt;</span>
+            <input
+              type="number"
+              min={0.5}
+              step={0.5}
+              value={duelTargetM}
+              onChange={(e) => setDuelTargetM(Number(e.target.value) || 0)}
+              className="w-14 rounded bg-[#220d1c] border border-[#6b305b] px-1.5 py-0.5 text-center text-xs font-bold text-white"
+            />
+            <span className="text-[11px] font-bold text-[#f9a8d4]">M</span>
+            <select
+              value={duelMode}
+              onChange={(e) => {
+                const next = e.target.value as "daily" | "weekly";
+                setDuelMode(next);
+                setDuelTargetM(next === "daily" ? 3 : 18);
+              }}
+              className="rounded bg-[#220d1c] border border-[#6b305b] px-1.5 py-0.5 text-[11px] text-white"
+            >
+              <option value="daily">/ day</option>
+              <option value="weekly">/ week</option>
+            </select>
+            <button
+              onClick={runDuelScan}
+              disabled={scanningDuel || scanning}
+              className="ml-1 px-2.5 py-1 rounded bg-[#f472b6] text-[#180713] font-bold text-[11px] hover:bg-[#f9a8d4] disabled:opacity-50"
+            >
+              {scanningDuel ? "Scanning..." : "Scan"}
+            </button>
+          </div>
+
           <button
             onClick={runAutoScan}
             disabled={scanning || scanningDuel}
@@ -181,7 +210,6 @@ export default function DeskFollowUpPage() {
         </div>
       </div>
 
-      {/* Sub-tabs: opens directly into "Needs Attention" (open) */}
       <div className="flex flex-wrap gap-2">
         {TABS.map((tab) => (
           <button
