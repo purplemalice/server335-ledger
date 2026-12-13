@@ -5,15 +5,19 @@ import Link from 'next/link';
 
 type BuffType = 'timber' | 'grain' | 'herb' | 'gather' | 'building' | 'training' | 'research';
 
-interface MapTile {
+interface RawCityDef {
   id: string;
   lv: 1 | 2 | 3 | 4 | 5 | 6;
   buff: BuffType;
   val: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+  /** [col, row] cells on the 11x9 realm grid (cols 0..10, rows 0..8) */
+  cells: [number, number][];
+}
+
+interface ComputedTile extends RawCityDef {
+  polygonPoints: string;
+  cx: number;
+  cy: number;
 }
 
 interface Alliance {
@@ -31,6 +35,10 @@ interface Assignment {
 type QuotaRow = Record<1 | 2 | 3 | 4 | 5 | 6, number>;
 
 const MAX_CITIES_PER_ALLIANCE = 6;
+const CELL_W = 92;
+const CELL_H = 98;
+const MAP_OFFSET_X = 6;
+const MAP_OFFSET_Y = 9;
 
 const LEVEL_COLORS: Record<number, string> = {
   1: '#248248',
@@ -51,113 +59,223 @@ const BUFF_META: Record<BuffType, { label: string; icon: string }> = {
   research: { label: 'Research Spd',     icon: '📜' },
 };
 
-// Exact 86-tile realm partition matching:
-// Lv.6 = 3 | Lv.5 = 4 | Lv.4 = 7 | Lv.3 = 12 | Lv.2 = 22 | Lv.1 = 38 (Total = 86)
-const MAP_TILES: MapTile[] = [
-  // Row 0-1 Top Edge
-  { id: 'T01', lv: 1, buff: 'timber',   val: '5',   x: 0,   y: 0,   w: 98,  h: 100 },
-  { id: 'T02', lv: 1, buff: 'grain',    val: '5',   x: 98,  y: 0,   w: 98,  h: 100 },
-  { id: 'T03', lv: 1, buff: 'timber',   val: '5',   x: 196, y: 0,   w: 112, h: 95 },
-  { id: 'T04', lv: 2, buff: 'gather',   val: '5',   x: 308, y: 0,   w: 120, h: 115 },
-  { id: 'T05', lv: 1, buff: 'grain',    val: '5',   x: 428, y: 0,   w: 115, h: 125 },
-  { id: 'T06', lv: 1, buff: 'grain',    val: '5',   x: 543, y: 0,   w: 130, h: 90 },
-  { id: 'T07', lv: 1, buff: 'timber',   val: '5',   x: 673, y: 0,   w: 125, h: 80 },
-  { id: 'T08', lv: 1, buff: 'grain',    val: '5',   x: 798, y: 0,   w: 112, h: 85 },
-  { id: 'T09', lv: 1, buff: 'timber',   val: '5',   x: 910, y: 0,   w: 110, h: 125 },
+// ============================================================================
+// EXACT 11x9 REALM GRID RECONSTRUCTION OF IN-GAME MAP (86 CITIES, 0 GAPS)
+// Inventory: Lv.6 = 3 | Lv.5 = 4 | Lv.4 = 7 | Lv.3 = 12 | Lv.2 = 22 | Lv.1 = 38
+// ============================================================================
+const RAW_CITIES: RawCityDef[] = [
+  // --- LEVEL 6 (3 cities directly bordering Royal City at [4,4]) ---
+  { id: 'C01', lv: 6, buff: 'building', val: '20',  cells: [[3, 4]] },
+  { id: 'C02', lv: 6, buff: 'training', val: '20',  cells: [[4, 3], [5, 3]] },
+  { id: 'C03', lv: 6, buff: 'research', val: '20',  cells: [[4, 5], [5, 4], [5, 5]] },
 
-  // Upper-Mid Band
-  { id: 'T10', lv: 1, buff: 'grain',    val: '5',   x: 0,   y: 100, w: 98,  h: 115 },
-  { id: 'T11', lv: 2, buff: 'gather',   val: '5',   x: 165, y: 95,  w: 100, h: 115 },
-  { id: 'T12', lv: 1, buff: 'timber',   val: '5',   x: 265, y: 95,  w: 115, h: 115 },
-  { id: 'T13', lv: 2, buff: 'herb',     val: '10',  x: 380, y: 115, w: 105, h: 135 },
-  { id: 'T14', lv: 2, buff: 'herb',     val: '5',   x: 485, y: 125, w: 78,  h: 105 },
-  { id: 'T15', lv: 2, buff: 'gather',   val: '5',   x: 563, y: 90,  w: 135, h: 90 },
-  { id: 'T16', lv: 2, buff: 'herb',     val: '5',   x: 698, y: 80,  w: 115, h: 95 },
-  { id: 'T17', lv: 2, buff: 'herb',     val: '5',   x: 813, y: 85,  w: 97,  h: 115 },
-  { id: 'T18', lv: 1, buff: 'grain',    val: '5',   x: 910, y: 125, w: 110, h: 125 },
+  // --- LEVEL 5 (4 cities) ---
+  { id: 'C04', lv: 5, buff: 'herb',     val: '15',  cells: [[3, 3]] },
+  { id: 'C05', lv: 5, buff: 'gather',   val: '15',  cells: [[6, 2]] },
+  { id: 'C06', lv: 5, buff: 'grain',    val: '20',  cells: [[6, 4], [7, 4]] },
+  { id: 'C07', lv: 5, buff: 'timber',   val: '20',  cells: [[3, 5]] },
 
-  // Mid-Upper Band
-  { id: 'T19', lv: 1, buff: 'grain',    val: '5',   x: 98,  y: 100, w: 67,  h: 115 },
-  { id: 'T20', lv: 1, buff: 'grain',    val: '5',   x: 50,  y: 215, w: 165, h: 75 },
-  { id: 'T21', lv: 1, buff: 'timber',   val: '5',   x: 215, y: 210, w: 165, h: 70 },
-  { id: 'T22', lv: 3, buff: 'herb',     val: '10',  x: 563, y: 180, w: 135, h: 95 },
-  { id: 'T23', lv: 2, buff: 'gather',   val: '5',   x: 698, y: 175, w: 115, h: 95 },
-  { id: 'T24', lv: 1, buff: 'timber',   val: '5',   x: 813, y: 200, w: 115, h: 90 },
-  { id: 'T25', lv: 1, buff: 'grain',    val: '5',   x: 928, y: 250, w: 92,  h: 115 },
+  // --- LEVEL 4 (7 cities) ---
+  { id: 'C08', lv: 4, buff: 'gather',   val: '15',  cells: [[4, 2], [5, 2]] },
+  { id: 'C09', lv: 4, buff: 'gather',   val: '15',  cells: [[6, 3], [7, 3]] },
+  { id: 'C10', lv: 4, buff: 'timber',   val: '15%', cells: [[6, 5], [7, 5]] },
+  { id: 'C11', lv: 4, buff: 'grain',    val: '15',  cells: [[5, 6]] },
+  { id: 'C12', lv: 4, buff: 'gather',   val: '15%', cells: [[4, 6]] },
+  { id: 'C13', lv: 4, buff: 'gather',   val: '15%', cells: [[2, 4], [2, 5]] },
+  { id: 'C14', lv: 4, buff: 'herb',     val: '15%', cells: [[2, 3]] },
 
-  // Upper-Core Ring
-  { id: 'T26', lv: 1, buff: 'timber',   val: '5',   x: 0,   y: 215, w: 72,  h: 175 },
-  { id: 'T27', lv: 2, buff: 'herb',     val: '5',   x: 115, y: 290, w: 125, h: 65 },
-  { id: 'T28', lv: 3, buff: 'herb',     val: '10%', x: 240, y: 280, w: 120, h: 75 },
-  { id: 'T29', lv: 3, buff: 'timber',   val: '10%', x: 360, y: 250, w: 115, h: 55 },
-  { id: 'T30', lv: 4, buff: 'gather',   val: '15',  x: 475, y: 230, w: 110, h: 105 },
-  { id: 'T31', lv: 5, buff: 'gather',   val: '15',  x: 585, y: 275, w: 125, h: 85 },
-  { id: 'T32', lv: 3, buff: 'grain',    val: '10%', x: 710, y: 270, w: 103, h: 95 },
-  { id: 'T33', lv: 2, buff: 'gather',   val: '10',  x: 813, y: 290, w: 115, h: 80 },
+  // --- LEVEL 3 (12 cities) ---
+  { id: 'C15', lv: 3, buff: 'timber',   val: '10%', cells: [[3, 2]] },
+  { id: 'C16', lv: 3, buff: 'herb',     val: '10%', cells: [[2, 2]] },
+  { id: 'C17', lv: 3, buff: 'timber',   val: '10%', cells: [[1, 3]] },
+  { id: 'C18', lv: 3, buff: 'timber',   val: '10%', cells: [[1, 4]] },
+  { id: 'C19', lv: 3, buff: 'timber',   val: '10',  cells: [[2, 6]] },
+  { id: 'C20', lv: 3, buff: 'herb',     val: '10%', cells: [[3, 6]] },
+  { id: 'C21', lv: 3, buff: 'grain',    val: '5',   cells: [[4, 7]] },
+  { id: 'C22', lv: 3, buff: 'grain',    val: '10%', cells: [[6, 6], [7, 6]] },
+  { id: 'C23', lv: 3, buff: 'herb',     val: '10%', cells: [[8, 4]] },
+  { id: 'C24', lv: 3, buff: 'grain',    val: '10%', cells: [[8, 3]] },
+  { id: 'C25', lv: 3, buff: 'grain',    val: '10%', cells: [[7, 2]] },
+  { id: 'C26', lv: 3, buff: 'herb',     val: '10',  cells: [[5, 1], [6, 1]] },
 
-  // Mid Ring Around Royal City
-  { id: 'T34', lv: 1, buff: 'grain',    val: '5',   x: 72,  y: 355, w: 105, h: 80 },
-  { id: 'T35', lv: 3, buff: 'timber',   val: '10%', x: 177, y: 355, w: 118, h: 85 },
-  { id: 'T36', lv: 5, buff: 'herb',     val: '15',  x: 295, y: 305, w: 145, h: 65 },
-  { id: 'T37', lv: 4, buff: 'herb',     val: '15%', x: 245, y: 440, w: 120, h: 65 },
-  { id: 'T38', lv: 6, buff: 'building', val: '20',  x: 365, y: 370, w: 95,  h: 165 },
-  { id: 'T39', lv: 6, buff: 'training', val: '20',  x: 460, y: 335, w: 175, h: 115 },
-  { id: 'T40', lv: 4, buff: 'gather',   val: '15',  x: 635, y: 360, w: 135, h: 85 },
-  { id: 'T41', lv: 3, buff: 'grain',    val: '10%', x: 770, y: 370, w: 105, h: 85 },
-  { id: 'T42', lv: 1, buff: 'timber',   val: '5',   x: 875, y: 370, w: 145, h: 125 },
+  // --- LEVEL 2 (22 cities) ---
+  { id: 'C27', lv: 2, buff: 'gather',   val: '5',   cells: [[3, 0]] },
+  { id: 'C28', lv: 2, buff: 'gather',   val: '5',   cells: [[1, 1]] },
+  { id: 'C29', lv: 2, buff: 'herb',     val: '10',  cells: [[3, 1]] },
+  { id: 'C30', lv: 2, buff: 'herb',     val: '5',   cells: [[4, 1]] },
+  { id: 'C31', lv: 2, buff: 'gather',   val: '5',   cells: [[5, 0]] },
+  { id: 'C32', lv: 2, buff: 'herb',     val: '5',   cells: [[7, 0]] },
+  { id: 'C33', lv: 2, buff: 'herb',     val: '5',   cells: [[8, 1]] },
+  { id: 'C34', lv: 2, buff: 'gather',   val: '5',   cells: [[7, 1]] },
+  { id: 'C35', lv: 2, buff: 'gather',   val: '10',  cells: [[8, 2]] },
+  { id: 'C36', lv: 2, buff: 'gather',   val: '5',   cells: [[8, 5]] },
+  { id: 'C37', lv: 2, buff: 'herb',     val: '5',   cells: [[8, 6]] },
+  { id: 'C38', lv: 2, buff: 'gather',   val: '5',   cells: [[8, 7]] },
+  { id: 'C39', lv: 2, buff: 'gather',   val: '5',   cells: [[7, 7]] },
+  { id: 'C40', lv: 2, buff: 'herb',     val: '5',   cells: [[6, 7]] },
+  { id: 'C41', lv: 2, buff: 'gather',   val: '5',   cells: [[5, 7]] },
+  { id: 'C42', lv: 2, buff: 'herb',     val: '5',   cells: [[3, 7]] },
+  { id: 'C43', lv: 2, buff: 'herb',     val: '5',   cells: [[2, 7]] },
+  { id: 'C44', lv: 2, buff: 'herb',     val: '5',   cells: [[1, 7]] },
+  { id: 'C45', lv: 2, buff: 'gather',   val: '5',   cells: [[0, 6], [1, 6]] },
+  { id: 'C46', lv: 2, buff: 'herb',     val: '5',   cells: [[1, 5]] },
+  { id: 'C47', lv: 2, buff: 'herb',     val: '5',   cells: [[1, 2]] },
+  { id: 'C48', lv: 2, buff: 'herb',     val: '5',   cells: [[2, 1]] },
 
-  // Lower-Mid Ring
-  { id: 'T43', lv: 1, buff: 'grain',    val: '5',   x: 0,   y: 390, w: 105, h: 130 },
-  { id: 'T44', lv: 2, buff: 'herb',     val: '5',   x: 105, y: 435, w: 95,  h: 85 },
-  { id: 'T45', lv: 3, buff: 'timber',   val: '10%', x: 200, y: 440, w: 68,  h: 120 },
-  { id: 'T46', lv: 4, buff: 'gather',   val: '15%', x: 268, y: 505, w: 105, h: 75 },
-  { id: 'T47', lv: 6, buff: 'research', val: '20',  x: 460, y: 510, w: 175, h: 105 },
-  { id: 'T48', lv: 5, buff: 'grain',    val: '20',  x: 635, y: 445, w: 145, h: 90 },
-  { id: 'T49', lv: 3, buff: 'herb',     val: '10%', x: 780, y: 455, w: 135, h: 75 },
-  { id: 'T50', lv: 1, buff: 'timber',   val: '5',   x: 915, y: 495, w: 105, h: 110 },
-
-  // Lower Core Ring
-  { id: 'T51', lv: 1, buff: 'timber',   val: '5',   x: 0,   y: 520, w: 80,  h: 115 },
-  { id: 'T52', lv: 1, buff: 'grain',    val: '5',   x: 80,  y: 520, w: 105, h: 75 },
-  { id: 'T53', lv: 2, buff: 'gather',   val: '5',   x: 35,  y: 595, w: 175, h: 85 },
-  { id: 'T54', lv: 2, buff: 'herb',     val: '5',   x: 210, y: 560, w: 120, h: 85 },
-  { id: 'T55', lv: 5, buff: 'timber',   val: '20',  x: 330, y: 580, w: 115, h: 70 },
-  { id: 'T56', lv: 4, buff: 'gather',   val: '15%', x: 445, y: 615, w: 85,  h: 65 },
-  { id: 'T57', lv: 4, buff: 'grain',    val: '15',  x: 530, y: 615, w: 115, h: 65 },
-  { id: 'T58', lv: 4, buff: 'timber',   val: '15%', x: 645, y: 535, w: 155, h: 75 },
-  { id: 'T59', lv: 2, buff: 'gather',   val: '5',   x: 800, y: 530, w: 115, h: 80 },
-
-  // Bottom-Mid Band
-  { id: 'T60', lv: 1, buff: 'timber',   val: '5',   x: 0,   y: 635, w: 98,  h: 145 },
-  { id: 'T61', lv: 1, buff: 'timber',   val: '5',   x: 98,  y: 680, w: 112, h: 100 },
-  { id: 'T62', lv: 2, buff: 'herb',     val: '5',   x: 210, y: 645, w: 85,  h: 115 },
-  { id: 'T63', lv: 3, buff: 'timber',   val: '10',  x: 295, y: 650, w: 85,  h: 95 },
-  { id: 'T64', lv: 3, buff: 'herb',     val: '10%', x: 380, y: 650, w: 75,  h: 95 },
-  { id: 'T65', lv: 3, buff: 'grain',    val: '5',   x: 455, y: 680, w: 115, h: 65 },
-  { id: 'T66', lv: 2, buff: 'gather',   val: '5',   x: 570, y: 680, w: 110, h: 75 },
-  { id: 'T67', lv: 3, buff: 'grain',    val: '10%', x: 645, y: 610, w: 165, h: 60 },
-  { id: 'T68', lv: 2, buff: 'herb',     val: '5',   x: 680, y: 670, w: 130, h: 75 },
-  { id: 'T69', lv: 2, buff: 'herb',     val: '5',   x: 810, y: 610, w: 110, h: 65 },
-  { id: 'T70', lv: 1, buff: 'grain',    val: '5',   x: 920, y: 605, w: 100, h: 105 },
-
-  // Bottom Perimeter Band
-  { id: 'T71', lv: 1, buff: 'grain',    val: '5',   x: 0,   y: 780, w: 95,  h: 120 },
-  { id: 'T72', lv: 2, buff: 'herb',     val: '5',   x: 95,  y: 780, w: 145, h: 75 },
-  { id: 'T73', lv: 1, buff: 'timber',   val: '5',   x: 175, y: 855, w: 130, h: 45 },
-  { id: 'T74', lv: 1, buff: 'grain',    val: '5',   x: 240, y: 760, w: 95,  h: 95 },
-  { id: 'T75', lv: 2, buff: 'herb',     val: '5',   x: 335, y: 745, w: 110, h: 65 },
-  { id: 'T76', lv: 1, buff: 'grain',    val: '5',   x: 305, y: 810, w: 135, h: 90 },
-  { id: 'T77', lv: 1, buff: 'timber',   val: '5',   x: 445, y: 745, w: 105, h: 75 },
-  { id: 'T78', lv: 1, buff: 'timber',   val: '5',   x: 440, y: 820, w: 115, h: 80 },
-  { id: 'T79', lv: 1, buff: 'grain',    val: '5',   x: 550, y: 755, w: 130, h: 65 },
-  { id: 'T80', lv: 1, buff: 'grain',    val: '5',   x: 555, y: 820, w: 125, h: 80 },
-  { id: 'T81', lv: 2, buff: 'gather',   val: '5',   x: 680, y: 745, w: 130, h: 75 },
-  { id: 'T82', lv: 1, buff: 'timber',   val: '5',   x: 680, y: 820, w: 130, h: 80 },
-  { id: 'T83', lv: 1, buff: 'grain',    val: '5',   x: 810, y: 675, w: 110, h: 85 },
-  { id: 'T84', lv: 2, buff: 'gather',   val: '5',   x: 810, y: 760, w: 110, h: 65 },
-  { id: 'T85', lv: 1, buff: 'grain',    val: '5',   x: 810, y: 825, w: 120, h: 75 },
-  { id: 'T86', lv: 1, buff: 'grain',    val: '5',   x: 920, y: 710, w: 100, h: 85 },
+  // --- LEVEL 1 (38 outer-ring cities) ---
+  { id: 'C49', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 0]] },
+  { id: 'C50', lv: 1, buff: 'grain',    val: '5',   cells: [[1, 0]] },
+  { id: 'C51', lv: 1, buff: 'timber',   val: '5',   cells: [[2, 0]] },
+  { id: 'C52', lv: 1, buff: 'grain',    val: '5',   cells: [[4, 0]] },
+  { id: 'C53', lv: 1, buff: 'grain',    val: '5',   cells: [[6, 0]] },
+  { id: 'C54', lv: 1, buff: 'timber',   val: '5',   cells: [[8, 0]] },
+  { id: 'C55', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 0]] },
+  { id: 'C56', lv: 1, buff: 'timber',   val: '5',   cells: [[10, 0]] },
+  { id: 'C57', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 1], [10, 1]] },
+  { id: 'C58', lv: 1, buff: 'grain',    val: '5',   cells: [[10, 2]] },
+  { id: 'C59', lv: 1, buff: 'timber',   val: '5',   cells: [[9, 2]] },
+  { id: 'C60', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 3], [10, 3]] },
+  { id: 'C61', lv: 1, buff: 'timber',   val: '5',   cells: [[9, 4], [10, 4]] },
+  { id: 'C62', lv: 1, buff: 'timber',   val: '5',   cells: [[9, 5], [10, 5]] },
+  { id: 'C63', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 6]] },
+  { id: 'C64', lv: 1, buff: 'grain',    val: '5',   cells: [[10, 6]] },
+  { id: 'C65', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 7], [10, 7]] },
+  { id: 'C66', lv: 1, buff: 'timber',   val: '5',   cells: [[10, 8]] },
+  { id: 'C67', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 8]] },
+  { id: 'C68', lv: 1, buff: 'grain',    val: '5',   cells: [[8, 8]] },
+  { id: 'C69', lv: 1, buff: 'timber',   val: '5',   cells: [[7, 8]] },
+  { id: 'C70', lv: 1, buff: 'timber',   val: '5',   cells: [[6, 8]] },
+  { id: 'C71', lv: 1, buff: 'grain',    val: '5',   cells: [[5, 8]] },
+  { id: 'C72', lv: 1, buff: 'timber',   val: '5',   cells: [[4, 8]] },
+  { id: 'C73', lv: 1, buff: 'grain',    val: '5',   cells: [[3, 8]] },
+  { id: 'C74', lv: 1, buff: 'timber',   val: '5',   cells: [[2, 8]] },
+  { id: 'C75', lv: 1, buff: 'grain',    val: '5',   cells: [[1, 8]] },
+  { id: 'C76', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 8]] },
+  { id: 'C77', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 7]] },
+  { id: 'C78', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 5]] },
+  { id: 'C79', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 4]] },
+  { id: 'C80', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 3]] },
+  { id: 'C81', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 2]] },
+  { id: 'C82', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 1]] },
+  { id: 'C83', lv: 1, buff: 'grain',    val: '5',   cells: [[2, 1]] },
+  { id: 'C84', lv: 1, buff: 'timber',   val: '5',   cells: [[3, 1]] },
+  { id: 'C85', lv: 1, buff: 'timber',   val: '5',   cells: [[5, 6]] },
+  { id: 'C86', lv: 1, buff: 'grain',    val: '5',   cells: [[6, 7]] },
 ];
+
+// Deduplicate cell assignment on the 11x9 grid (98 playable cells + [4,4] Royal City = 99 cells)
+// Ensures 100% seamless interlocking polygons with zero overlap and zero gaps
+const GRID_CITIES: RawCityDef[] = (() => {
+  const claimed = new Set<string>(['4,4']); // [4,4] is Royal City
+  const result: RawCityDef[] = [];
+
+  for (const city of RAW_CITIES) {
+    const validCells = city.cells.filter(([c, r]) => {
+      const k = `${c},${r}`;
+      if (claimed.has(k)) return false;
+      claimed.add(k);
+      return true;
+    });
+    if (validCells.length > 0) {
+      result.push({ ...city, cells: validCells });
+    }
+  }
+
+  // Fill any remaining unclaimed grid cell into its nearest Lv.1 neighbor so there are 0 gaps
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 11; c++) {
+      const k = `${c},${r}`;
+      if (claimed.has(k)) continue;
+      let bestCity = result[result.length - 1];
+      let bestDist = Infinity;
+      for (const rc of result) {
+        if (rc.lv !== 1) continue;
+        for (const [cc, rr] of rc.cells) {
+          const d = Math.abs(cc - c) + Math.abs(rr - r);
+          if (d < bestDist) {
+            bestDist = d;
+            bestCity = rc;
+          }
+        }
+      }
+      bestCity.cells.push([c, r]);
+      claimed.add(k);
+    }
+  }
+
+  return result;
+})();
+
+// Trace the exact exterior boundary loop of a set of grid cells into a clean SVG polygon
+function buildOuterPolygon(cells: [number, number][]): {
+  polygonPoints: string;
+  cx: number;
+  cy: number;
+} {
+  const cellSet = new Set(cells.map(([c, r]) => `${c},${r}`));
+  const edges: { x1: number; y1: number; x2: number; y2: number }[] = [];
+
+  for (const [c, r] of cells) {
+    // Top edge
+    if (!cellSet.has(`${c},${r - 1}`)) edges.push({ x1: c, y1: r, x2: c + 1, y2: r });
+    // Right edge
+    if (!cellSet.has(`${c + 1},${r}`)) edges.push({ x1: c + 1, y1: r, x2: c + 1, y2: r + 1 });
+    // Bottom edge
+    if (!cellSet.has(`${c},${r + 1}`)) edges.push({ x1: c + 1, y1: r + 1, x2: c, y2: r + 1 });
+    // Left edge
+    if (!cellSet.has(`${c - 1},${r}`)) edges.push({ x1: c, y1: r + 1, x2: c, y2: r });
+  }
+
+  // Order boundary vertices clockwise
+  const nextMap = new Map<string, { x: number; y: number }[]>();
+  for (const e of edges) {
+    const key = `${e.x1},${e.y1}`;
+    const list = nextMap.get(key) || [];
+    list.push({ x: e.x2, y: e.y2 });
+    nextMap.set(key, list);
+  }
+
+  const start = edges[0];
+  const ordered: { x: number; y: number }[] = [{ x: start.x1, y: start.y1 }];
+  let curr = { x: start.x2, y: start.y2 };
+  const visitedEdges = new Set<string>([`${start.x1},${start.y1}->${start.x2},${start.y2}`]);
+
+  while (!(curr.x === start.x1 && curr.y === start.y1)) {
+    ordered.push(curr);
+    const candidates = nextMap.get(`${curr.x},${curr.y}`) || [];
+    const nextPt = candidates.find(
+      (pt) => !visitedEdges.has(`${curr.x},${curr.y}->${pt.x},${pt.y}`)
+    );
+    if (!nextPt) break;
+    visitedEdges.add(`${curr.x},${curr.y}->${nextPt.x},${nextPt.y}`);
+    curr = nextPt;
+  }
+
+  const polygonPoints = ordered
+    .map(
+      (pt) =>
+        `${(MAP_OFFSET_X + pt.x * CELL_W).toFixed(1)},${(
+          MAP_OFFSET_Y +
+          pt.y * CELL_H
+        ).toFixed(1)}`
+    )
+    .join(' ');
+
+  // Centroid of occupied cells
+  const avgC = cells.reduce((s, [c]) => s + c + 0.5, 0) / cells.length;
+  const avgR = cells.reduce((s, [, r]) => s + r + 0.5, 0) / cells.length;
+
+  return {
+    polygonPoints,
+    cx: MAP_OFFSET_X + avgC * CELL_W,
+    cy: MAP_OFFSET_Y + avgR * CELL_H,
+  };
+}
+
+const COMPUTED_TILES: ComputedTile[] = GRID_CITIES.map((city) => ({
+  ...city,
+  ...buildOuterPolygon(city.cells),
+}));
 
 const DEFAULT_COLORS = [
   '#f43f5e', '#38bdf8', '#c084fc', '#34d399', '#fb923c',
@@ -184,25 +302,19 @@ const NAP_OFFICIAL_QUOTAS: QuotaRow[] = [
   { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 4 }, // Rank 15 (4)
 ];
 
-// Check if two rectangles touch along a border edge (or slight overlap/gap tolerance <= 6px)
-function areTilesTouching(a: MapTile, b: MapTile): boolean {
+// Exact orthogonal grid-cell adjacency check (|dc| + |dr| === 1)
+function areCitiesAdjacent(a: ComputedTile, b: ComputedTile): boolean {
   if (a.id === b.id) return false;
-  const tol = 6;
-  const ax1 = a.x, ay1 = a.y, ax2 = a.x + a.w, ay2 = a.y + a.h;
-  const bx1 = b.x, by1 = b.y, bx2 = b.x + b.w, by2 = b.y + b.h;
-
-  const horizontalTouch =
-    Math.abs(ax2 - bx1) <= tol || Math.abs(bx2 - ax1) <= tol;
-  const verticalOverlap = Math.min(ay2, by2) - Math.max(ay1, by1) > 8;
-
-  const verticalTouch =
-    Math.abs(ay2 - by1) <= tol || Math.abs(by2 - ay1) <= tol;
-  const horizontalOverlap = Math.min(ax2, bx2) - Math.max(ax1, bx1) > 8;
-
-  return (horizontalTouch && verticalOverlap) || (verticalTouch && horizontalOverlap);
+  for (const [c1, r1] of a.cells) {
+    for (const [c2, r2] of b.cells) {
+      if (Math.abs(c1 - c2) + Math.abs(r1 - r2) === 1) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
-// Check if a set of tiles assigned to an alliance forms a single connected component
 function isClusterContiguous(
   tileIds: string[],
   adjMap: Record<string, Set<string>>
@@ -269,17 +381,17 @@ export default function CityDistributorPage() {
     setTimeout(() => setToast(null), 2800);
   };
 
-  // Precompute border adjacency graph for all 86 tiles
+  // Precompute exact cell-to-cell adjacency graph
   const adjacencyMap = useMemo(() => {
     const map: Record<string, Set<string>> = {};
-    MAP_TILES.forEach((t) => {
+    COMPUTED_TILES.forEach((t) => {
       map[t.id] = new Set();
     });
-    for (let i = 0; i < MAP_TILES.length; i++) {
-      for (let j = i + 1; j < MAP_TILES.length; j++) {
-        if (areTilesTouching(MAP_TILES[i], MAP_TILES[j])) {
-          map[MAP_TILES[i].id].add(MAP_TILES[j].id);
-          map[MAP_TILES[j].id].add(MAP_TILES[i].id);
+    for (let i = 0; i < COMPUTED_TILES.length; i++) {
+      for (let j = i + 1; j < COMPUTED_TILES.length; j++) {
+        if (areCitiesAdjacent(COMPUTED_TILES[i], COMPUTED_TILES[j])) {
+          map[COMPUTED_TILES[i].id].add(COMPUTED_TILES[j].id);
+          map[COMPUTED_TILES[j].id].add(COMPUTED_TILES[i].id);
         }
       }
     }
@@ -289,7 +401,7 @@ export default function CityDistributorPage() {
   // Available vs Requested inventory counts
   const inventoryStats = useMemo(() => {
     const avail: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
-    MAP_TILES.forEach((t) => avail[t.lv]++);
+    COMPUTED_TILES.forEach((t) => avail[t.lv]++);
 
     const req: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
     quotas.forEach((q) => {
@@ -362,7 +474,6 @@ export default function CityDistributorPage() {
       setQuotas(NAP_OFFICIAL_QUOTAS.map((r) => ({ ...r })));
       triggerToast('Applied Official NAP Cities of Realm table (6/4 split)');
     } else if (type === 'sixFlat') {
-      // 6 cities each for ranks 1-14 (84 cities)
       setQuotas(
         Array.from({ length: 15 }, (_, idx) => {
           if (idx < 3) return { 6: 1, 5: 1, 4: 2, 3: 2, 2: 0, 1: 0 };
@@ -384,12 +495,12 @@ export default function CityDistributorPage() {
   // Adjacency-First Contiguous Cluster Auto-Distributor (enforces 6-city max per alliance)
   const handleAutoDistribute = () => {
     const nextAssignments: Record<string, Assignment> = {};
-    const assignedByRank: MapTile[][] = Array.from({ length: 15 }, () => []);
+    const assignedByRank: ComputedTile[][] = Array.from({ length: 15 }, () => []);
 
     // 1. Preserve locked assignments (up to 6-city limit)
     Object.entries(assignments).forEach(([id, data]) => {
       if (!data.locked) return;
-      const tile = MAP_TILES.find((t) => t.id === id);
+      const tile = COMPUTED_TILES.find((t) => t.id === id);
       if (tile && assignedByRank[data.rank - 1].length < MAX_CITIES_PER_ALLIANCE) {
         nextAssignments[id] = { ...data };
         assignedByRank[data.rank - 1].push(tile);
@@ -399,12 +510,10 @@ export default function CityDistributorPage() {
     // 2. Build remaining quotas capped at MAX_CITIES_PER_ALLIANCE (6) per alliance
     const rem = quotas.map((q, rIdx) => {
       const row = { ...q };
-      // Subtract locked tiles first
       assignedByRank[rIdx].forEach((t) => {
         if (row[t.lv] > 0) row[t.lv]--;
       });
 
-      // Enforce hard 6-city game cap
       let allowedMore = Math.max(0, MAX_CITIES_PER_ALLIANCE - assignedByRank[rIdx].length);
       for (const lv of [6, 5, 4, 3, 2, 1] as const) {
         if (row[lv] > allowedMore) {
@@ -415,19 +524,19 @@ export default function CityDistributorPage() {
       return row;
     });
 
-    const dist = (a: MapTile, b: MapTile) =>
-      Math.hypot(a.x + a.w / 2 - (b.x + b.w / 2), a.y + a.h / 2 - (b.y + b.h / 2));
-
-    const royalCenter = { x: 455, y: 450 };
+    const dist = (a: ComputedTile, b: ComputedTile) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+    const royalCenter = {
+      x: MAP_OFFSET_X + 4.5 * CELL_W,
+      y: MAP_OFFSET_Y + 4.5 * CELL_H,
+    };
 
     // 3. Assign from highest level (Lv 6) outward to lowest level (Lv 1)
     for (const lv of [6, 5, 4, 3, 2, 1] as const) {
-      const pool = MAP_TILES.filter((t) => t.lv === lv && !nextAssignments[t.id]);
+      const pool = COMPUTED_TILES.filter((t) => t.lv === lv && !nextAssignments[t.id]);
 
-      // Sort pool radially around Royal City so clusters expand outward in clean wedges
       pool.sort((a, b) => {
-        const angA = Math.atan2(a.y + a.h / 2 - royalCenter.y, a.x + a.w / 2 - royalCenter.x);
-        const angB = Math.atan2(b.y + b.h / 2 - royalCenter.y, b.x + b.w / 2 - royalCenter.x);
+        const angA = Math.atan2(a.cy - royalCenter.y, a.cx - royalCenter.x);
+        const angB = Math.atan2(b.cy - royalCenter.y, b.cx - royalCenter.x);
         return angA - angB;
       });
 
@@ -441,7 +550,6 @@ export default function CityDistributorPage() {
           const ownTiles = assignedByRank[r];
 
           if (ownTiles.length > 0) {
-            // Priority A: Candidate physically shares a border with one of this alliance's tiles
             const touchingIndices: number[] = [];
             pool.forEach((cand, idx) => {
               const touchesOwn = ownTiles.some((ot) => adjacencyMap[ot.id]?.has(cand.id));
@@ -449,28 +557,23 @@ export default function CityDistributorPage() {
             });
 
             if (touchingIndices.length > 0) {
-              // Among touching tiles, pick the one closest to the alliance's cluster centroid
-              // AND that has the most available neighbors of lower levels for future chaining
-              const cx = ownTiles.reduce((s, t) => s + t.x + t.w / 2, 0) / ownTiles.length;
-              const cy = ownTiles.reduce((s, t) => s + t.y + t.h / 2, 0) / ownTiles.length;
+              const cx = ownTiles.reduce((s, t) => s + t.cx, 0) / ownTiles.length;
+              const cy = ownTiles.reduce((s, t) => s + t.cy, 0) / ownTiles.length;
 
               let bestScore = Infinity;
               touchingIndices.forEach((idx) => {
                 const cand = pool[idx];
-                const dCentroid = Math.hypot(cand.x + cand.w / 2 - cx, cand.y + cand.h / 2 - cy);
-                // Prefer tiles touching multiple own tiles to form tight blocks
+                const dCentroid = Math.hypot(cand.cx - cx, cand.cy - cy);
                 const touchCount = ownTiles.filter((ot) =>
                   adjacencyMap[ot.id]?.has(cand.id)
                 ).length;
-                const score = dCentroid - touchCount * 35;
+                const score = dCentroid - touchCount * 40;
                 if (score < bestScore) {
                   bestScore = score;
                   chosenIdx = idx;
                 }
               });
             } else {
-              // Priority B (Fallback when no direct border tile of this level exists):
-              // Pick closest unassigned tile of this level to keep cluster as tight as possible
               let bestDist = Infinity;
               pool.forEach((cand, idx) => {
                 const minD = Math.min(...ownTiles.map((ot) => dist(cand, ot)));
@@ -481,7 +584,6 @@ export default function CityDistributorPage() {
               });
             }
           } else {
-            // Seeding an alliance's first city: maximize spacing from already-seeded alliances
             const allSeeded = assignedByRank.flat();
             if (allSeeded.length > 0) {
               let bestSpread = -1;
@@ -529,7 +631,7 @@ export default function CityDistributorPage() {
       '',
     ];
     alliances.forEach((a) => {
-      const owned = MAP_TILES.filter((t) => assignments[t.id]?.rank === a.rank).sort(
+      const owned = COMPUTED_TILES.filter((t) => assignments[t.id]?.rank === a.rank).sort(
         (x, y) => y.lv - x.lv
       );
       if (!owned.length) return;
@@ -615,8 +717,20 @@ export default function CityDistributorPage() {
   };
 
   const selectedTile = selectedTileId
-    ? MAP_TILES.find((t) => t.id === selectedTileId) || null
+    ? COMPUTED_TILES.find((t) => t.id === selectedTileId) || null
     : null;
+
+  // Royal City center at grid cell [4,4]
+  const royalCx = MAP_OFFSET_X + 4.5 * CELL_W;
+  const royalCy = MAP_OFFSET_Y + 4.5 * CELL_H;
+  const royalHexPoints = [
+    `${royalCx},${royalCy - 56}`,
+    `${royalCx + 50},${royalCy - 28}`,
+    `${royalCx + 50},${royalCy + 28}`,
+    `${royalCx},${royalCy + 56}`,
+    `${royalCx - 50},${royalCy + 28}`,
+    `${royalCx - 50},${royalCy - 28}`,
+  ].join(' ');
 
   return (
     <div className="min-h-screen bg-[#220d1c] text-white">
@@ -638,7 +752,7 @@ export default function CityDistributorPage() {
                 Royal City Territory &amp; City Distributor
               </h1>
               <p className="text-xs text-pink-200/65">
-                Contiguous Touching-Border Assignment &bull; 86 Realm Cities
+                Exact 11&times;9 Interlocking Realm Grid &bull; {COMPUTED_TILES.length} Cities
               </p>
             </div>
           </div>
@@ -964,24 +1078,22 @@ export default function CityDistributorPage() {
                     dy="0"
                     stdDeviation="6"
                     floodColor="#f5b942"
-                    floodOpacity="0.6"
+                    floodOpacity="0.65"
                   />
                 </filter>
               </defs>
 
               <rect x="0" y="0" width="1280" height="900" fill="#180914" />
 
-              {MAP_TILES.map((tile) => {
+              {COMPUTED_TILES.map((tile) => {
                 const assigned = assignments[tile.id];
                 const alliance = assigned ? alliances[assigned.rank - 1] : null;
                 const baseColor = LEVEL_COLORS[tile.lv];
-                const cx = tile.x + tile.w / 2;
-                const cy = tile.y + tile.h / 2;
                 const buffInfo = BUFF_META[tile.buff];
                 const iconText = `${showIcons ? buffInfo.icon : ''} ${
                   showVals ? tile.val : ''
                 }`.trim();
-                const pillW = Math.min(tile.w - 8, 64);
+                const pillW = 60;
 
                 return (
                   <g
@@ -989,32 +1101,33 @@ export default function CityDistributorPage() {
                     onClick={() => openModal(tile.id)}
                     className="cursor-pointer transition-opacity hover:opacity-90"
                   >
-                    <rect
-                      x={tile.x}
-                      y={tile.y}
-                      width={tile.w}
-                      height={tile.h}
+                    {/* Base Level Territory Polygon */}
+                    <polygon
+                      points={tile.polygonPoints}
                       fill={baseColor}
-                      stroke="#1a0915"
-                      strokeWidth="2.2"
+                      stroke="#140610"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
                     />
 
+                    {/* Assigned Alliance Color Overlay */}
                     {showTags && alliance && (
-                      <rect
-                        x={tile.x + 2}
-                        y={tile.y + 2}
-                        width={tile.w - 4}
-                        height={tile.h - 4}
+                      <polygon
+                        points={tile.polygonPoints}
                         fill={alliance.color}
-                        fillOpacity="0.34"
+                        fillOpacity="0.36"
+                        stroke={alliance.color}
+                        strokeWidth="2"
+                        strokeLinejoin="round"
                         pointerEvents="none"
                       />
                     )}
 
+                    {/* Buff Symbol & Value */}
                     {(showIcons || showVals) && (
                       <text
-                        x={cx}
-                        y={cy + (showTags && alliance ? -9 : 5)}
+                        x={tile.cx}
+                        y={tile.cy + (showTags && alliance ? -10 : 5)}
                         textAnchor="middle"
                         fill="#ffffff"
                         fontSize="14"
@@ -1028,23 +1141,24 @@ export default function CityDistributorPage() {
                       </text>
                     )}
 
+                    {/* Assigned Alliance Tag Pill */}
                     {showTags && alliance && (
                       <>
                         <rect
-                          x={cx - pillW / 2}
-                          y={cy + 3}
+                          x={tile.cx - pillW / 2}
+                          y={tile.cy + 3}
                           width={pillW}
                           height="19"
                           rx="4"
                           fill="#180814"
-                          fillOpacity="0.9"
+                          fillOpacity="0.92"
                           stroke={alliance.color}
                           strokeWidth="1.5"
                           pointerEvents="none"
                         />
                         <text
-                          x={cx}
-                          y={cy + 16}
+                          x={tile.cx}
+                          y={tile.cy + 16}
                           textAnchor="middle"
                           fill="#ffffff"
                           fontSize="11"
@@ -1057,12 +1171,14 @@ export default function CityDistributorPage() {
                       </>
                     )}
 
+                    {/* Optional Tile ID */}
                     {showIds && (
                       <text
-                        x={tile.x + 6}
-                        y={tile.y + 13}
+                        x={tile.cx}
+                        y={tile.cy - 24}
+                        textAnchor="middle"
                         fill="#ffffff"
-                        fillOpacity="0.75"
+                        fillOpacity="0.8"
                         fontSize="9"
                         fontWeight="700"
                         pointerEvents="none"
@@ -1074,33 +1190,33 @@ export default function CityDistributorPage() {
                 );
               })}
 
-              {/* Central Royal City Hexagon */}
+              {/* Central Royal City Hexagon on Grid Cell [4,4] */}
               <g filter="url(#royalGlow)">
                 <polygon
-                  points="455,392 515,426 515,494 455,528 395,494 395,426"
+                  points={royalHexPoints}
                   fill="#194475"
                   stroke="#f5b942"
                   strokeWidth="4"
                 />
-                <text x="455" y="446" textAnchor="middle" fontSize="24">
+                <text x={royalCx} y={royalCy - 14} textAnchor="middle" fontSize="22">
                   👑
                 </text>
                 <text
-                  x="455"
-                  y="472"
+                  x={royalCx}
+                  y={royalCy + 11}
                   textAnchor="middle"
                   fill="#ffffff"
-                  fontSize="16"
+                  fontSize="15"
                   fontWeight="800"
                 >
                   Royal
                 </text>
                 <text
-                  x="455"
-                  y="490"
+                  x={royalCx}
+                  y={royalCy + 28}
                   textAnchor="middle"
                   fill="#ffffff"
-                  fontSize="16"
+                  fontSize="15"
                   fontWeight="800"
                 >
                   City
@@ -1109,15 +1225,15 @@ export default function CityDistributorPage() {
 
               {/* Right Legend Sidebar */}
               <rect
-                x="1020"
+                x="1024"
                 y="0"
-                width="260"
+                width="256"
                 height="900"
                 fill="#1d0b18"
                 stroke="#4a1d3d"
                 strokeWidth="2"
               />
-              <text x="1045" y="42" fill="#ffffff" fontSize="21" fontWeight="800">
+              <text x="1046" y="42" fill="#ffffff" fontSize="21" fontWeight="800">
                 LEGEND:
               </text>
 
@@ -1126,7 +1242,7 @@ export default function CityDistributorPage() {
                 return (
                   <g key={lv}>
                     <rect
-                      x="1045"
+                      x="1046"
                       y={ly}
                       width="210"
                       height="36"
@@ -1137,7 +1253,7 @@ export default function CityDistributorPage() {
                       strokeWidth="1.5"
                     />
                     <text
-                      x="1150"
+                      x="1151"
                       y={ly + 24}
                       textAnchor="middle"
                       fill="#ffffff"
@@ -1150,7 +1266,7 @@ export default function CityDistributorPage() {
                 );
               })}
 
-              <text x="1045" y="392" fill="#ffffff" fontSize="16" fontWeight="800">
+              <text x="1046" y="392" fill="#ffffff" fontSize="16" fontWeight="800">
                 BUFF SYMBOLS:
               </text>
 
@@ -1167,20 +1283,20 @@ export default function CityDistributorPage() {
                 const by = 428 + i * 46;
                 return (
                   <g key={b.label}>
-                    <text x="1055" y={by} fontSize="20">
+                    <text x="1056" y={by} fontSize="20">
                       {b.icon}
                     </text>
-                    <text x="1092" y={by - 2} fill="#fce7f3" fontSize="15" fontWeight="600">
+                    <text x="1093" y={by - 2} fill="#fce7f3" fontSize="15" fontWeight="600">
                       {b.label}
                     </text>
                   </g>
                 );
               })}
 
-              <text x="1045" y="845" fill="#f9a8d4" fontSize="13" fontWeight="700">
+              <text x="1046" y="845" fill="#f9a8d4" fontSize="13" fontWeight="700">
                 Nevermore&apos;s 335 Watch
               </text>
-              <text x="1045" y="872" fill="#ffffff" fontSize="16" fontWeight="800">
+              <text x="1046" y="872" fill="#ffffff" fontSize="16" fontWeight="800">
                 By AllMightP
               </text>
             </svg>
