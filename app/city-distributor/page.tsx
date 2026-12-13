@@ -142,6 +142,7 @@ const REALM_CITIES: CityTile[] = [
   { id: 'C84', lv: 1, buff: 'grain', val: '5', cx: 622.4, cy: 862.5, points: '538.5,829.6 539.5,846.8 567.4,847.4 569.9,849.4 569.9,899.5 681.3,899.5 680.3,830.2', adj: ["C72", "C73", "C83", "C85"] },
   { id: 'C85', lv: 1, buff: 'timber', val: '5', cx: 747.3, cy: 863.5, points: '818.2,846.3 798.2,844.8 796.7,828.1 794.7,826.0 701.3,826.0 697.3,829.6 682.3,830.2 681.8,899.5 818.2,899.5', adj: ["C73", "C74", "C75", "C84", "C86"] },
   { id: 'C86', lv: 1, buff: 'grain', val: '5', cx: 888.1, cy: 864.6, points: '818.7,846.3 818.7,899.5 967.1,899.5 966.6,879.2 948.1,877.6 945.6,875.0 944.6,825.5 852.7,825.5 850.7,827.6 849.7,844.8', adj: ["C75", "C81", "C85"] },
+];
 
 const DEFAULT_COLORS = [
   '#f43f5e', '#38bdf8', '#c084fc', '#34d399', '#fb923c',
@@ -948,7 +949,7 @@ export default function CityDistributorPage() {
                       points={tile.points}
                       fill={baseColor}
                       stroke="#140610"
-                      strokeWidth="2.4"
+                      strokeWidth="1.6"
                       strokeLinejoin="round"
                     />
 
@@ -959,7 +960,7 @@ export default function CityDistributorPage() {
                         fill={alliance.color}
                         fillOpacity="0.38"
                         stroke={alliance.color}
-                        strokeWidth="2"
+                        strokeWidth="1.8"
                         strokeLinejoin="round"
                         pointerEvents="none"
                       />
