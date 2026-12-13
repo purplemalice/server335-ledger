@@ -10,15 +10,27 @@ type FollowUp = {
   reason: string;
   status: string;
   officer_note: string;
+  snooze_until?: string | null;
   updated_at: string;
 };
 
+type TabKey = "open" | "check_back" | "warned" | "excused" | "resolved";
+
+const TABS: Array<{ key: TabKey; label: string }> = [
+  { key: "open", label: "Needs Attention" },
+  { key: "check_back", label: "Check Back (1w)" },
+  { key: "warned", label: "Warned" },
+  { key: "excused", label: "Excused" },
+  { key: "resolved", label: "Results / Resolved" },
+];
+
 export default function DeskFollowUpPage() {
   const [items, setItems] = useState<FollowUp[]>([]);
-  const [filter, setFilter] = useState<"active" | "resolved">("active");
+  const [filter, setFilter] = useState<TabKey>("open");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
+  const [scanningDuel, setScanningDuel] = useState(false);
 
   async function loadFollowUps() {
     setLoading(true);
@@ -56,7 +68,38 @@ export default function DeskFollowUpPage() {
     }
   }
 
-  async function updateItem(item: FollowUp, nextStatus: string, nextNote: string) {
+  async function runDuelScan() {
+    setScanningDuel(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/desk/followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "scan-duel-18m" }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setStatusMsg(`✅ ${data.message}`);
+        loadFollowUps();
+      } else {
+        setStatusMsg(`❌ ${data.error}`);
+      }
+    } finally {
+      setScanningDuel(false);
+    }
+  }
+
+  async function updateItem(
+    item: FollowUp,
+    nextStatus: string,
+    nextNote: string,
+    snoozeDays?: number
+  ) {
+    const snoozeUntil =
+      snoozeDays && snoozeDays > 0
+        ? new Date(Date.now() + snoozeDays * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+
     const res = await fetch("/api/desk/followups", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -65,20 +108,50 @@ export default function DeskFollowUpPage() {
         reason: item.reason,
         status: nextStatus,
         officer_note: nextNote,
+        snooze_until: snoozeUntil,
       }),
     });
     const data = await res.json();
     if (res.ok) {
-      setStatusMsg(`✅ Updated ${item.player_name} (${nextStatus})`);
+      setStatusMsg(
+        `✅ Updated ${item.player_name} (${
+          nextStatus === "check_back" ? "Check Back in 1 Week" : nextStatus
+        })`
+      );
       loadFollowUps();
     } else {
       setStatusMsg(`❌ ${data.error}`);
     }
   }
 
-  const visible = items.filter((i) =>
-    filter === "active" ? i.status !== "resolved" : i.status === "resolved"
-  );
+  // Determine effective bucket for each follow-up:
+  // If a "check_back" item's snooze_until date has passed, surface it back in "open" (Needs Attention)
+  function getEffectiveBucket(item: FollowUp): TabKey {
+    const st = (item.status || "open").toLowerCase();
+    if (st === "check_back") {
+      if (item.snooze_until && new Date(item.snooze_until).getTime() > Date.now()) {
+        return "check_back";
+      }
+      return "open";
+    }
+    if (st === "warned") return "warned";
+    if (st === "excused") return "excused";
+    if (st === "resolved") return "resolved";
+    return "open";
+  }
+
+  const counts: Record<TabKey, number> = {
+    open: 0,
+    check_back: 0,
+    warned: 0,
+    excused: 0,
+    resolved: 0,
+  };
+  for (const item of items) {
+    counts[getEffectiveBucket(item)]++;
+  }
+
+  const visible = items.filter((i) => getEffectiveBucket(i) === filter);
 
   return (
     <div className="space-y-5">
@@ -86,31 +159,50 @@ export default function DeskFollowUpPage() {
         <div>
           <h1 className="text-2xl font-serif font-bold">Follow-up Queue</h1>
           <p className="text-xs text-[#e4c7dc] mt-1">
-            Track inactive players, missed events, and officer warnings.
+            Track inactive players, &lt; 18M weekly duel baselines, and officer warnings.
           </p>
         </div>
 
-        <button
-          onClick={runAutoScan}
-          disabled={scanning}
-          className="px-3.5 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4] disabled:opacity-50 shrink-0"
-        >
-          {scanning ? "Scanning Roster..." : "Scan Inactive / 0 Donations"}
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button
+            onClick={runDuelScan}
+            disabled={scanningDuel || scanning}
+            className="px-3.5 py-2 rounded-lg bg-[#33142b] border border-[#f472b6] text-[#f9a8d4] font-bold text-xs hover:bg-[#471d3c] disabled:opacity-50"
+          >
+            {scanningDuel ? "Checking Duel..." : "Scan Duel < 18M"}
+          </button>
+          <button
+            onClick={runAutoScan}
+            disabled={scanning || scanningDuel}
+            className="px-3.5 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4] disabled:opacity-50"
+          >
+            {scanning ? "Scanning Roster..." : "Scan Inactive / 0 Donations"}
+          </button>
+        </div>
       </div>
 
-      <div className="flex gap-2">
-        {(["active", "resolved"] as const).map((tab) => (
+      {/* Sub-tabs: opens directly into "Needs Attention" (open) */}
+      <div className="flex flex-wrap gap-2">
+        {TABS.map((tab) => (
           <button
-            key={tab}
-            onClick={() => setFilter(tab)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize ${
-              filter === tab
+            key={tab.key}
+            onClick={() => setFilter(tab.key)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+              filter === tab.key
                 ? "bg-[#f472b6] text-[#180713]"
                 : "bg-[#33142b] text-[#e4c7dc] hover:bg-[#471d3c]"
             }`}
           >
-            {tab}
+            <span>{tab.label}</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                filter === tab.key
+                  ? "bg-[#180713]/20 text-[#180713]"
+                  : "bg-[#220d1c] text-[#f9a8d4]"
+              }`}
+            >
+              {counts[tab.key]}
+            </span>
           </button>
         ))}
       </div>
@@ -125,58 +217,102 @@ export default function DeskFollowUpPage() {
         <div className="text-xs text-[#e4c7dc]">Loading follow-ups...</div>
       ) : visible.length === 0 ? (
         <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] text-xs text-[#e4c7dc]">
-          No {filter} follow-ups right now.
+          No follow-ups in{" "}
+          <strong>{TABS.find((t) => t.key === filter)?.label}</strong> right now.
         </div>
       ) : (
         <div className="space-y-3">
-          {visible.map((item) => (
-            <div
-              key={item.id}
-              className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <Link
-                    href={`/?player=${item.player_id}`}
-                    className="font-bold text-sm text-white hover:text-[#f9a8d4] underline"
-                  >
-                    {item.player_name}
-                  </Link>
-                  <div className="text-xs text-[#e4c7dc] mt-0.5">Reason: {item.reason}</div>
+          {visible.map((item) => {
+            const effectiveStatus = getEffectiveBucket(item);
+            return (
+              <div
+                key={item.id}
+                className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <Link
+                        href={`/?player=${item.player_id}`}
+                        className="font-bold text-sm text-white hover:text-[#f9a8d4] underline"
+                      >
+                        {item.player_name}
+                      </Link>
+                      <Link
+                        href={`/desk/report-cards?player_id=${encodeURIComponent(
+                          item.player_id
+                        )}&player_name=${encodeURIComponent(item.player_name)}`}
+                        className="text-[11px] text-[#f9a8d4] hover:text-white underline"
+                      >
+                        + Report Card
+                      </Link>
+                    </div>
+                    <div className="text-xs text-[#e4c7dc] mt-0.5">
+                      Reason: {item.reason}
+                    </div>
+                    {effectiveStatus === "check_back" && item.snooze_until && (
+                      <div className="text-[11px] text-amber-300 mt-1">
+                        ⏰ Re-opens on{" "}
+                        {new Date(item.snooze_until).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#471d3c] text-[#f9a8d4] uppercase">
+                    {effectiveStatus === "check_back" ? "check back (1w)" : effectiveStatus}
+                  </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#471d3c] text-[#f9a8d4] uppercase">
-                  {item.status}
-                </span>
-              </div>
 
-              <div className="flex flex-wrap gap-2">
-                {["open", "warned", "excused", "resolved"].map((st) => (
+                <div className="flex flex-wrap gap-2">
+                  {(["open", "warned", "excused", "resolved"] as const).map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => {
+                        const note =
+                          window.prompt("Officer note:", item.officer_note || "") ??
+                          item.officer_note;
+                        updateItem(item, st, note);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize ${
+                        effectiveStatus === st
+                          ? "bg-[#f472b6] text-[#180713]"
+                          : "bg-[#220d1c] text-[#e4c7dc] hover:bg-[#471d3c]"
+                      }`}
+                    >
+                      Mark {st}
+                    </button>
+                  ))}
+
                   <button
-                    key={st}
                     onClick={() => {
                       const note =
-                        window.prompt("Officer note:", item.officer_note || "") ??
-                        item.officer_note;
-                      updateItem(item, st, note);
+                        window.prompt(
+                          "Note before 1-week check back:",
+                          item.officer_note || ""
+                        ) ?? item.officer_note;
+                      updateItem(item, "check_back", note, 7);
                     }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize ${
-                      item.status === st
-                        ? "bg-[#f472b6] text-[#180713]"
-                        : "bg-[#220d1c] text-[#e4c7dc] hover:bg-[#471d3c]"
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                      effectiveStatus === "check_back"
+                        ? "bg-amber-400 text-[#180713]"
+                        : "bg-[#220d1c] text-amber-300 border border-amber-500/40 hover:bg-[#471d3c]"
                     }`}
                   >
-                    Mark {st}
+                    ⏰ Check Back (1w)
                   </button>
-                ))}
-              </div>
-
-              {item.officer_note && (
-                <div className="text-xs text-[#f9a8d4] bg-[#220d1c] p-2.5 rounded-lg border border-[#5c274e]">
-                  Note: {item.officer_note}
                 </div>
-              )}
-            </div>
-          ))}
+
+                {item.officer_note && (
+                  <div className="text-xs text-[#f9a8d4] bg-[#220d1c] p-2.5 rounded-lg border border-[#5c274e]">
+                    Note: {item.officer_note}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
