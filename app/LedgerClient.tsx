@@ -791,7 +791,7 @@ export default function LedgerClient({
         >
           <CuteLighthouse className="w-9 h-9 shrink-0" />
           <div>
-            <div className="leading-none">The Sweetest Kingdom 335</div>
+            <div className="leading-none">Nevermore&apos;s 335 Watch</div>
             <div className="text-[11px] font-sans font-normal text-[#e4c7dc]">
               Event Ledger
             </div>
@@ -1047,7 +1047,7 @@ export default function LedgerClient({
             <PlagueDoctorMask className="w-14 h-14 shrink-0" />
             <div>
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">
-                The Sweetest Kingdom 335
+                Nevermore&apos;s 335 Watch
               </h1>
               <p className="text-xs sm:text-sm text-[#e4c7dc] font-sans mt-1">
                 kept by NODC &amp; Server 335 Officers · synced via LastAsylum.gg
