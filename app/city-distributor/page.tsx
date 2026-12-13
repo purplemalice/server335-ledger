@@ -515,7 +515,8 @@ export default function CityDistributorPage() {
       canvas.height = 900 * scale;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0);
       }
@@ -944,7 +945,7 @@ export default function CityDistributorPage() {
 
               <rect x="0" y="0" width="1280" height="900" fill="#180914" />
 
-              {REALM_CITIES.map((tile) => {
+{REALM_CITIES.map((tile) => {
                 const assigned = assignments[tile.id];
                 const alliance = assigned ? alliances[assigned.rank - 1] : null;
                 const baseColor = LEVEL_COLORS[tile.lv];
@@ -960,66 +961,47 @@ export default function CityDistributorPage() {
                     onClick={() => openModal(tile.id)}
                     className="cursor-pointer transition-opacity hover:opacity-90"
                   >
-                    {/* Exact In-Game Polygon Shape (Crisp Edges) */}
+                    {/* 1. Base Level Fill */}
                     <polygon
                       points={tile.points}
                       fill={baseColor}
-                      stroke="#140610"
-                      strokeWidth="1.5"
-                      strokeLinejoin="miter"
-                      strokeMiterlimit={2}
-                      shapeRendering="crispEdges"
+                      shapeRendering="geometricPrecision"
                     />
 
-                    {/* Assigned Alliance Color Overlay */}
+                    {/* 2. Assigned Alliance Tint Fill (No muddy colored border) */}
                     {showTags && alliance && (
                       <polygon
                         points={tile.points}
                         fill={alliance.color}
-                        fillOpacity="0.38"
-                        stroke={alliance.color}
-                        strokeWidth="1.8"
-                        strokeLinejoin="miter"
-                        strokeMiterlimit={2}
-                        shapeRendering="crispEdges"
+                        fillOpacity="0.42"
+                        shapeRendering="geometricPrecision"
                         pointerEvents="none"
                       />
                     )}
 
-                    {/* City Name */}
-                    {showNames && (
-                      <text
-                        x={tile.cx}
-                        y={tile.cy + (showTags && alliance ? -23 : -10)}
-                        textAnchor="middle"
-                        fill="#ffffff"
-                        fontSize="9.5"
-                        fontWeight="700"
-                        stroke="#140610"
-                        strokeWidth="2.5"
-                        paintOrder="stroke"
-                        pointerEvents="none"
-                      >
-                        {tile.name}
-                      </text>
-                    )}
+                    {/* 3. Crisp Territory Border Drawn Cleanly on Top */}
+                    <polygon
+                      points={tile.points}
+                      fill="none"
+                      stroke="#12050e"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                      shapeRendering="geometricPrecision"
+                      pointerEvents="none"
+                    />
 
-                    {/* Buff Symbol & Value */}
-                    {(showIcons || showVals) && (
-                      <text
-                        x={tile.cx}
-                        y={tile.cy + (showTags && alliance ? -10 : 5)}
-                        textAnchor="middle"
-                        fill="#ffffff"
-                        fontSize="13.5"
-                        fontWeight="700"
-                        stroke="#140610"
-                        strokeWidth="3"
-                        paintOrder="stroke"
+                    {/* 4. Optional Inner Highlight Ring for Assigned Tiles */}
+                    {showTags && alliance && (
+                      <polygon
+                        points={tile.points}
+                        fill="none"
+                        stroke={alliance.color}
+                        strokeOpacity="0.85"
+                        strokeWidth="1"
+                        strokeLinejoin="round"
+                        shapeRendering="geometricPrecision"
                         pointerEvents="none"
-                      >
-                        {iconText}
-                      </text>
+                      />
                     )}
 
                     {/* Assigned Alliance Tag Pill */}
