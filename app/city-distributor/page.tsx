@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import Link from 'next/link';
 
 type BuffType = 'timber' | 'grain' | 'herb' | 'gather' | 'building' | 'training' | 'research';
 
@@ -156,9 +157,9 @@ const MAP_TILES: MapTile[] = [
 ];
 
 const DEFAULT_COLORS = [
-  '#ef4444', '#38bdf8', '#a855f7', '#22c55e', '#f97316',
-  '#eab308', '#ec4899', '#14b8a6', '#8b5cf6', '#f43f5e',
-  '#06b6d4', '#84cc16', '#d946ef', '#fb923c', '#60a5fa',
+  '#f43f5e', '#38bdf8', '#c084fc', '#34d399', '#fb923c',
+  '#facc15', '#f472b6', '#2dd4bf', '#a78bfa', '#fb7185',
+  '#22d3ee', '#a3e635', '#e879f9', '#fdba74', '#60a5fa',
 ];
 
 const PRESET_TOP_HEAVY: QuotaRow[] = [
@@ -423,7 +424,7 @@ export default function CityDistributorPage() {
 
   // Discord export
   const handleCopyDiscord = () => {
-    const lines = ['**Server 335 Ledger — Royal City Territory Distribution**', ''];
+    const lines = ["**Nevermore's 335 Watch — Royal City Territory Distribution**", ''];
     alliances.forEach((a) => {
       const owned = MAP_TILES.filter((t) => assignments[t.id]?.rank === a.rank).sort(
         (x, y) => y.lv - x.lv
@@ -463,7 +464,7 @@ export default function CityDistributorPage() {
       URL.revokeObjectURL(url);
 
       const link = document.createElement('a');
-      link.download = 'server-335-city-distribution.png';
+      link.download = 'nevermore-335-city-distribution.png';
       link.href = canvas.toDataURL('image/png');
       link.click();
       triggerToast('PNG map downloaded');
@@ -498,20 +499,26 @@ export default function CityDistributorPage() {
     : null;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* Top Header */}
-      <div className="border-b border-slate-800 bg-slate-900/90 px-6 py-4">
+    <div className="min-h-screen bg-[#220d1c] text-white">
+      {/* Top Header matching Nevermore's 335 Watch */}
+      <div className="border-b border-[#4a1d3d] bg-[#190915]/95 px-6 py-4 backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="rounded bg-red-600/20 border border-red-500/40 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-red-400">
-              Server 335 Ledger
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/"
+              className="rounded-lg border border-[#562247] bg-[#2e1227] px-3 py-1.5 text-xs font-semibold text-pink-200 transition hover:bg-[#3e1935] hover:text-white"
+            >
+              ← Back to Watch
+            </Link>
+            <span className="rounded border border-rose-500/40 bg-rose-950/70 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-rose-300">
+              Nevermore&apos;s 335 Watch
             </span>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-white">
                 Royal City Territory &amp; City Distributor
               </h1>
-              <p className="text-xs text-slate-400">
-                Top 15 Alliance Cluster Assignment &amp; Buff Map
+              <p className="text-xs text-pink-200/65">
+                Server 335 Top 15 Alliance Cluster Assignment &amp; Buff Map
               </p>
             </div>
           </div>
@@ -519,31 +526,31 @@ export default function CityDistributorPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleAutoDistribute}
-              className="rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+              className="rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-[#1d0a18] shadow-sm transition hover:bg-amber-300"
             >
               ⚡ Auto-Distribute Cities
             </button>
             <button
               onClick={() => handleClear(false)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+              className="rounded-lg border border-[#562247] bg-[#2e1227] px-3 py-2 text-xs font-semibold text-pink-100 transition hover:bg-[#3e1935]"
             >
               Clear Unlocked
             </button>
             <button
               onClick={() => handleClear(true)}
-              className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-900/50"
+              className="rounded-lg border border-rose-800/70 bg-rose-950/60 px-3 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-900/60"
             >
               Reset All
             </button>
             <button
               onClick={handleCopyDiscord}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+              className="rounded-lg border border-[#562247] bg-[#2e1227] px-3 py-2 text-xs font-semibold text-pink-100 transition hover:bg-[#3e1935]"
             >
               📋 Copy Discord List
             </button>
             <button
               onClick={handleDownloadPNG}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+              className="rounded-lg border border-[#562247] bg-[#2e1227] px-3 py-2 text-xs font-semibold text-pink-100 transition hover:bg-[#3e1935]"
             >
               📷 Download PNG
             </button>
@@ -556,41 +563,42 @@ export default function CityDistributorPage() {
         {/* Left Sidebar */}
         <div className="flex flex-col gap-4">
           {/* 1. Top 15 Alliances */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+          <div className="rounded-xl border border-[#4a1d3d] bg-[#2b1024] p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between border-b border-[#4a1d3d] pb-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
                 1. Top 15 Alliances
               </h2>
               <button
                 onClick={() => setBulkOpen((o) => !o)}
-                className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                className="rounded border border-[#5e274f] bg-[#3a1631] px-2.5 py-1 text-xs font-semibold text-pink-100 hover:bg-[#4a1d3f]"
               >
                 {bulkOpen ? 'Close Paste' : 'Quick Paste List'}
               </button>
             </div>
 
             {bulkOpen && (
-              <div className="mb-3 rounded-lg border border-slate-700 bg-slate-950 p-3">
-                <p className="mb-1.5 text-[11px] text-slate-400">
-                  Paste Top 15 (one per line, e.g. <code className="text-amber-400">1. [THC] TheHollowCrown</code>):
+              <div className="mb-3 rounded-lg border border-[#5e274f] bg-[#1b0a16] p-3">
+                <p className="mb-1.5 text-[11px] text-pink-200/75">
+                  Paste Top 15 (one per line, e.g.{' '}
+                  <code className="text-amber-300">1. [THC] TheHollowCrown</code>):
                 </p>
                 <textarea
                   value={bulkText}
                   onChange={(e) => setBulkText(e.target.value)}
                   rows={5}
                   placeholder={`1. [THC] TheHollowCrown\n2. [OPS] OLYMPUS\n3. [NODC] NODC...`}
-                  className="w-full rounded border border-slate-700 bg-slate-900 p-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded border border-[#562247] bg-[#260e1f] p-2 text-xs text-white placeholder-pink-200/30 focus:border-amber-400 focus:outline-none"
                 />
                 <div className="mt-2 flex justify-end gap-2">
                   <button
                     onClick={() => setBulkOpen(false)}
-                    className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-300"
+                    className="rounded border border-[#562247] px-2.5 py-1 text-xs text-pink-200"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={handleApplyBulk}
-                    className="rounded bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950"
+                    className="rounded bg-amber-400 px-2.5 py-1 text-xs font-bold text-[#1d0a18]"
                   >
                     Apply List
                   </button>
@@ -602,9 +610,9 @@ export default function CityDistributorPage() {
               {alliances.map((a, idx) => (
                 <div
                   key={a.rank}
-                  className="grid grid-cols-[30px_64px_1fr_26px_42px] items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/70 px-2 py-1.5"
+                  className="grid grid-cols-[30px_64px_1fr_26px_42px] items-center gap-1.5 rounded-lg border border-[#451b39] bg-[#1e0b19] px-2 py-1.5"
                 >
-                  <span className="text-xs font-bold text-slate-500">#{a.rank}</span>
+                  <span className="text-xs font-bold text-pink-300/60">#{a.rank}</span>
                   <input
                     type="text"
                     maxLength={6}
@@ -615,7 +623,7 @@ export default function CityDistributorPage() {
                         prev.map((item, i) => (i === idx ? { ...item, tag: val } : item))
                       );
                     }}
-                    className="w-full rounded border border-slate-800 bg-slate-900 px-1.5 py-1 text-xs font-semibold text-white focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded border border-[#4a1d3d] bg-[#2b1024] px-1.5 py-1 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
                   />
                   <input
                     type="text"
@@ -626,7 +634,7 @@ export default function CityDistributorPage() {
                         prev.map((item, i) => (i === idx ? { ...item, name: val } : item))
                       );
                     }}
-                    className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-200 focus:border-amber-500 focus:outline-none"
+                    className="w-full rounded border border-[#4a1d3d] bg-[#2b1024] px-2 py-1 text-xs text-pink-50 focus:border-amber-400 focus:outline-none"
                   />
                   <input
                     type="color"
@@ -639,7 +647,7 @@ export default function CityDistributorPage() {
                     }}
                     className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent"
                   />
-                  <span className="text-right text-xs font-bold text-amber-400">
+                  <span className="text-right text-xs font-bold text-amber-300">
                     {assignedCounts[a.rank] || 0} 🏰
                   </span>
                 </div>
@@ -648,9 +656,9 @@ export default function CityDistributorPage() {
           </div>
 
           {/* 2. City Quota Matrix */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+          <div className="rounded-xl border border-[#4a1d3d] bg-[#2b1024] p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between border-b border-[#4a1d3d] pb-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
                 2. City Quota by Rank
               </h2>
             </div>
@@ -658,42 +666,42 @@ export default function CityDistributorPage() {
             <div className="mb-3 flex flex-wrap gap-1.5">
               <button
                 onClick={() => applyPreset('sixFour')}
-                className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
               >
                 6 / 4 Split
               </button>
               <button
                 onClick={() => applyPreset('topHeavy')}
-                className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
               >
                 Top-Heavy
               </button>
               <button
                 onClick={() => applyPreset('balanced')}
-                className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
               >
                 Balanced 15
               </button>
               <button
                 onClick={() => applyPreset('zero')}
-                className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:bg-slate-700"
+                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-300/70 hover:bg-[#4a1d3f]"
               >
                 Clear
               </button>
             </div>
 
             {/* Inventory Status Bar */}
-            <div className="mb-3 grid grid-cols-6 gap-1 rounded-lg border border-slate-800 bg-slate-950 p-2 text-center">
+            <div className="mb-3 grid grid-cols-6 gap-1 rounded-lg border border-[#451b39] bg-[#1b0a16] p-2 text-center">
               {([6, 5, 4, 3, 2, 1] as const).map((lv) => {
                 const req = inventoryStats.req[lv];
                 const avail = inventoryStats.avail[lv];
                 const over = req > avail;
                 return (
                   <div key={lv}>
-                    <div className="text-[10px] text-slate-400">Lv.{lv}</div>
+                    <div className="text-[10px] text-pink-200/70">Lv.{lv}</div>
                     <div
                       className={`text-xs font-bold ${
-                        over ? 'text-red-400' : 'text-emerald-400'
+                        over ? 'text-rose-400' : 'text-emerald-400'
                       }`}
                     >
                       {req}/{avail}
@@ -706,8 +714,8 @@ export default function CityDistributorPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-center text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[11px]">
-                    <th className="py-1.5 text-slate-400">Rank</th>
+                  <tr className="border-b border-[#4a1d3d] text-[11px]">
+                    <th className="py-1.5 text-pink-200/70">Rank</th>
                     {([6, 5, 4, 3, 2, 1] as const).map((lv) => (
                       <th key={lv} className="py-1.5">
                         <span
@@ -718,15 +726,15 @@ export default function CityDistributorPage() {
                         </span>
                       </th>
                     ))}
-                    <th className="py-1.5 text-amber-400">Tot</th>
+                    <th className="py-1.5 text-amber-300">Tot</th>
                   </tr>
                 </thead>
                 <tbody>
                   {quotas.map((q, rIdx) => {
                     const tot = q[6] + q[5] + q[4] + q[3] + q[2] + q[1];
                     return (
-                      <tr key={rIdx} className="border-b border-slate-800/60">
-                        <td className="py-1 font-bold text-slate-400">#{rIdx + 1}</td>
+                      <tr key={rIdx} className="border-b border-[#3d1733]">
+                        <td className="py-1 font-bold text-pink-200/70">#{rIdx + 1}</td>
                         {([6, 5, 4, 3, 2, 1] as const).map((lv) => (
                           <td key={lv} className="py-1">
                             <input
@@ -742,11 +750,11 @@ export default function CityDistributorPage() {
                                   )
                                 );
                               }}
-                              className="w-9 rounded border border-slate-800 bg-slate-950 py-0.5 text-center text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                              className="w-9 rounded border border-[#4a1d3d] bg-[#1b0a16] py-0.5 text-center text-xs text-white focus:border-amber-400 focus:outline-none"
                             />
                           </td>
                         ))}
-                        <td className="py-1 font-bold text-amber-400">{tot}</td>
+                        <td className="py-1 font-bold text-amber-300">{tot}</td>
                       </tr>
                     );
                   })}
@@ -757,15 +765,15 @@ export default function CityDistributorPage() {
         </div>
 
         {/* Right Map Area */}
-        <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center gap-4 text-xs">
+        <div className="flex flex-col gap-3 rounded-xl border border-[#4a1d3d] bg-[#2b1024] p-4 shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#451b39] bg-[#1b0a16] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-pink-100">
               <label className="flex cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
                   checked={showTags}
                   onChange={(e) => setShowTags(e.target.checked)}
-                  className="accent-amber-500"
+                  className="accent-amber-400"
                 />
                 Alliance Tags &amp; Tints
               </label>
@@ -774,7 +782,7 @@ export default function CityDistributorPage() {
                   type="checkbox"
                   checked={showIcons}
                   onChange={(e) => setShowIcons(e.target.checked)}
-                  className="accent-amber-500"
+                  className="accent-amber-400"
                 />
                 Buff Icons
               </label>
@@ -783,7 +791,7 @@ export default function CityDistributorPage() {
                   type="checkbox"
                   checked={showVals}
                   onChange={(e) => setShowVals(e.target.checked)}
-                  className="accent-amber-500"
+                  className="accent-amber-400"
                 />
                 Buff Values
               </label>
@@ -792,17 +800,17 @@ export default function CityDistributorPage() {
                   type="checkbox"
                   checked={showIds}
                   onChange={(e) => setShowIds(e.target.checked)}
-                  className="accent-amber-500"
+                  className="accent-amber-400"
                 />
                 Tile IDs
               </label>
             </div>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-pink-200/65">
               Click any city tile to manually assign or lock 🔒
             </span>
           </div>
 
-          <div className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
+          <div className="overflow-hidden rounded-lg border border-[#4a1d3d] bg-[#160812]">
             <svg
               id="s335-kingdom-map"
               viewBox="0 0 1280 900"
@@ -816,12 +824,12 @@ export default function CityDistributorPage() {
                     dy="0"
                     stdDeviation="6"
                     floodColor="#f5b942"
-                    floodOpacity="0.55"
+                    floodOpacity="0.6"
                   />
                 </filter>
               </defs>
 
-              <rect x="0" y="0" width="1280" height="900" fill="#0f172a" />
+              <rect x="0" y="0" width="1280" height="900" fill="#180914" />
 
               {MAP_TILES.map((tile) => {
                 const assigned = assignments[tile.id];
@@ -847,7 +855,7 @@ export default function CityDistributorPage() {
                       width={tile.w}
                       height={tile.h}
                       fill={baseColor}
-                      stroke="#0f172a"
+                      stroke="#1a0915"
                       strokeWidth="2.2"
                     />
 
@@ -871,7 +879,7 @@ export default function CityDistributorPage() {
                         fill="#ffffff"
                         fontSize="14"
                         fontWeight="700"
-                        stroke="#090d16"
+                        stroke="#140610"
                         strokeWidth="3"
                         paintOrder="stroke"
                         pointerEvents="none"
@@ -888,8 +896,8 @@ export default function CityDistributorPage() {
                           width={pillW}
                           height="19"
                           rx="4"
-                          fill="#090d16"
-                          fillOpacity="0.88"
+                          fill="#180814"
+                          fillOpacity="0.9"
                           stroke={alliance.color}
                           strokeWidth="1.5"
                           pointerEvents="none"
@@ -959,17 +967,17 @@ export default function CityDistributorPage() {
                 </text>
               </g>
 
-              {/* Right Legend Sidebar */}
+              {/* Right Legend Sidebar matching #220d1c plum theme */}
               <rect
                 x="1020"
                 y="0"
                 width="260"
                 height="900"
-                fill="#111827"
-                stroke="#1e293b"
+                fill="#1d0b18"
+                stroke="#4a1d3d"
                 strokeWidth="2"
               />
-              <text x="1045" y="42" fill="#f8fafc" fontSize="21" fontWeight="800">
+              <text x="1045" y="42" fill="#ffffff" fontSize="21" fontWeight="800">
                 LEGEND:
               </text>
 
@@ -1002,7 +1010,7 @@ export default function CityDistributorPage() {
                 );
               })}
 
-              <text x="1045" y="392" fill="#f8fafc" fontSize="16" fontWeight="800">
+              <text x="1045" y="392" fill="#ffffff" fontSize="16" fontWeight="800">
                 BUFF SYMBOLS:
               </text>
 
@@ -1022,17 +1030,17 @@ export default function CityDistributorPage() {
                     <text x="1055" y={by} fontSize="20">
                       {b.icon}
                     </text>
-                    <text x="1092" y={by - 2} fill="#e2e8f0" fontSize="15" fontWeight="600">
+                    <text x="1092" y={by - 2} fill="#fce7f3" fontSize="15" fontWeight="600">
                       {b.label}
                     </text>
                   </g>
                 );
               })}
 
-              <text x="1045" y="845" fill="#94a3b8" fontSize="14" fontWeight="700">
-                Server 335 Ledger
+              <text x="1045" y="845" fill="#f9a8d4" fontSize="13" fontWeight="700">
+                Nevermore&apos;s 335 Watch
               </text>
-              <text x="1045" y="872" fill="#f8fafc" fontSize="16" fontWeight="800">
+              <text x="1045" y="872" fill="#ffffff" fontSize="16" fontWeight="800">
                 By AllMightP
               </text>
             </svg>
@@ -1042,23 +1050,23 @@ export default function CityDistributorPage() {
 
       {/* Tile Assignment Modal */}
       {selectedTile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-            <h3 className="text-base font-bold text-amber-400">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-sm rounded-xl border border-[#5e274f] bg-[#2b1024] p-5 shadow-2xl">
+            <h3 className="text-base font-bold text-amber-300">
               Tile {selectedTile.id} — Level {selectedTile.lv} City
             </h3>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-pink-200/75">
               Buff: {BUFF_META[selectedTile.buff].icon} {BUFF_META[selectedTile.buff].label} (+
               {selectedTile.val})
             </p>
 
-            <label className="mt-4 block text-xs font-semibold text-slate-300">
+            <label className="mt-4 block text-xs font-semibold text-pink-100">
               Assigned Alliance:
             </label>
             <select
               value={modalRank}
               onChange={(e) => setModalRank(Number(e.target.value))}
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-white"
+              className="mt-1.5 w-full rounded-lg border border-[#562247] bg-[#1b0a16] p-2 text-xs text-white focus:border-amber-400 focus:outline-none"
             >
               <option value={0}>-- Unassigned --</option>
               {alliances.map((a) => (
@@ -1068,12 +1076,12 @@ export default function CityDistributorPage() {
               ))}
             </select>
 
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-pink-100">
               <input
                 type="checkbox"
                 checked={modalLocked}
                 onChange={(e) => setModalLocked(e.target.checked)}
-                className="accent-amber-500"
+                className="accent-amber-400"
               />
               Lock tile (keep during Auto-Distribute)
             </label>
@@ -1081,13 +1089,13 @@ export default function CityDistributorPage() {
             <div className="mt-5 flex justify-end gap-2">
               <button
                 onClick={() => setSelectedTileId(null)}
-                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                className="rounded-lg border border-[#562247] px-3 py-1.5 text-xs text-pink-200 hover:bg-[#3a1631]"
               >
                 Cancel
               </button>
               <button
                 onClick={saveModal}
-                className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950"
+                className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-[#1d0a18] hover:bg-amber-300"
               >
                 Save
               </button>
@@ -1098,7 +1106,7 @@ export default function CityDistributorPage() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-lg border border-amber-500/60 bg-slate-900 px-4 py-2.5 text-xs font-semibold text-amber-300 shadow-lg">
+        <div className="fixed bottom-5 right-5 z-50 rounded-lg border border-amber-400/60 bg-[#2b1024] px-4 py-2.5 text-xs font-semibold text-amber-300 shadow-lg">
           {toast}
         </div>
       )}
