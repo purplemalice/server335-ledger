@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { href: "/desk/calendar", label: "Calendar" },
   { href: "/desk/notices", label: "Notices" },
   { href: "/desk/follow-up", label: "Follow-up" },
+  { href: "/desk/report-cards", label: "Report Cards" },
   { href: "/desk/caravans", label: "Caravans" },
   { href: "/desk/thefts", label: "Thefts" },
   { href: "/desk/settings", label: "Settings" },
@@ -113,7 +114,7 @@ export default function DeskLayout({ children }: { children: React.ReactNode }) 
         >
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#f9a8d4]">
-              Server 335 Ledger
+              Nevermore&apos;s 335 Watch
             </div>
             <h1 className="text-2xl font-serif font-bold mt-1">Officers&apos; Desk</h1>
             <p className="text-xs text-[#e4c7dc] mt-1">
@@ -172,7 +173,7 @@ export default function DeskLayout({ children }: { children: React.ReactNode }) 
 
           <div className="text-center">
             <Link href="/" className="text-[11px] text-[#e4c7dc] hover:text-white underline">
-              ← Back to Server 335 Tracker
+              ← Back to Nevermore&apos;s 335 Watch
             </Link>
           </div>
         </form>
@@ -194,7 +195,7 @@ export default function DeskLayout({ children }: { children: React.ReactNode }) 
 
           <div className="flex items-center gap-3 text-xs">
             <Link href="/" className="text-[#e4c7dc] hover:text-white underline">
-              Tracker
+              Watch
             </Link>
             <button
               onClick={handleLock}
