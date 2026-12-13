@@ -499,7 +499,7 @@ export default function CityDistributorPage() {
     });
   };
 
-  // PNG export
+  // High-DPI Crisp PNG export (2x resolution for sharp borders & city names)
   const handleDownloadPNG = () => {
     const svgEl = document.getElementById('s335-kingdom-map');
     if (!svgEl) return;
@@ -509,18 +509,23 @@ export default function CityDistributorPage() {
     const img = new Image();
 
     img.onload = () => {
+      const scale = 2;
       const canvas = document.createElement('canvas');
-      canvas.width = 1280;
-      canvas.height = 900;
+      canvas.width = 1280 * scale;
+      canvas.height = 900 * scale;
       const ctx = canvas.getContext('2d');
-      if (ctx) ctx.drawImage(img, 0, 0);
+      if (ctx) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+      }
       URL.revokeObjectURL(url);
 
       const link = document.createElement('a');
       link.download = 'nevermore-335-city-distribution.png';
       link.href = canvas.toDataURL('image/png');
       link.click();
-      triggerToast('PNG map downloaded');
+      triggerToast('High-res PNG map downloaded');
     };
     img.src = url;
   };
@@ -955,13 +960,15 @@ export default function CityDistributorPage() {
                     onClick={() => openModal(tile.id)}
                     className="cursor-pointer transition-opacity hover:opacity-90"
                   >
-                    {/* Exact In-Game Polygon Shape */}
+                    {/* Exact In-Game Polygon Shape (Crisp Edges) */}
                     <polygon
                       points={tile.points}
                       fill={baseColor}
                       stroke="#140610"
-                      strokeWidth="1.6"
-                      strokeLinejoin="round"
+                      strokeWidth="1.5"
+                      strokeLinejoin="miter"
+                      strokeMiterlimit={2}
+                      shapeRendering="crispEdges"
                     />
 
                     {/* Assigned Alliance Color Overlay */}
@@ -972,7 +979,9 @@ export default function CityDistributorPage() {
                         fillOpacity="0.38"
                         stroke={alliance.color}
                         strokeWidth="1.8"
-                        strokeLinejoin="round"
+                        strokeLinejoin="miter"
+                        strokeMiterlimit={2}
+                        shapeRendering="crispEdges"
                         pointerEvents="none"
                       />
                     )}
@@ -1165,11 +1174,11 @@ export default function CityDistributorPage() {
                 );
               })}
 
-              <text x="1046" y="845" fill="#f9a8d4" fontSize="13" fontWeight="700">
+              <text x="1046" y="852" fill="#ffffff" fontSize="16" fontWeight="800">
                 Nevermore&apos;s 335 Watch
               </text>
-              <text x="1046" y="872" fill="#ffffff" fontSize="16" fontWeight="800">
-                By AllMightP
+              <text x="1046" y="874" fill="#f9a8d4" fontSize="12.5" fontWeight="600">
+                Server 335 &bull; Last Asylum: Plague
               </text>
             </svg>
           </div>
