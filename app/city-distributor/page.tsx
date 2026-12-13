@@ -30,6 +30,8 @@ interface Assignment {
 
 type QuotaRow = Record<1 | 2 | 3 | 4 | 5 | 6, number>;
 
+const MAX_CITIES_PER_ALLIANCE = 6;
+
 const LEVEL_COLORS: Record<number, string> = {
   1: '#248248',
   2: '#e0a624',
@@ -49,6 +51,8 @@ const BUFF_META: Record<BuffType, { label: string; icon: string }> = {
   research: { label: 'Research Spd',     icon: '📜' },
 };
 
+// Exact 86-tile realm partition matching:
+// Lv.6 = 3 | Lv.5 = 4 | Lv.4 = 7 | Lv.3 = 12 | Lv.2 = 22 | Lv.1 = 38 (Total = 86)
 const MAP_TILES: MapTile[] = [
   // Row 0-1 Top Edge
   { id: 'T01', lv: 1, buff: 'timber',   val: '5',   x: 0,   y: 0,   w: 98,  h: 100 },
@@ -153,7 +157,6 @@ const MAP_TILES: MapTile[] = [
   { id: 'T84', lv: 2, buff: 'gather',   val: '5',   x: 810, y: 760, w: 110, h: 65 },
   { id: 'T85', lv: 1, buff: 'grain',    val: '5',   x: 810, y: 825, w: 120, h: 75 },
   { id: 'T86', lv: 1, buff: 'grain',    val: '5',   x: 920, y: 710, w: 100, h: 85 },
-  { id: 'T87', lv: 1, buff: 'timber',   val: '5',   x: 930, y: 795, w: 90,  h: 105 },
 ];
 
 const DEFAULT_COLORS = [
@@ -162,41 +165,67 @@ const DEFAULT_COLORS = [
   '#22d3ee', '#a3e635', '#e879f9', '#fdba74', '#60a5fa',
 ];
 
-const PRESET_TOP_HEAVY: QuotaRow[] = [
-  { 6: 1, 5: 1, 4: 2, 3: 2, 2: 2, 1: 1 },
-  { 6: 1, 5: 1, 4: 1, 3: 2, 2: 2, 1: 1 },
-  { 6: 1, 5: 1, 4: 1, 3: 2, 2: 2, 1: 1 },
-  { 6: 0, 5: 1, 4: 1, 3: 2, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 1, 3: 2, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 1, 3: 1, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 1, 3: 1, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 1, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 2 },
+// Official Cities of Realm NAP Rankings Table (Ranks 1-13 = 6 cities, Ranks 14-15 = 4 cities, Total = 86)
+const NAP_OFFICIAL_QUOTAS: QuotaRow[] = [
+  { 6: 1, 5: 1, 4: 2, 3: 2, 2: 0, 1: 0 }, // Rank 1  (6)
+  { 6: 1, 5: 1, 4: 2, 3: 2, 2: 0, 1: 0 }, // Rank 2  (6)
+  { 6: 1, 5: 1, 4: 2, 3: 2, 2: 0, 1: 0 }, // Rank 3  (6)
+  { 6: 0, 5: 1, 4: 0, 3: 2, 2: 3, 1: 0 }, // Rank 4  (6)
+  { 6: 0, 5: 0, 4: 1, 3: 1, 2: 4, 1: 0 }, // Rank 5  (6)
+  { 6: 0, 5: 0, 4: 0, 3: 2, 2: 3, 1: 1 }, // Rank 6  (6)
+  { 6: 0, 5: 0, 4: 0, 3: 1, 2: 3, 1: 2 }, // Rank 7  (6)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 4, 1: 2 }, // Rank 8  (6)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 2, 1: 4 }, // Rank 9  (6)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 2, 1: 4 }, // Rank 10 (6)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 5 }, // Rank 11 (6)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 6 }, // Rank 12 (6)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 6 }, // Rank 13 (6)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 4 }, // Rank 14 (4)
+  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 4 }, // Rank 15 (4)
 ];
 
-const PRESET_BALANCED: QuotaRow[] = [
-  { 6: 1, 5: 1, 4: 1, 3: 1, 2: 1, 1: 1 },
-  { 6: 1, 5: 1, 4: 1, 3: 1, 2: 1, 1: 1 },
-  { 6: 1, 5: 0, 4: 1, 3: 1, 2: 2, 1: 1 },
-  { 6: 0, 5: 1, 4: 1, 3: 1, 2: 2, 1: 1 },
-  { 6: 0, 5: 1, 4: 1, 3: 1, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 1, 3: 1, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 1, 3: 1, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 1, 3: 1, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 1, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 1, 2: 2, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 1, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 1, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 1, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 2 },
-  { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 2 },
-];
+// Check if two rectangles touch along a border edge (or slight overlap/gap tolerance <= 6px)
+function areTilesTouching(a: MapTile, b: MapTile): boolean {
+  if (a.id === b.id) return false;
+  const tol = 6;
+  const ax1 = a.x, ay1 = a.y, ax2 = a.x + a.w, ay2 = a.y + a.h;
+  const bx1 = b.x, by1 = b.y, bx2 = b.x + b.w, by2 = b.y + b.h;
+
+  const horizontalTouch =
+    Math.abs(ax2 - bx1) <= tol || Math.abs(bx2 - ax1) <= tol;
+  const verticalOverlap = Math.min(ay2, by2) - Math.max(ay1, by1) > 8;
+
+  const verticalTouch =
+    Math.abs(ay2 - by1) <= tol || Math.abs(by2 - ay1) <= tol;
+  const horizontalOverlap = Math.min(ax2, bx2) - Math.max(ax1, bx1) > 8;
+
+  return (horizontalTouch && verticalOverlap) || (verticalTouch && horizontalOverlap);
+}
+
+// Check if a set of tiles assigned to an alliance forms a single connected component
+function isClusterContiguous(
+  tileIds: string[],
+  adjMap: Record<string, Set<string>>
+): boolean {
+  if (tileIds.length <= 1) return true;
+  const visited = new Set<string>([tileIds[0]]);
+  const queue = [tileIds[0]];
+  const allowed = new Set(tileIds);
+
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    const neighbors = adjMap[curr];
+    if (!neighbors) continue;
+    neighbors.forEach((nId) => {
+      if (allowed.has(nId) && !visited.has(nId)) {
+        visited.add(nId);
+        queue.push(nId);
+      }
+    });
+  }
+
+  return visited.size === tileIds.length;
+}
 
 export default function CityDistributorPage() {
   const [alliances, setAlliances] = useState<Alliance[]>(() =>
@@ -216,7 +245,7 @@ export default function CityDistributorPage() {
   );
 
   const [quotas, setQuotas] = useState<QuotaRow[]>(() =>
-    PRESET_TOP_HEAVY.map((r) => ({ ...r }))
+    NAP_OFFICIAL_QUOTAS.map((r) => ({ ...r }))
   );
 
   const [assignments, setAssignments] = useState<Record<string, Assignment>>({});
@@ -237,8 +266,25 @@ export default function CityDistributorPage() {
 
   const triggerToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2600);
+    setTimeout(() => setToast(null), 2800);
   };
+
+  // Precompute border adjacency graph for all 86 tiles
+  const adjacencyMap = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    MAP_TILES.forEach((t) => {
+      map[t.id] = new Set();
+    });
+    for (let i = 0; i < MAP_TILES.length; i++) {
+      for (let j = i + 1; j < MAP_TILES.length; j++) {
+        if (areTilesTouching(MAP_TILES[i], MAP_TILES[j])) {
+          map[MAP_TILES[i].id].add(MAP_TILES[j].id);
+          map[MAP_TILES[j].id].add(MAP_TILES[i].id);
+        }
+      }
+    }
+    return map;
+  }, []);
 
   // Available vs Requested inventory counts
   const inventoryStats = useMemo(() => {
@@ -255,14 +301,20 @@ export default function CityDistributorPage() {
     return { avail, req };
   }, [quotas]);
 
-  // Assigned count per rank
-  const assignedCounts = useMemo(() => {
-    const counts: Record<number, number> = {};
-    Object.values(assignments).forEach((a) => {
-      counts[a.rank] = (counts[a.rank] || 0) + 1;
+  // Per-alliance assigned tile IDs & contiguity status
+  const allianceStats = useMemo(() => {
+    const byRank: Record<number, string[]> = {};
+    for (let r = 1; r <= 15; r++) byRank[r] = [];
+    Object.entries(assignments).forEach(([tileId, data]) => {
+      if (byRank[data.rank]) byRank[data.rank].push(tileId);
     });
-    return counts;
-  }, [assignments]);
+
+    const contiguous: Record<number, boolean> = {};
+    for (let r = 1; r <= 15; r++) {
+      contiguous[r] = isClusterContiguous(byRank[r], adjacencyMap);
+    }
+    return { byRank, contiguous };
+  }, [assignments, adjacencyMap]);
 
   // Bulk Paste Top 15 parser
   const handleApplyBulk = () => {
@@ -305,88 +357,136 @@ export default function CityDistributorPage() {
   };
 
   // Presets
-  const applyPreset = (type: 'topHeavy' | 'balanced' | 'sixFour' | 'zero') => {
-    if (type === 'topHeavy') {
-      setQuotas(PRESET_TOP_HEAVY.map((r) => ({ ...r })));
-    } else if (type === 'balanced') {
-      setQuotas(PRESET_BALANCED.map((r) => ({ ...r })));
-    } else if (type === 'sixFour') {
-      // 6 cities each for ranks 1-13 (78), 4 cities each for ranks 14-15 (8) = 86 cities
+  const applyPreset = (type: 'napOfficial' | 'sixFlat' | 'zero') => {
+    if (type === 'napOfficial') {
+      setQuotas(NAP_OFFICIAL_QUOTAS.map((r) => ({ ...r })));
+      triggerToast('Applied Official NAP Cities of Realm table (6/4 split)');
+    } else if (type === 'sixFlat') {
+      // 6 cities each for ranks 1-14 (84 cities)
       setQuotas(
         Array.from({ length: 15 }, (_, idx) => {
-          if (idx < 3) return { 6: 1, 5: 1, 4: 1, 3: 1, 2: 1, 1: 1 };
-          if (idx === 3) return { 6: 0, 5: 1, 4: 1, 3: 1, 2: 2, 1: 1 };
-          if (idx < 8) return { 6: 0, 5: 0, 4: 1, 3: 1, 2: 2, 1: 2 };
-          if (idx < 12) return { 6: 0, 5: 0, 4: 0, 3: 1, 2: 2, 1: 3 };
-          if (idx === 12) return { 6: 0, 5: 0, 4: 0, 3: 1, 2: 1, 1: 4 };
-          return { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 3 };
+          if (idx < 3) return { 6: 1, 5: 1, 4: 2, 3: 2, 2: 0, 1: 0 };
+          if (idx === 3) return { 6: 0, 5: 1, 4: 1, 3: 2, 2: 2, 1: 0 };
+          if (idx < 8) return { 6: 0, 5: 0, 4: 0, 3: 1, 2: 4, 1: 1 };
+          if (idx < 14) return { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 5 };
+          return { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 2 };
         })
       );
+      triggerToast('Applied 6-city cap distribution');
     } else {
       setQuotas(
         Array.from({ length: 15 }, () => ({ 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }))
       );
+      triggerToast('Quotas cleared');
     }
-    triggerToast('Quota template applied');
   };
 
-  // Contiguous Cluster Auto-Distributor
+  // Adjacency-First Contiguous Cluster Auto-Distributor (enforces 6-city max per alliance)
   const handleAutoDistribute = () => {
     const nextAssignments: Record<string, Assignment> = {};
-    Object.entries(assignments).forEach(([id, data]) => {
-      if (data.locked) nextAssignments[id] = { ...data };
-    });
+    const assignedByRank: MapTile[][] = Array.from({ length: 15 }, () => []);
 
-    const rem = quotas.map((q) => ({ ...q }));
-    Object.entries(nextAssignments).forEach(([id, data]) => {
+    // 1. Preserve locked assignments (up to 6-city limit)
+    Object.entries(assignments).forEach(([id, data]) => {
+      if (!data.locked) return;
       const tile = MAP_TILES.find((t) => t.id === id);
-      if (tile && rem[data.rank - 1][tile.lv] > 0) {
-        rem[data.rank - 1][tile.lv]--;
+      if (tile && assignedByRank[data.rank - 1].length < MAX_CITIES_PER_ALLIANCE) {
+        nextAssignments[id] = { ...data };
+        assignedByRank[data.rank - 1].push(tile);
       }
     });
 
-    const anchors: { x: number; y: number }[][] = Array.from({ length: 15 }, () => []);
-    Object.entries(nextAssignments).forEach(([id, data]) => {
-      const tile = MAP_TILES.find((t) => t.id === id);
-      if (tile) anchors[data.rank - 1].push({ x: tile.x + tile.w / 2, y: tile.y + tile.h / 2 });
+    // 2. Build remaining quotas capped at MAX_CITIES_PER_ALLIANCE (6) per alliance
+    const rem = quotas.map((q, rIdx) => {
+      const row = { ...q };
+      // Subtract locked tiles first
+      assignedByRank[rIdx].forEach((t) => {
+        if (row[t.lv] > 0) row[t.lv]--;
+      });
+
+      // Enforce hard 6-city game cap
+      let allowedMore = Math.max(0, MAX_CITIES_PER_ALLIANCE - assignedByRank[rIdx].length);
+      for (const lv of [6, 5, 4, 3, 2, 1] as const) {
+        if (row[lv] > allowedMore) {
+          row[lv] = allowedMore;
+        }
+        allowedMore -= row[lv];
+      }
+      return row;
     });
 
-    const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-      Math.hypot(a.x - b.x, a.y - b.y);
+    const dist = (a: MapTile, b: MapTile) =>
+      Math.hypot(a.x + a.w / 2 - (b.x + b.w / 2), a.y + a.h / 2 - (b.y + b.h / 2));
 
+    const royalCenter = { x: 455, y: 450 };
+
+    // 3. Assign from highest level (Lv 6) outward to lowest level (Lv 1)
     for (const lv of [6, 5, 4, 3, 2, 1] as const) {
       const pool = MAP_TILES.filter((t) => t.lv === lv && !nextAssignments[t.id]);
-      const royalCenter = { x: 455, y: 450 };
+
+      // Sort pool radially around Royal City so clusters expand outward in clean wedges
       pool.sort((a, b) => {
-        const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
-        const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-        return (
-          Math.atan2(ca.y - royalCenter.y, ca.x - royalCenter.x) -
-          Math.atan2(cb.y - royalCenter.y, cb.x - royalCenter.x)
-        );
+        const angA = Math.atan2(a.y + a.h / 2 - royalCenter.y, a.x + a.w / 2 - royalCenter.x);
+        const angB = Math.atan2(b.y + b.h / 2 - royalCenter.y, b.x + b.w / 2 - royalCenter.x);
+        return angA - angB;
       });
 
       for (let r = 0; r < 15; r++) {
-        while (rem[r][lv] > 0 && pool.length > 0) {
+        while (
+          rem[r][lv] > 0 &&
+          pool.length > 0 &&
+          assignedByRank[r].length < MAX_CITIES_PER_ALLIANCE
+        ) {
           let chosenIdx = 0;
+          const ownTiles = assignedByRank[r];
 
-          if (anchors[r].length > 0) {
-            let bestScore = Infinity;
+          if (ownTiles.length > 0) {
+            // Priority A: Candidate physically shares a border with one of this alliance's tiles
+            const touchingIndices: number[] = [];
             pool.forEach((cand, idx) => {
-              const cPos = { x: cand.x + cand.w / 2, y: cand.y + cand.h / 2 };
-              const minD = Math.min(...anchors[r].map((aPos) => dist(cPos, aPos)));
-              if (minD < bestScore) {
-                bestScore = minD;
-                chosenIdx = idx;
-              }
+              const touchesOwn = ownTiles.some((ot) => adjacencyMap[ot.id]?.has(cand.id));
+              if (touchesOwn) touchingIndices.push(idx);
             });
+
+            if (touchingIndices.length > 0) {
+              // Among touching tiles, pick the one closest to the alliance's cluster centroid
+              // AND that has the most available neighbors of lower levels for future chaining
+              const cx = ownTiles.reduce((s, t) => s + t.x + t.w / 2, 0) / ownTiles.length;
+              const cy = ownTiles.reduce((s, t) => s + t.y + t.h / 2, 0) / ownTiles.length;
+
+              let bestScore = Infinity;
+              touchingIndices.forEach((idx) => {
+                const cand = pool[idx];
+                const dCentroid = Math.hypot(cand.x + cand.w / 2 - cx, cand.y + cand.h / 2 - cy);
+                // Prefer tiles touching multiple own tiles to form tight blocks
+                const touchCount = ownTiles.filter((ot) =>
+                  adjacencyMap[ot.id]?.has(cand.id)
+                ).length;
+                const score = dCentroid - touchCount * 35;
+                if (score < bestScore) {
+                  bestScore = score;
+                  chosenIdx = idx;
+                }
+              });
+            } else {
+              // Priority B (Fallback when no direct border tile of this level exists):
+              // Pick closest unassigned tile of this level to keep cluster as tight as possible
+              let bestDist = Infinity;
+              pool.forEach((cand, idx) => {
+                const minD = Math.min(...ownTiles.map((ot) => dist(cand, ot)));
+                if (minD < bestDist) {
+                  bestDist = minD;
+                  chosenIdx = idx;
+                }
+              });
+            }
           } else {
-            const allOther = anchors.flat();
-            if (allOther.length > 0) {
+            // Seeding an alliance's first city: maximize spacing from already-seeded alliances
+            const allSeeded = assignedByRank.flat();
+            if (allSeeded.length > 0) {
               let bestSpread = -1;
               pool.forEach((cand, idx) => {
-                const cPos = { x: cand.x + cand.w / 2, y: cand.y + cand.h / 2 };
-                const minOther = Math.min(...allOther.map((oPos) => dist(cPos, oPos)));
+                const minOther = Math.min(...allSeeded.map((ot) => dist(cand, ot)));
                 if (minOther > bestSpread) {
                   bestSpread = minOther;
                   chosenIdx = idx;
@@ -397,14 +497,14 @@ export default function CityDistributorPage() {
 
           const picked = pool.splice(chosenIdx, 1)[0];
           nextAssignments[picked.id] = { rank: r + 1, locked: false };
-          anchors[r].push({ x: picked.x + picked.w / 2, y: picked.y + picked.h / 2 });
+          assignedByRank[r].push(picked);
           rem[r][lv]--;
         }
       }
     }
 
     setAssignments(nextAssignments);
-    triggerToast('Cities auto-distributed into contiguous clusters');
+    triggerToast('Distributed cities prioritizing touching clusters (6-city cap enforced)');
   };
 
   const handleClear = (includeLocked: boolean) => {
@@ -424,16 +524,22 @@ export default function CityDistributorPage() {
 
   // Discord export
   const handleCopyDiscord = () => {
-    const lines = ["**Nevermore's 335 Watch — Royal City Territory Distribution**", ''];
+    const lines = [
+      "**Nevermore's 335 Watch — Royal City Territory Distribution (Max 6 Cities/Alliance)**",
+      '',
+    ];
     alliances.forEach((a) => {
       const owned = MAP_TILES.filter((t) => assignments[t.id]?.rank === a.rank).sort(
         (x, y) => y.lv - x.lv
       );
       if (!owned.length) return;
+      const touchingLabel = allianceStats.contiguous[a.rank] ? '🔗 Touching' : '⚠️ Split';
       const list = owned
         .map((t) => `Lv.${t.lv} (${BUFF_META[t.buff].label} ${t.val})`)
         .join(', ');
-      lines.push(`**#${a.rank} [${a.tag}] ${a.name}** (${owned.length}): ${list}`);
+      lines.push(
+        `**#${a.rank} [${a.tag}] ${a.name}** (${owned.length}/6 • ${touchingLabel}): ${list}`
+      );
     });
 
     if (lines.length === 2) {
@@ -482,6 +588,20 @@ export default function CityDistributorPage() {
 
   const saveModal = () => {
     if (!selectedTileId) return;
+
+    if (modalRank > 0) {
+      const currentOwned = Object.entries(assignments).filter(
+        ([id, a]) => a.rank === modalRank && id !== selectedTileId
+      ).length;
+
+      if (currentOwned >= MAX_CITIES_PER_ALLIANCE) {
+        triggerToast(
+          `Rank #${modalRank} already holds the maximum ${MAX_CITIES_PER_ALLIANCE} cities!`
+        );
+        return;
+      }
+    }
+
     setAssignments((prev) => {
       const copy = { ...prev };
       if (modalRank === 0) {
@@ -500,7 +620,7 @@ export default function CityDistributorPage() {
 
   return (
     <div className="min-h-screen bg-[#220d1c] text-white">
-      {/* Top Header matching Nevermore's 335 Watch */}
+      {/* Sub-Header Bar */}
       <div className="border-b border-[#4a1d3d] bg-[#190915]/95 px-6 py-4 backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
@@ -510,15 +630,15 @@ export default function CityDistributorPage() {
             >
               ← Back to Watch
             </Link>
-            <span className="rounded border border-rose-500/40 bg-rose-950/70 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-rose-300">
-              Nevermore&apos;s 335 Watch
+            <span className="rounded border border-amber-400/40 bg-amber-950/50 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-amber-300">
+              Game Cap: 6 Cities / Alliance
             </span>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-white">
                 Royal City Territory &amp; City Distributor
               </h1>
               <p className="text-xs text-pink-200/65">
-                Server 335 Top 15 Alliance Cluster Assignment &amp; Buff Map
+                Contiguous Touching-Border Assignment &bull; 86 Realm Cities
               </p>
             </div>
           </div>
@@ -528,7 +648,7 @@ export default function CityDistributorPage() {
               onClick={handleAutoDistribute}
               className="rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-[#1d0a18] shadow-sm transition hover:bg-amber-300"
             >
-              ⚡ Auto-Distribute Cities
+              ⚡ Auto-Distribute (Touching Clusters)
             </button>
             <button
               onClick={() => handleClear(false)}
@@ -559,7 +679,7 @@ export default function CityDistributorPage() {
       </div>
 
       {/* Main Workspace */}
-      <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-4 p-4 lg:grid-cols-[380px_1fr]">
+      <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-4 p-4 lg:grid-cols-[410px_1fr]">
         {/* Left Sidebar */}
         <div className="flex flex-col gap-4">
           {/* 1. Top 15 Alliances */}
@@ -607,90 +727,99 @@ export default function CityDistributorPage() {
             )}
 
             <div className="flex max-h-[340px] flex-col gap-1.5 overflow-y-auto pr-1">
-              {alliances.map((a, idx) => (
-                <div
-                  key={a.rank}
-                  className="grid grid-cols-[30px_64px_1fr_26px_42px] items-center gap-1.5 rounded-lg border border-[#451b39] bg-[#1e0b19] px-2 py-1.5"
-                >
-                  <span className="text-xs font-bold text-pink-300/60">#{a.rank}</span>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={a.tag}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAlliances((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, tag: val } : item))
-                      );
-                    }}
-                    className="w-full rounded border border-[#4a1d3d] bg-[#2b1024] px-1.5 py-1 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
-                  />
-                  <input
-                    type="text"
-                    value={a.name}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAlliances((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, name: val } : item))
-                      );
-                    }}
-                    className="w-full rounded border border-[#4a1d3d] bg-[#2b1024] px-2 py-1 text-xs text-pink-50 focus:border-amber-400 focus:outline-none"
-                  />
-                  <input
-                    type="color"
-                    value={a.color}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAlliances((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, color: val } : item))
-                      );
-                    }}
-                    className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent"
-                  />
-                  <span className="text-right text-xs font-bold text-amber-300">
-                    {assignedCounts[a.rank] || 0} 🏰
-                  </span>
-                </div>
-              ))}
+              {alliances.map((a, idx) => {
+                const count = allianceStats.byRank[a.rank]?.length || 0;
+                const isTouching = allianceStats.contiguous[a.rank];
+                return (
+                  <div
+                    key={a.rank}
+                    className="grid grid-cols-[28px_58px_1fr_24px_76px] items-center gap-1.5 rounded-lg border border-[#451b39] bg-[#1e0b19] px-2 py-1.5"
+                  >
+                    <span className="text-xs font-bold text-pink-300/60">#{a.rank}</span>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={a.tag}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAlliances((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, tag: val } : item))
+                        );
+                      }}
+                      className="w-full rounded border border-[#4a1d3d] bg-[#2b1024] px-1.5 py-1 text-xs font-semibold text-white focus:border-amber-400 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={a.name}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAlliances((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, name: val } : item))
+                        );
+                      }}
+                      className="w-full rounded border border-[#4a1d3d] bg-[#2b1024] px-2 py-1 text-xs text-pink-50 focus:border-amber-400 focus:outline-none"
+                    />
+                    <input
+                      type="color"
+                      value={a.color}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAlliances((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, color: val } : item))
+                        );
+                      }}
+                      className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent"
+                    />
+                    <div className="flex items-center justify-end gap-1 text-[11px] font-bold">
+                      <span className="text-amber-300">{count}/6</span>
+                      {count > 1 && (
+                        <span
+                          title={
+                            isTouching
+                              ? 'All cities connected border-to-border'
+                              : 'Cluster split across non-touching tiles'
+                          }
+                        >
+                          {isTouching ? '🔗' : '⚠️'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* 2. City Quota Matrix */}
+          {/* 2. Cities of Realm Allocation Matrix */}
           <div className="rounded-xl border border-[#4a1d3d] bg-[#2b1024] p-4 shadow-lg">
             <div className="mb-3 flex items-center justify-between border-b border-[#4a1d3d] pb-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                2. City Quota by Rank
+                2. Cities of Realm Quota (Max 6)
               </h2>
             </div>
 
             <div className="mb-3 flex flex-wrap gap-1.5">
               <button
-                onClick={() => applyPreset('sixFour')}
-                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
+                onClick={() => applyPreset('napOfficial')}
+                className="rounded border border-amber-400/50 bg-[#3a1631] px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-[#4a1d3f]"
               >
-                6 / 4 Split
+                NAP Official (6/4)
               </button>
               <button
-                onClick={() => applyPreset('topHeavy')}
-                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
+                onClick={() => applyPreset('sixFlat')}
+                className="rounded border border-[#5e274f] bg-[#3a1631] px-2.5 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
               >
-                Top-Heavy
-              </button>
-              <button
-                onClick={() => applyPreset('balanced')}
-                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
-              >
-                Balanced 15
+                6-Cap Alt
               </button>
               <button
                 onClick={() => applyPreset('zero')}
-                className="rounded border border-[#5e274f] bg-[#3a1631] px-2 py-1 text-[11px] font-semibold text-pink-300/70 hover:bg-[#4a1d3f]"
+                className="rounded border border-[#5e274f] bg-[#3a1631] px-2.5 py-1 text-[11px] font-semibold text-pink-300/70 hover:bg-[#4a1d3f]"
               >
                 Clear
               </button>
             </div>
 
-            {/* Inventory Status Bar */}
+            {/* Realm Inventory Bar */}
             <div className="mb-3 grid grid-cols-6 gap-1 rounded-lg border border-[#451b39] bg-[#1b0a16] p-2 text-center">
               {([6, 5, 4, 3, 2, 1] as const).map((lv) => {
                 const req = inventoryStats.req[lv];
@@ -732,6 +861,7 @@ export default function CityDistributorPage() {
                 <tbody>
                   {quotas.map((q, rIdx) => {
                     const tot = q[6] + q[5] + q[4] + q[3] + q[2] + q[1];
+                    const overCap = tot > MAX_CITIES_PER_ALLIANCE;
                     return (
                       <tr key={rIdx} className="border-b border-[#3d1733]">
                         <td className="py-1 font-bold text-pink-200/70">#{rIdx + 1}</td>
@@ -740,10 +870,13 @@ export default function CityDistributorPage() {
                             <input
                               type="number"
                               min={0}
-                              max={25}
+                              max={6}
                               value={q[lv]}
                               onChange={(e) => {
-                                const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+                                const val = Math.max(
+                                  0,
+                                  Math.min(6, parseInt(e.target.value, 10) || 0)
+                                );
                                 setQuotas((prev) =>
                                   prev.map((row, i) =>
                                     i === rIdx ? { ...row, [lv]: val } : row
@@ -754,7 +887,14 @@ export default function CityDistributorPage() {
                             />
                           </td>
                         ))}
-                        <td className="py-1 font-bold text-amber-300">{tot}</td>
+                        <td
+                          title={overCap ? 'Exceeds 6-city game limit!' : 'Total cities'}
+                          className={`py-1 font-bold ${
+                            overCap ? 'text-rose-400' : 'text-amber-300'
+                          }`}
+                        >
+                          {tot}/6
+                        </td>
                       </tr>
                     );
                   })}
@@ -967,7 +1107,7 @@ export default function CityDistributorPage() {
                 </text>
               </g>
 
-              {/* Right Legend Sidebar matching #220d1c plum theme */}
+              {/* Right Legend Sidebar */}
               <rect
                 x="1020"
                 y="0"
@@ -1004,7 +1144,7 @@ export default function CityDistributorPage() {
                       fontSize="17"
                       fontWeight="800"
                     >
-                      Lv. {lv}
+                      Lv. {lv} ({inventoryStats.avail[lv]})
                     </text>
                   </g>
                 );
@@ -1061,7 +1201,7 @@ export default function CityDistributorPage() {
             </p>
 
             <label className="mt-4 block text-xs font-semibold text-pink-100">
-              Assigned Alliance:
+              Assigned Alliance (Max 6 Cities):
             </label>
             <select
               value={modalRank}
@@ -1069,11 +1209,14 @@ export default function CityDistributorPage() {
               className="mt-1.5 w-full rounded-lg border border-[#562247] bg-[#1b0a16] p-2 text-xs text-white focus:border-amber-400 focus:outline-none"
             >
               <option value={0}>-- Unassigned --</option>
-              {alliances.map((a) => (
-                <option key={a.rank} value={a.rank}>
-                  #{a.rank} [{a.tag}] {a.name}
-                </option>
-              ))}
+              {alliances.map((a) => {
+                const count = allianceStats.byRank[a.rank]?.length || 0;
+                return (
+                  <option key={a.rank} value={a.rank}>
+                    #{a.rank} [{a.tag}] {a.name} ({count}/6)
+                  </option>
+                );
+              })}
             </select>
 
             <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-pink-100">
