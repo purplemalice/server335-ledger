@@ -317,21 +317,10 @@ export default function CityDistributorPage() {
   };
 
   // Presets
-  const applyPreset = (type: 'napOfficial' | 'sixFlat' | 'zero') => {
+  const applyPreset = (type: 'napOfficial' | 'zero') => {
     if (type === 'napOfficial') {
       setQuotas(NAP_OFFICIAL_QUOTAS.map((r) => ({ ...r })));
       triggerToast('Applied Official NAP Cities of Realm table (6/4 split)');
-    } else if (type === 'sixFlat') {
-      setQuotas(
-        Array.from({ length: 15 }, (_, idx) => {
-          if (idx < 3) return { 6: 1, 5: 1, 4: 2, 3: 2, 2: 0, 1: 0 };
-          if (idx === 3) return { 6: 0, 5: 1, 4: 1, 3: 2, 2: 2, 1: 0 };
-          if (idx < 8) return { 6: 0, 5: 0, 4: 0, 3: 1, 2: 4, 1: 1 };
-          if (idx < 14) return { 6: 0, 5: 0, 4: 0, 3: 0, 2: 1, 1: 5 };
-          return { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 2 };
-        })
-      );
-      triggerToast('Applied 6-city cap distribution');
     } else {
       setQuotas(
         Array.from({ length: 15 }, () => ({ 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }))
@@ -515,7 +504,8 @@ export default function CityDistributorPage() {
       canvas.height = 900 * scale;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0);
       }
@@ -737,15 +727,28 @@ export default function CityDistributorPage() {
                     <div className="flex items-center justify-end gap-1 text-[11px] font-bold">
                       <span className="text-amber-300">{count}/6</span>
                       {count > 1 && (
-                        <span
-                          title={
-                            isTouching
-                              ? 'All cities connected border-to-border'
-                              : 'Cluster split across non-touching tiles'
-                          }
-                        >
-                          {isTouching ? '🔗' : '⚠️'}
-                        </span>
+                        <div className="group relative flex items-center">
+                          <span className="cursor-help select-none">
+                            {isTouching ? '🔗' : '⚠️'}
+                          </span>
+                          <div className="pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 w-52 rounded-lg border border-[#5e274f] bg-[#160812] px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-pink-100 opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100">
+                            {isTouching ? (
+                              <>
+                                <span className="font-bold text-emerald-400">
+                                  🔗 Connected Cluster:
+                                </span>{' '}
+                                All assigned cities touch border-to-border.
+                              </>
+                            ) : (
+                              <>
+                                <span className="font-bold text-amber-300">
+                                  ⚠️ Split Territory:
+                                </span>{' '}
+                                Assigned cities are separated across non-touching tiles.
+                              </>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -768,12 +771,6 @@ export default function CityDistributorPage() {
                 className="rounded border border-amber-400/50 bg-[#3a1631] px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:bg-[#4a1d3f]"
               >
                 NAP Official (6/4)
-              </button>
-              <button
-                onClick={() => applyPreset('sixFlat')}
-                className="rounded border border-[#5e274f] bg-[#3a1631] px-2.5 py-1 text-[11px] font-semibold text-pink-100 hover:bg-[#4a1d3f]"
-              >
-                6-Cap Alt
               </button>
               <button
                 onClick={() => applyPreset('zero')}
@@ -960,33 +957,50 @@ export default function CityDistributorPage() {
                     onClick={() => openModal(tile.id)}
                     className="cursor-pointer transition-opacity hover:opacity-90"
                   >
-                    {/* Exact In-Game Polygon Shape (Crisp Edges) */}
+                    {/* 1. Base Level Polygon Fill */}
                     <polygon
                       points={tile.points}
                       fill={baseColor}
-                      stroke="#140610"
-                      strokeWidth="1.5"
-                      strokeLinejoin="miter"
-                      strokeMiterlimit={2}
-                      shapeRendering="crispEdges"
+                      shapeRendering="geometricPrecision"
                     />
 
-                    {/* Assigned Alliance Color Overlay */}
+                    {/* 2. Assigned Alliance Tint Fill */}
                     {showTags && alliance && (
                       <polygon
                         points={tile.points}
                         fill={alliance.color}
-                        fillOpacity="0.38"
-                        stroke={alliance.color}
-                        strokeWidth="1.8"
-                        strokeLinejoin="miter"
-                        strokeMiterlimit={2}
-                        shapeRendering="crispEdges"
+                        fillOpacity="0.42"
+                        shapeRendering="geometricPrecision"
                         pointerEvents="none"
                       />
                     )}
 
-                    {/* City Name */}
+                    {/* 3. Crisp Territory Border */}
+                    <polygon
+                      points={tile.points}
+                      fill="none"
+                      stroke="#12050e"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                      shapeRendering="geometricPrecision"
+                      pointerEvents="none"
+                    />
+
+                    {/* 4. Optional Inner Highlight Ring */}
+                    {showTags && alliance && (
+                      <polygon
+                        points={tile.points}
+                        fill="none"
+                        stroke={alliance.color}
+                        strokeOpacity="0.85"
+                        strokeWidth="1"
+                        strokeLinejoin="round"
+                        shapeRendering="geometricPrecision"
+                        pointerEvents="none"
+                      />
+                    )}
+
+                    {/* 5. City Name */}
                     {showNames && (
                       <text
                         x={tile.cx}
@@ -1004,7 +1018,7 @@ export default function CityDistributorPage() {
                       </text>
                     )}
 
-                    {/* Buff Symbol & Value */}
+                    {/* 6. Buff Symbol & Value */}
                     {(showIcons || showVals) && (
                       <text
                         x={tile.cx}
@@ -1022,7 +1036,7 @@ export default function CityDistributorPage() {
                       </text>
                     )}
 
-                    {/* Assigned Alliance Tag Pill */}
+                    {/* 7. Assigned Alliance Tag Pill */}
                     {showTags && alliance && (
                       <>
                         <rect
@@ -1052,7 +1066,7 @@ export default function CityDistributorPage() {
                       </>
                     )}
 
-                    {/* Optional Tile ID */}
+                    {/* 8. Optional Tile ID */}
                     {showIds && (
                       <text
                         x={tile.cx}
@@ -1078,6 +1092,7 @@ export default function CityDistributorPage() {
                   fill="#194475"
                   stroke="#f5b942"
                   strokeWidth="4"
+                  shapeRendering="geometricPrecision"
                 />
                 <text x={royalCx} y={royalCy - 16} textAnchor="middle" fontSize="24">
                   👑
