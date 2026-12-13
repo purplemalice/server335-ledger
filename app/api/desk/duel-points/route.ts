@@ -9,6 +9,8 @@ function getSupabase() {
   );
 }
 
+const BASELINE_WEEKLY_POINTS = 18_000_000;
+
 export async function GET(req: Request) {
   const allianceTag = await getDeskAllianceTag();
   if (!allianceTag) {
@@ -31,7 +33,7 @@ export async function GET(req: Request) {
     query = query.order("week_start_date", { ascending: false }).limit(200);
   }
 
-  const [{ data, error }, { data: memberRows }, { data: pastDuelRows }] =
+  const [{ data, error }, { data: memberRows }, { data: allDuelRows }] =
     await Promise.all([
       query,
       supabase
@@ -41,9 +43,9 @@ export async function GET(req: Request) {
         .limit(500),
       supabase
         .from("alliance_duel_contributions")
-        .select("player_name")
+        .select("week_start_date, player_name, points")
         .eq("alliance_tag", allianceTag)
-        .limit(500),
+        .limit(3000),
     ]);
 
   if (error) {
@@ -52,15 +54,53 @@ export async function GET(req: Request) {
 
   const rosterNames = Array.from(
     new Set(
-      [...(memberRows || []), ...(pastDuelRows || [])]
+      [...(memberRows || []), ...(allDuelRows || [])]
         .map((r: any) => String(r.player_name || "").trim())
         .filter(Boolean)
     )
   ).sort((a, b) => a.localeCompare(b));
 
+  // Build weekly summary history for clickable week calendar/pills
+  const weekMap = new Map<
+    string,
+    {
+      week_start_date: string;
+      total_points: number;
+      member_count: number;
+      met_baseline_count: number;
+      under_baseline_count: number;
+    }
+  >();
+
+  for (const row of allDuelRows || []) {
+    const wk = String(row.week_start_date || "").trim();
+    if (!wk) continue;
+    const pts = Number(row.points) || 0;
+    const existing = weekMap.get(wk) || {
+      week_start_date: wk,
+      total_points: 0,
+      member_count: 0,
+      met_baseline_count: 0,
+      under_baseline_count: 0,
+    };
+    existing.total_points += pts;
+    existing.member_count += 1;
+    if (pts >= BASELINE_WEEKLY_POINTS) {
+      existing.met_baseline_count += 1;
+    } else {
+      existing.under_baseline_count += 1;
+    }
+    weekMap.set(wk, existing);
+  }
+
+  const availableWeeks = Array.from(weekMap.values()).sort((a, b) =>
+    b.week_start_date.localeCompare(a.week_start_date)
+  );
+
   return NextResponse.json({
     contributions: data || [],
     rosterNames,
+    availableWeeks,
   });
 }
 
