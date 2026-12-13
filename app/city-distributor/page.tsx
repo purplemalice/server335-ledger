@@ -5,19 +5,15 @@ import Link from 'next/link';
 
 type BuffType = 'timber' | 'grain' | 'herb' | 'gather' | 'building' | 'training' | 'research';
 
-interface RawCityDef {
+interface CityTile {
   id: string;
   lv: 1 | 2 | 3 | 4 | 5 | 6;
   buff: BuffType;
   val: string;
-  /** [col, row] cells on the 11x9 realm grid (cols 0..10, rows 0..8) */
-  cells: [number, number][];
-}
-
-interface ComputedTile extends RawCityDef {
-  polygonPoints: string;
   cx: number;
   cy: number;
+  points: string;
+  adj: string[];
 }
 
 interface Alliance {
@@ -35,10 +31,6 @@ interface Assignment {
 type QuotaRow = Record<1 | 2 | 3 | 4 | 5 | 6, number>;
 
 const MAX_CITIES_PER_ALLIANCE = 6;
-const CELL_W = 92;
-const CELL_H = 98;
-const MAP_OFFSET_X = 6;
-const MAP_OFFSET_Y = 9;
 
 const LEVEL_COLORS: Record<number, string> = {
   1: '#248248',
@@ -60,222 +52,97 @@ const BUFF_META: Record<BuffType, { label: string; icon: string }> = {
 };
 
 // ============================================================================
-// EXACT 11x9 REALM GRID RECONSTRUCTION OF IN-GAME MAP (86 CITIES, 0 GAPS)
+// EXACT TRACED POLYGONS & ADJACENCIES FOR ALL 86 IN-GAME CITIES
 // Inventory: Lv.6 = 3 | Lv.5 = 4 | Lv.4 = 7 | Lv.3 = 12 | Lv.2 = 22 | Lv.1 = 38
 // ============================================================================
-const RAW_CITIES: RawCityDef[] = [
-  // --- LEVEL 6 (3 cities directly bordering Royal City at [4,4]) ---
-  { id: 'C01', lv: 6, buff: 'building', val: '20',  cells: [[3, 4]] },
-  { id: 'C02', lv: 6, buff: 'training', val: '20',  cells: [[4, 3], [5, 3]] },
-  { id: 'C03', lv: 6, buff: 'research', val: '20',  cells: [[4, 5], [5, 4], [5, 5]] },
-
-  // --- LEVEL 5 (4 cities) ---
-  { id: 'C04', lv: 5, buff: 'herb',     val: '15',  cells: [[3, 3]] },
-  { id: 'C05', lv: 5, buff: 'gather',   val: '15',  cells: [[6, 2]] },
-  { id: 'C06', lv: 5, buff: 'grain',    val: '20',  cells: [[6, 4], [7, 4]] },
-  { id: 'C07', lv: 5, buff: 'timber',   val: '20',  cells: [[3, 5]] },
-
-  // --- LEVEL 4 (7 cities) ---
-  { id: 'C08', lv: 4, buff: 'gather',   val: '15',  cells: [[4, 2], [5, 2]] },
-  { id: 'C09', lv: 4, buff: 'gather',   val: '15',  cells: [[6, 3], [7, 3]] },
-  { id: 'C10', lv: 4, buff: 'timber',   val: '15%', cells: [[6, 5], [7, 5]] },
-  { id: 'C11', lv: 4, buff: 'grain',    val: '15',  cells: [[5, 6]] },
-  { id: 'C12', lv: 4, buff: 'gather',   val: '15%', cells: [[4, 6]] },
-  { id: 'C13', lv: 4, buff: 'gather',   val: '15%', cells: [[2, 4], [2, 5]] },
-  { id: 'C14', lv: 4, buff: 'herb',     val: '15%', cells: [[2, 3]] },
-
-  // --- LEVEL 3 (12 cities) ---
-  { id: 'C15', lv: 3, buff: 'timber',   val: '10%', cells: [[3, 2]] },
-  { id: 'C16', lv: 3, buff: 'herb',     val: '10%', cells: [[2, 2]] },
-  { id: 'C17', lv: 3, buff: 'timber',   val: '10%', cells: [[1, 3]] },
-  { id: 'C18', lv: 3, buff: 'timber',   val: '10%', cells: [[1, 4]] },
-  { id: 'C19', lv: 3, buff: 'timber',   val: '10',  cells: [[2, 6]] },
-  { id: 'C20', lv: 3, buff: 'herb',     val: '10%', cells: [[3, 6]] },
-  { id: 'C21', lv: 3, buff: 'grain',    val: '5',   cells: [[4, 7]] },
-  { id: 'C22', lv: 3, buff: 'grain',    val: '10%', cells: [[6, 6], [7, 6]] },
-  { id: 'C23', lv: 3, buff: 'herb',     val: '10%', cells: [[8, 4]] },
-  { id: 'C24', lv: 3, buff: 'grain',    val: '10%', cells: [[8, 3]] },
-  { id: 'C25', lv: 3, buff: 'grain',    val: '10%', cells: [[7, 2]] },
-  { id: 'C26', lv: 3, buff: 'herb',     val: '10',  cells: [[5, 1], [6, 1]] },
-
-  // --- LEVEL 2 (22 cities) ---
-  { id: 'C27', lv: 2, buff: 'gather',   val: '5',   cells: [[3, 0]] },
-  { id: 'C28', lv: 2, buff: 'gather',   val: '5',   cells: [[1, 1]] },
-  { id: 'C29', lv: 2, buff: 'herb',     val: '10',  cells: [[3, 1]] },
-  { id: 'C30', lv: 2, buff: 'herb',     val: '5',   cells: [[4, 1]] },
-  { id: 'C31', lv: 2, buff: 'gather',   val: '5',   cells: [[5, 0]] },
-  { id: 'C32', lv: 2, buff: 'herb',     val: '5',   cells: [[7, 0]] },
-  { id: 'C33', lv: 2, buff: 'herb',     val: '5',   cells: [[8, 1]] },
-  { id: 'C34', lv: 2, buff: 'gather',   val: '5',   cells: [[7, 1]] },
-  { id: 'C35', lv: 2, buff: 'gather',   val: '10',  cells: [[8, 2]] },
-  { id: 'C36', lv: 2, buff: 'gather',   val: '5',   cells: [[8, 5]] },
-  { id: 'C37', lv: 2, buff: 'herb',     val: '5',   cells: [[8, 6]] },
-  { id: 'C38', lv: 2, buff: 'gather',   val: '5',   cells: [[8, 7]] },
-  { id: 'C39', lv: 2, buff: 'gather',   val: '5',   cells: [[7, 7]] },
-  { id: 'C40', lv: 2, buff: 'herb',     val: '5',   cells: [[6, 7]] },
-  { id: 'C41', lv: 2, buff: 'gather',   val: '5',   cells: [[5, 7]] },
-  { id: 'C42', lv: 2, buff: 'herb',     val: '5',   cells: [[3, 7]] },
-  { id: 'C43', lv: 2, buff: 'herb',     val: '5',   cells: [[2, 7]] },
-  { id: 'C44', lv: 2, buff: 'herb',     val: '5',   cells: [[1, 7]] },
-  { id: 'C45', lv: 2, buff: 'gather',   val: '5',   cells: [[0, 6], [1, 6]] },
-  { id: 'C46', lv: 2, buff: 'herb',     val: '5',   cells: [[1, 5]] },
-  { id: 'C47', lv: 2, buff: 'herb',     val: '5',   cells: [[1, 2]] },
-  { id: 'C48', lv: 2, buff: 'herb',     val: '5',   cells: [[2, 1]] },
-
-  // --- LEVEL 1 (38 outer-ring cities) ---
-  { id: 'C49', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 0]] },
-  { id: 'C50', lv: 1, buff: 'grain',    val: '5',   cells: [[1, 0]] },
-  { id: 'C51', lv: 1, buff: 'timber',   val: '5',   cells: [[2, 0]] },
-  { id: 'C52', lv: 1, buff: 'grain',    val: '5',   cells: [[4, 0]] },
-  { id: 'C53', lv: 1, buff: 'grain',    val: '5',   cells: [[6, 0]] },
-  { id: 'C54', lv: 1, buff: 'timber',   val: '5',   cells: [[8, 0]] },
-  { id: 'C55', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 0]] },
-  { id: 'C56', lv: 1, buff: 'timber',   val: '5',   cells: [[10, 0]] },
-  { id: 'C57', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 1], [10, 1]] },
-  { id: 'C58', lv: 1, buff: 'grain',    val: '5',   cells: [[10, 2]] },
-  { id: 'C59', lv: 1, buff: 'timber',   val: '5',   cells: [[9, 2]] },
-  { id: 'C60', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 3], [10, 3]] },
-  { id: 'C61', lv: 1, buff: 'timber',   val: '5',   cells: [[9, 4], [10, 4]] },
-  { id: 'C62', lv: 1, buff: 'timber',   val: '5',   cells: [[9, 5], [10, 5]] },
-  { id: 'C63', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 6]] },
-  { id: 'C64', lv: 1, buff: 'grain',    val: '5',   cells: [[10, 6]] },
-  { id: 'C65', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 7], [10, 7]] },
-  { id: 'C66', lv: 1, buff: 'timber',   val: '5',   cells: [[10, 8]] },
-  { id: 'C67', lv: 1, buff: 'grain',    val: '5',   cells: [[9, 8]] },
-  { id: 'C68', lv: 1, buff: 'grain',    val: '5',   cells: [[8, 8]] },
-  { id: 'C69', lv: 1, buff: 'timber',   val: '5',   cells: [[7, 8]] },
-  { id: 'C70', lv: 1, buff: 'timber',   val: '5',   cells: [[6, 8]] },
-  { id: 'C71', lv: 1, buff: 'grain',    val: '5',   cells: [[5, 8]] },
-  { id: 'C72', lv: 1, buff: 'timber',   val: '5',   cells: [[4, 8]] },
-  { id: 'C73', lv: 1, buff: 'grain',    val: '5',   cells: [[3, 8]] },
-  { id: 'C74', lv: 1, buff: 'timber',   val: '5',   cells: [[2, 8]] },
-  { id: 'C75', lv: 1, buff: 'grain',    val: '5',   cells: [[1, 8]] },
-  { id: 'C76', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 8]] },
-  { id: 'C77', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 7]] },
-  { id: 'C78', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 5]] },
-  { id: 'C79', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 4]] },
-  { id: 'C80', lv: 1, buff: 'timber',   val: '5',   cells: [[0, 3]] },
-  { id: 'C81', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 2]] },
-  { id: 'C82', lv: 1, buff: 'grain',    val: '5',   cells: [[0, 1]] },
-  { id: 'C83', lv: 1, buff: 'grain',    val: '5',   cells: [[2, 1]] },
-  { id: 'C84', lv: 1, buff: 'timber',   val: '5',   cells: [[3, 1]] },
-  { id: 'C85', lv: 1, buff: 'timber',   val: '5',   cells: [[5, 6]] },
-  { id: 'C86', lv: 1, buff: 'grain',    val: '5',   cells: [[6, 7]] },
+const REALM_CITIES: CityTile[] = [
+  { id: 'C01', lv: 1, buff: 'timber', val: '5', cx: 49.5, cy: 54.2, points: '4.0,4.2 4.0,104.2 95.4,104.2 95.4,4.2', adj: ['C02', 'C11'] },
+  { id: 'C02', lv: 1, buff: 'grain', val: '5', cx: 145.4, cy: 56.8, points: '101.4,4.2 101.4,115.2 164.8,115.2 167.3,96.4 193.8,95.9 193.8,4.2', adj: ['C01', 'C03', 'C11', 'C12'] },
+  { id: 'C03', lv: 1, buff: 'timber', val: '5', cx: 266.7, cy: 42.2, points: '199.3,4.7 199.3,70.9 263.2,70.9 268.2,75.0 268.2,90.2 326.2,90.2 326.2,4.2', adj: ['C02', 'C04', 'C12', 'C13'] },
+  { id: 'C04', lv: 2, buff: 'gather', val: '5', cx: 396.6, cy: 50.6, points: '331.7,4.2 332.2,90.2 400.6,90.2 404.6,93.8 404.6,113.1 451.6,113.1 451.6,20.8 455.6,17.2 480.5,17.2 480.5,3.6', adj: ['C03', 'C08', 'C13', 'C17'] },
+  { id: 'C05', lv: 1, buff: 'grain', val: '5', cx: 661.4, cy: 45.9, points: '579.9,4.2 579.9,69.3 682.3,69.3 686.8,74.5 686.8,119.3 725.8,119.3 725.8,4.2', adj: ['C06', 'C08', 'C14', 'C20'] },
+  { id: 'C06', lv: 1, buff: 'timber', val: '5', cx: 776.3, cy: 44.8, points: '731.8,4.2 731.8,70.9 798.7,70.9 802.7,66.7 802.7,37.5 858.2,37.5 858.2,4.2', adj: ['C05', 'C07', 'C09', 'C20'] },
+  { id: 'C07', lv: 1, buff: 'grain', val: '5', cx: 906.6, cy: 32.3, points: '863.6,4.2 863.6,82.9 917.1,82.9 917.1,26.6 921.1,22.9 945.1,22.9 945.1,4.2', adj: ['C06', 'C09', 'C10', 'C15'] },
+  { id: 'C08', lv: 1, buff: 'grain', val: '5', cx: 513.5, cy: 58.4, points: '485.0,4.2 485.0,22.4 456.6,22.4 456.6,113.1 553.0,113.1 556.5,108.9 556.5,87.5 560.5,83.9 573.9,83.9 573.9,4.2', adj: ['C04', 'C05', 'C14', 'C17', 'C18'] },
+  { id: 'C09', lv: 2, buff: 'herb', val: '5', cx: 815.7, cy: 106.8, points: '808.2,43.2 808.2,71.9 804.7,76.1 776.3,76.1 776.3,136.5 809.2,136.5 812.7,140.2 812.7,160.0 858.2,160.0 858.2,43.2', adj: ['C06', 'C07', 'C15', 'C20'] },
+  { id: 'C10', lv: 1, buff: 'timber', val: '5', cx: 985.5, cy: 63.1, points: '951.1,4.2 951.1,123.5 1019.0,123.5 1019.0,4.2', adj: ['C07', 'C15', 'C21'] },
+  { id: 'C11', lv: 1, buff: 'grain', val: '5', cx: 70.9, cy: 155.3, points: '4.0,109.4 4.0,196.4 61.9,196.4 66.4,200.6 66.4,225.1 131.9,225.1 131.9,185.5 135.4,181.3 158.8,181.3 158.8,120.4 99.4,120.4 95.9,109.4', adj: ['C01', 'C02', 'C12', 'C16', 'C25'] },
+  { id: 'C12', lv: 2, buff: 'gather', val: '5', cx: 220.8, cy: 138.6, points: '170.8,101.6 170.8,118.8 164.8,121.9 164.8,181.3 196.3,181.3 199.3,185.0 199.3,205.3 257.2,205.3 257.2,76.1 197.8,76.1 196.8,101.6', adj: ['C02', 'C03', 'C11', 'C13', 'C16', 'C22'] },
+  { id: 'C13', lv: 1, buff: 'timber', val: '5', cx: 335.7, cy: 138.1, points: '262.2,95.9 262.2,184.5 365.1,184.5 368.6,180.3 368.6,122.5 372.6,118.8 398.6,118.8 398.6,95.9', adj: ['C03', 'C04', 'C12', 'C17', 'C22'] },
+  { id: 'C14', lv: 2, buff: 'gather', val: '5', cx: 621.9, cy: 120.9, points: '561.5,89.6 561.5,114.6 557.5,118.3 534.0,118.3 534.0,152.7 596.9,152.7 600.4,156.8 600.4,173.0 680.3,173.0 680.3,74.5 578.4,74.5 574.4,89.6', adj: ['C05', 'C08', 'C18', 'C19', 'C20'] },
+  { id: 'C15', lv: 2, buff: 'herb', val: '5', cx: 896.1, cy: 144.3, points: '922.6,28.7 922.6,84.4 918.6,88.6 863.6,88.6 863.6,160.0 874.6,160.0 878.1,163.6 878.1,197.5 928.6,197.5 928.6,155.3 932.1,151.1 954.6,151.1 954.6,129.2 945.1,125.1 945.1,28.7', adj: ['C07', 'C09', 'C10', 'C20', 'C21', 'C24'] },
+  { id: 'C16', lv: 1, buff: 'grain', val: '5', cx: 140.4, cy: 226.1, points: '137.4,186.5 137.4,225.6 133.9,229.8 66.4,229.8 66.4,274.1 193.8,274.1 193.8,186.5', adj: ['C11', 'C12', 'C22', 'C25', 'C26'] },
+  { id: 'C17', lv: 2, buff: 'herb', val: '10', cx: 437.6, cy: 195.9, points: '374.1,123.5 374.1,185.0 370.1,189.1 353.6,189.1 353.6,259.5 415.6,259.5 419.1,255.8 419.1,231.9 478.0,231.9 478.0,192.3 451.6,189.1 451.6,118.3 403.6,118.3 399.6,123.5', adj: ['C04', 'C08', 'C13', 'C18', 'C22', 'C23', 'C28'] },
+  { id: 'C18', lv: 2, buff: 'herb', val: '5', cx: 530.0, cy: 173.0, points: '456.6,118.3 456.6,186.5 524.5,186.5 528.0,190.7 528.0,213.6 556.5,213.6 556.5,180.3 560.5,176.1 594.9,176.1 594.9,157.9 528.0,157.9 528.0,118.3', adj: ['C08', 'C14', 'C17', 'C19', 'C28'] },
+  { id: 'C19', lv: 3, buff: 'herb', val: '10', cx: 637.4, cy: 220.4, points: '562.0,178.2 562.0,213.6 557.5,218.8 543.5,218.8 543.5,244.4 580.9,244.4 584.9,248.0 584.9,282.4 646.9,282.4 646.9,242.8 650.9,239.2 680.3,239.2 680.3,178.2', adj: ['C14', 'C18', 'C20', 'C28', 'C29'] },
+  { id: 'C20', lv: 2, buff: 'gather', val: '5', cx: 757.8, cy: 199.6, points: '731.8,76.1 731.8,119.8 727.8,123.5 686.8,123.5 686.8,238.1 734.8,238.1 738.3,241.8 738.3,261.0 785.2,261.0 785.2,203.2 789.2,199.6 872.6,199.6 872.6,164.6 806.7,164.6 806.7,141.7 770.8,141.7 770.8,76.1', adj: ['C05', 'C06', 'C09', 'C14', 'C15', 'C19', 'C24', 'C29', 'C30'] },
+  { id: 'C21', lv: 1, buff: 'grain', val: '5', cx: 985.5, cy: 179.8, points: '960.1,129.2 960.1,152.7 956.1,156.3 934.1,156.3 934.1,197.5 928.6,202.7 922.6,202.7 922.6,232.4 1019.0,232.4 1019.0,129.2', adj: ['C10', 'C15', 'C24', 'C32'] },
+  { id: 'C22', lv: 1, buff: 'timber', val: '5', cx: 291.2, cy: 230.8, points: '199.3,189.7 199.3,273.6 347.7,273.6 347.7,189.7 262.2,189.7 259.2,209.5 199.3,209.5', adj: ['C12', 'C13', 'C16', 'C17', 'C23', 'C26', 'C27'] },
+  { id: 'C23', lv: 3, buff: 'timber', val: '10%', cx: 426.6, cy: 279.3, points: '425.1,237.6 425.1,260.0 421.1,263.6 353.6,263.6 353.6,289.2 385.1,289.2 389.1,292.8 389.1,316.3 478.0,316.3 478.0,237.6', adj: ['C17', 'C22', 'C27', 'C28', 'C35'] },
+  { id: 'C24', lv: 1, buff: 'timber', val: '5', cx: 884.1, cy: 239.2, points: '790.7,204.3 790.7,260.0 785.2,265.2 775.8,265.2 775.8,292.8 898.6,292.8 898.6,271.5 902.6,267.8 923.1,267.8 923.1,237.1 916.6,234.0 916.6,204.3', adj: ['C15', 'C20', 'C21', 'C30', 'C31', 'C32'] },
+  { id: 'C25', lv: 1, buff: 'timber', val: '5', cx: 45.0, cy: 310.5, points: '4.0,201.7 4.0,420.0 54.4,420.0 54.4,347.0 58.4,343.4 95.4,343.4 95.4,279.3 61.4,279.3 61.4,201.7', adj: ['C11', 'C16', 'C26', 'C33', 'C41'] },
+  { id: 'C26', lv: 2, buff: 'herb', val: '5', cx: 183.8, cy: 310.0, points: '101.4,279.3 101.4,342.9 170.8,342.9 170.8,365.3 185.8,365.3 189.3,361.1 189.3,332.9 193.3,329.3 257.2,329.3 257.2,279.3', adj: ['C16', 'C22', 'C25', 'C27', 'C33', 'C34'] },
+  { id: 'C27', lv: 3, buff: 'herb', val: '10%', cx: 332.2, cy: 306.4, points: '262.7,279.3 262.7,328.8 257.2,334.0 245.3,334.0 245.3,353.3 383.1,353.3 383.1,293.9 348.2,293.9 348.2,279.3', adj: ['C22', 'C23', 'C26', 'C34', 'C35'] },
+  { id: 'C28', lv: 4, buff: 'gather', val: '15', cx: 535.5, cy: 291.8, points: '483.5,191.8 483.5,317.8 478.0,321.0 434.1,321.0 434.1,347.0 537.5,347.0 541.5,351.2 541.5,375.7 579.9,375.7 579.9,248.6 537.5,248.6 537.5,218.8 522.5,218.8 522.5,191.8', adj: ['C17', 'C18', 'C19', 'C23', 'C29', 'C35', 'C36'] },
+  { id: 'C29', lv: 5, buff: 'gather', val: '15', cx: 692.3, cy: 302.7, points: '651.9,244.4 651.9,283.5 646.9,287.6 584.9,287.6 584.9,348.6 629.4,348.6 632.9,352.2 632.9,375.7 732.3,375.7 732.3,244.4', adj: ['C19', 'C20', 'C28', 'C30', 'C36', 'C37'] },
+  { id: 'C30', lv: 3, buff: 'grain', val: '10%', cx: 796.2, cy: 306.9, points: '738.3,266.3 738.3,347.0 822.2,347.0 826.2,343.4 826.2,324.6 829.7,321.0 854.1,321.0 854.1,298.0 770.8,298.0 770.8,266.3', adj: ['C20', 'C24', 'C29', 'C31', 'C37', 'C39'] },
+  { id: 'C31', lv: 2, buff: 'gather', val: '10', cx: 908.6, cy: 328.3, points: '904.1,273.0 904.1,293.9 898.6,298.0 859.6,298.0 859.6,321.5 854.1,325.7 831.7,325.7 831.7,351.2 872.6,351.2 876.6,354.8 876.6,375.7 954.6,375.7 954.6,273.0', adj: ['C24', 'C30', 'C32', 'C37', 'C39', 'C40'] },
+  { id: 'C32', lv: 1, buff: 'grain', val: '5', cx: 995.5, cy: 311.1, points: '928.6,237.6 928.6,267.8 960.1,267.8 960.1,375.7 972.0,375.7 976.0,379.3 976.0,384.5 1019.0,384.5 1019.0,237.6', adj: ['C21', 'C24', 'C31', 'C40'] },
+  { id: 'C33', lv: 1, buff: 'grain', val: '5', cx: 125.9, cy: 371.0, points: '60.4,348.6 60.4,424.1 164.8,424.1 164.8,348.6', adj: ['C25', 'C26', 'C34', 'C41', 'C42'] },
+  { id: 'C34', lv: 3, buff: 'timber', val: '10%', cx: 257.2, cy: 372.6, points: '193.8,334.0 193.8,365.8 189.3,370.5 170.8,370.5 170.8,424.1 267.7,424.1 267.7,396.5 271.7,392.4 333.2,392.4 333.2,358.5 240.3,358.5 239.8,334.0', adj: ['C26', 'C27', 'C33', 'C35', 'C38', 'C42'] },
+  { id: 'C35', lv: 5, buff: 'herb', val: '15', cx: 392.1, cy: 362.7, points: '388.6,321.5 388.6,353.3 383.1,358.5 338.7,358.5 338.7,392.9 333.2,396.5 310.7,396.5 310.7,425.2 387.1,425.2 387.1,401.7 391.1,397.6 454.0,397.6 454.0,352.2 428.6,352.2 428.6,321.5', adj: ['C23', 'C27', 'C28', 'C34', 'C36', 'C38', 'C43'] },
+  { id: 'C36', lv: 6, buff: 'training', val: '20', cx: 594.9, cy: 383.0, points: '459.5,352.2 459.5,375.7 535.0,375.7 567.9,393.9 567.9,465.3 630.9,465.3 630.9,390.3 626.9,386.6 626.9,353.3 584.9,353.3 584.9,375.7 579.9,380.4 536.0,380.4 536.0,352.2', adj: ['C28', 'C29', 'C35', 'C37', 'C43', 'C44', 'C50'] },
+  { id: 'C37', lv: 4, buff: 'gather', val: '15', cx: 749.8, cy: 394.4, points: '738.3,352.2 738.3,375.7 732.3,380.4 632.9,380.4 632.9,385.1 636.4,389.2 636.4,458.5 764.8,458.5 764.8,434.0 768.8,429.9 798.7,429.9 798.7,352.2', adj: ['C29', 'C30', 'C31', 'C36', 'C39', 'C44'] },
+  { id: 'C38', lv: 4, buff: 'herb', val: '15%', cx: 323.2, cy: 445.0, points: '273.2,397.6 273.2,425.2 267.7,429.4 252.2,429.4 252.2,469.5 314.2,469.5 318.2,473.1 318.2,491.9 387.1,491.9 387.1,430.4 305.2,430.4 305.2,397.6', adj: ['C34', 'C35', 'C42', 'C43', 'C48', 'C49'] },
+  { id: 'C39', lv: 3, buff: 'grain', val: '10%', cx: 873.6, cy: 407.5, points: '804.2,356.9 804.2,429.9 798.7,435.1 770.3,435.1 770.3,458.5 764.8,463.7 746.3,463.7 746.3,469.5 894.1,469.5 894.1,380.4 871.1,380.4 871.1,356.9', adj: ['C30', 'C31', 'C37', 'C40', 'C44', 'C45'] },
+  { id: 'C40', lv: 1, buff: 'timber', val: '5', cx: 980.0, cy: 418.9, points: '960.1,380.4 960.1,385.1 899.6,385.1 899.6,443.9 928.6,443.9 932.6,447.6 932.6,464.8 1019.0,464.8 1019.0,390.3 971.0,390.3 971.0,380.4', adj: ['C31', 'C32', 'C39', 'C45', 'C52'] },
+  { id: 'C41', lv: 1, buff: 'grain', val: '5', cx: 59.4, cy: 459.6, points: '4.0,425.2 4.0,515.8 75.9,515.8 75.9,510.1 95.4,510.1 95.4,429.4 54.4,429.4 54.4,425.2', adj: ['C25', 'C33', 'C42', 'C46', 'C47'] },
+  { id: 'C42', lv: 2, buff: 'herb', val: '5', cx: 174.8, cy: 458.5, points: '101.4,429.4 101.4,515.8 202.8,515.8 202.8,469.5 206.3,465.3 246.8,465.3 246.8,429.4', adj: ['C33', 'C34', 'C38', 'C41', 'C47', 'C48'] },
+  { id: 'C43', lv: 6, buff: 'building', val: '20', cx: 431.1, cy: 465.3, points: '392.6,402.8 392.6,491.9 387.1,497.1 380.6,497.1 380.6,554.4 454.0,554.4 454.0,523.7 424.6,506.0 424.6,423.6 454.0,407.5 454.0,402.8', adj: ['C35', 'C36', 'C38', 'C49', 'C50', 'C55', 'C56'] },
+  { id: 'C44', lv: 5, buff: 'grain', val: '20', cx: 729.3, cy: 497.6, points: '636.4,463.7 636.4,469.5 604.9,469.5 604.9,538.8 680.3,538.8 680.3,521.1 684.3,516.9 777.2,516.9 777.2,474.7 740.8,474.7 740.8,463.7', adj: ['C36', 'C37', 'C39', 'C45', 'C50', 'C51', 'C57'] },
+  { id: 'C45', lv: 3, buff: 'herb', val: '10%', cx: 903.6, cy: 480.4, points: '899.6,449.2 899.6,469.5 894.1,474.7 783.2,474.7 783.2,512.2 851.1,512.2 855.1,515.8 855.1,536.2 926.6,536.2 926.6,449.2', adj: ['C39', 'C40', 'C44', 'C51', 'C52'] },
+  { id: 'C46', lv: 1, buff: 'timber', val: '5', cx: 36.5, cy: 564.8, points: '4.0,521.1 4.0,636.7 28.0,636.7 28.0,590.4 31.5,586.2 69.9,586.2 69.9,521.1', adj: ['C41', 'C47', 'C53', 'C64'] },
+  { id: 'C47', lv: 1, buff: 'grain', val: '5', cx: 138.4, cy: 547.1, points: '75.9,515.8 75.9,586.2 202.8,586.2 202.8,521.1 101.4,521.1 95.4,515.8', adj: ['C41', 'C42', 'C46', 'C48', 'C53'] },
+  { id: 'C48', lv: 3, buff: 'timber', val: '10%', cx: 241.8, cy: 521.6, points: '208.3,470.5 208.3,585.7 246.8,585.7 246.8,546.1 250.7,542.4 275.2,542.4 275.2,474.7 246.8,474.7 246.8,470.5', adj: ['C38', 'C42', 'C47', 'C49', 'C53', 'C54'] },
+  { id: 'C49', lv: 4, buff: 'gather', val: '15%', cx: 343.2, cy: 517.4, points: '280.7,474.7 280.7,541.4 328.2,541.4 331.7,545.6 331.7,572.6 375.1,572.6 375.1,497.1 312.7,497.1 312.7,474.7', adj: ['C38', 'C43', 'C48', 'C54', 'C55'] },
+  { id: 'C50', lv: 6, buff: 'research', val: '20', cx: 586.4, cy: 549.7, points: '567.9,470.5 567.9,506.0 498.5,546.1 459.5,523.7 459.5,595.1 564.4,595.1 567.9,598.7 567.9,621.6 629.9,621.6 629.9,589.3 633.9,585.7 645.9,585.7 645.9,544.0 598.9,544.0 598.9,470.5', adj: ['C36', 'C43', 'C44', 'C56', 'C57', 'C60'] },
+  { id: 'C51', lv: 2, buff: 'gather', val: '5', cx: 888.1, cy: 563.3, points: '783.2,516.9 783.2,566.9 822.2,566.9 826.2,570.6 826.2,616.4 912.6,616.4 912.6,593.5 916.6,589.9 928.6,589.9 928.6,541.4 849.6,541.4 849.6,516.9', adj: ['C44', 'C45', 'C52', 'C57', 'C61', 'C62'] },
+  { id: 'C52', lv: 1, buff: 'timber', val: '5', cx: 988.0, cy: 551.3, points: '932.6,470.0 932.6,541.4 928.6,546.1 934.1,546.1 934.1,589.9 918.6,595.1 918.6,626.3 1019.0,626.3 1019.0,470.0', adj: ['C40', 'C45', 'C51', 'C62', 'C63'] },
+  { id: 'C53', lv: 2, buff: 'gather', val: '5', cx: 135.9, cy: 620.6, points: '33.5,591.4 33.5,672.2 126.4,672.2 129.9,668.5 129.9,650.8 242.8,650.8 242.8,591.4', adj: ['C46', 'C47', 'C48', 'C54', 'C64', 'C65'] },
+  { id: 'C54', lv: 2, buff: 'herb', val: '5', cx: 286.2, cy: 600.8, points: '252.2,547.1 252.2,585.7 248.3,591.4 248.3,646.6 266.2,646.6 269.7,642.5 269.7,613.3 326.2,613.3 326.2,547.1', adj: ['C48', 'C49', 'C53', 'C55', 'C58', 'C65', 'C66'] },
+  { id: 'C55', lv: 5, buff: 'timber', val: '20', cx: 410.1, cy: 588.3, points: '380.6,559.6 380.6,572.6 375.1,577.9 331.7,577.9 331.7,637.8 430.6,637.8 430.6,619.5 434.1,615.4 454.0,615.4 454.0,559.6', adj: ['C43', 'C49', 'C54', 'C56', 'C58', 'C59'] },
+  { id: 'C56', lv: 4, buff: 'gather', val: '15%', cx: 506.0, cy: 626.3, points: '459.5,600.3 459.5,615.4 454.0,620.6 436.1,620.6 436.1,663.8 531.0,663.8 531.0,600.3', adj: ['C43', 'C50', 'C55', 'C59', 'C60', 'C67'] },
+  { id: 'C57', lv: 4, buff: 'timber', val: '15%', cx: 760.3, cy: 574.7, points: '685.8,522.1 685.8,544.0 651.9,544.0 651.9,585.7 645.9,590.9 635.9,590.9 635.9,621.6 629.9,626.8 608.4,626.8 608.4,642.5 768.8,642.5 768.8,619.5 772.8,615.4 820.2,615.4 820.2,572.1 777.2,572.1 777.2,522.1', adj: ['C44', 'C50', 'C51', 'C60', 'C61'] },
+  { id: 'C58', lv: 3, buff: 'timber', val: '10', cx: 343.2, cy: 676.9, points: '275.2,618.5 275.2,650.8 269.7,656.0 269.7,679.5 310.7,679.5 314.2,683.1 314.2,729.5 362.1,729.5 362.1,642.5 326.2,642.5 326.2,618.5', adj: ['C54', 'C55', 'C59', 'C66', 'C71'] },
+  { id: 'C59', lv: 3, buff: 'herb', val: '10%', cx: 429.1, cy: 679.5, points: '368.1,642.5 368.1,711.8 461.5,711.8 461.5,669.0 430.6,669.0 430.6,642.5', adj: ['C55', 'C56', 'C58', 'C67', 'C71', 'C72'] },
+  { id: 'C60', lv: 4, buff: 'grain', val: '15', cx: 607.4, cy: 649.8, points: '537.0,600.3 537.0,665.9 565.9,665.9 569.9,669.6 569.9,683.1 664.8,683.1 664.8,647.7 602.4,647.7 602.4,621.6 562.0,621.6 562.0,600.3', adj: ['C50', 'C56', 'C57', 'C61', 'C67', 'C68'] },
+  { id: 'C61', lv: 3, buff: 'grain', val: '10%', cx: 772.3, cy: 636.2, points: '774.3,620.6 774.3,647.7 670.8,647.7 670.8,674.8 814.7,674.8 814.7,620.6', adj: ['C51', 'C57', 'C60', 'C62', 'C68', 'C69'] },
+  { id: 'C62', lv: 2, buff: 'herb', val: '5', cx: 904.1, cy: 640.9, points: '820.2,621.6 820.2,664.9 918.6,664.9 918.6,621.6', adj: ['C51', 'C52', 'C61', 'C63', 'C69', 'C70'] },
+  { id: 'C63', lv: 1, buff: 'grain', val: '5', cx: 993.0, cy: 661.2, points: '924.6,631.5 924.6,664.9 918.6,670.1 912.6,670.1 912.6,690.9 1019.0,690.9 1019.0,631.5', adj: ['C52', 'C62', 'C70', 'C76'] },
+  { id: 'C64', lv: 1, buff: 'timber', val: '5', cx: 51.4, cy: 722.2, points: '4.0,641.9 4.0,803.0 54.4,803.0 54.4,782.1 58.4,778.0 95.4,778.0 95.4,677.4 28.0,677.4 28.0,641.9', adj: ['C46', 'C53', 'C65', 'C77', 'C78'] },
+  { id: 'C65', lv: 1, buff: 'timber', val: '5', cx: 167.8, cy: 715.4, points: '135.4,656.0 135.4,672.2 129.9,677.4 101.4,677.4 101.4,778.0 218.8,778.0 218.8,656.0', adj: ['C53', 'C54', 'C64', 'C66', 'C78'] },
+  { id: 'C66', lv: 2, buff: 'herb', val: '5', cx: 275.7, cy: 723.8, points: '224.8,656.0 224.8,782.1 267.7,782.1 267.7,764.9 271.7,760.8 320.2,760.8 320.2,734.7 308.2,734.7 308.2,684.7 264.2,684.7 264.2,656.0', adj: ['C54', 'C58', 'C65', 'C71', 'C78', 'C79'] },
+  { id: 'C67', lv: 3, buff: 'grain', val: '5', cx: 545.5, cy: 712.3, points: '467.0,669.0 467.0,711.8 461.5,716.5 449.5,716.5 449.5,734.7 540.5,734.7 544.5,738.9 544.5,759.7 588.4,759.7 588.4,740.4 592.4,736.8 614.9,736.8 614.9,688.8 564.4,688.8 564.4,669.0', adj: ['C56', 'C59', 'C60', 'C68', 'C72', 'C73'] },
+  { id: 'C68', lv: 2, buff: 'gather', val: '5', cx: 663.3, cy: 709.7, points: '620.4,688.8 620.4,741.5 614.9,742.0 594.4,742.0 594.4,759.7 694.8,759.7 694.8,738.9 698.8,734.7 732.3,734.7 732.3,680.0 664.8,680.0 664.8,688.8', adj: ['C60', 'C61', 'C67', 'C69', 'C73', 'C74'] },
+  { id: 'C69', lv: 2, buff: 'herb', val: '5', cx: 782.2, cy: 704.5, points: '738.3,680.0 738.3,734.7 826.2,734.7 826.2,680.0', adj: ['C61', 'C62', 'C68', 'C70', 'C74'] },
+  { id: 'C70', lv: 1, buff: 'grain', val: '5', cx: 895.6, cy: 711.3, points: '831.7,670.1 831.7,741.5 858.2,741.5 862.1,745.1 862.1,763.9 945.1,763.9 945.1,696.2 906.6,696.2 906.6,670.1', adj: ['C62', 'C63', 'C69', 'C74', 'C75', 'C76'] },
+  { id: 'C71', lv: 2, buff: 'herb', val: '5', cx: 406.6, cy: 774.8, points: '368.1,716.5 368.1,734.7 326.2,734.7 326.2,765.5 320.2,766.0 309.7,766.0 309.7,797.8 400.6,797.8 404.6,801.4 404.6,831.1 436.1,831.1 436.1,825.9 440.1,821.7 464.5,821.7 464.5,740.4 443.6,740.4 443.6,716.5', adj: ['C58', 'C59', 'C66', 'C72', 'C79', 'C80', 'C83'] },
+  { id: 'C72', lv: 1, buff: 'timber', val: '5', cx: 509.5, cy: 775.4, points: '470.5,740.4 470.5,821.7 528.5,821.7 528.5,786.3 532.5,782.1 564.4,782.1 564.4,764.9 538.5,764.9 538.5,740.4', adj: ['C59', 'C67', 'C71', 'C73', 'C80', 'C83', 'C84'] },
+  { id: 'C73', lv: 1, buff: 'grain', val: '5', cx: 623.9, cy: 799.3, points: '570.4,764.9 570.4,787.3 534.0,787.3 534.0,831.1 651.9,831.1 651.9,814.9 655.9,810.8 688.8,810.8 688.8,764.9', adj: ['C67', 'C68', 'C72', 'C74', 'C83', 'C84', 'C85'] },
+  { id: 'C74', lv: 2, buff: 'gather', val: '5', cx: 760.3, cy: 775.9, points: '700.8,740.4 700.8,764.9 694.8,769.1 694.8,815.5 657.9,815.5 657.9,831.1 768.8,831.1 768.8,814.9 772.8,810.8 814.7,810.8 814.7,773.8 818.7,769.6 856.1,769.6 856.1,746.7 826.2,746.7 826.2,740.4', adj: ['C68', 'C69', 'C70', 'C73', 'C75', 'C85'] },
+  { id: 'C75', lv: 2, buff: 'gather', val: '5', cx: 867.6, cy: 799.3, points: '820.2,774.8 820.2,815.5 814.7,816.0 774.3,816.0 774.3,831.1 934.1,831.1 934.1,769.1 862.1,769.1 862.1,774.8', adj: ['C70', 'C74', 'C76', 'C81', 'C85', 'C86'] },
+  { id: 'C76', lv: 1, buff: 'grain', val: '5', cx: 981.5, cy: 747.7, points: '951.1,696.2 951.1,763.9 945.1,769.1 940.1,769.1 940.1,797.8 1019.0,797.8 1019.0,696.2', adj: ['C63', 'C70', 'C75', 'C81'] },
+  { id: 'C77', lv: 1, buff: 'grain', val: '5', cx: 75.9, cy: 853.0, points: '60.4,783.2 60.4,803.0 54.4,808.2 4.0,808.2 4.0,896.8 158.8,896.8 158.8,844.2 101.4,844.2 95.4,839.5 95.4,783.2', adj: ['C64', 'C78', 'C82'] },
+  { id: 'C78', lv: 2, buff: 'herb', val: '5', cx: 173.3, cy: 806.1, points: '101.4,783.2 101.4,839.0 158.8,839.0 164.8,844.2 164.8,872.3 207.8,872.3 207.8,787.3 267.7,787.3 267.7,783.2', adj: ['C64', 'C65', 'C66', 'C77', 'C79', 'C82'] },
+  { id: 'C79', lv: 1, buff: 'grain', val: '5', cx: 294.2, cy: 811.3, points: '213.8,787.3 213.8,844.2 333.2,844.2 333.2,803.0 303.7,803.0 303.7,787.3', adj: ['C66', 'C71', 'C78', 'C80', 'C82'] },
+  { id: 'C80', lv: 1, buff: 'grain', val: '5', cx: 388.1, cy: 857.7, points: '338.7,803.0 338.7,844.2 333.2,849.9 312.7,849.9 312.7,896.8 430.6,896.8 430.6,836.3 398.6,836.3 398.6,803.0', adj: ['C71', 'C72', 'C79', 'C82', 'C83'] },
+  { id: 'C81', lv: 1, buff: 'timber', val: '5', cx: 988.0, cy: 839.0, points: '940.1,803.0 940.1,831.1 934.1,836.3 928.6,836.3 928.6,872.3 1019.0,872.3 1019.0,803.0', adj: ['C75', 'C76', 'C86'] },
+  { id: 'C82', lv: 1, buff: 'timber', val: '5', cx: 246.8, cy: 871.3, points: '213.8,849.9 213.8,872.3 207.8,877.5 164.8,877.5 164.8,896.8 306.7,896.8 306.7,849.9', adj: ['C77', 'C78', 'C79', 'C80'] },
+  { id: 'C83', lv: 1, buff: 'timber', val: '5', cx: 505.5, cy: 865.5, points: '442.1,826.9 442.1,836.3 436.1,836.3 436.1,896.8 556.5,896.8 556.5,836.3 470.5,836.3 470.5,826.9', adj: ['C71', 'C72', 'C73', 'C80', 'C84'] },
+  { id: 'C84', lv: 1, buff: 'grain', val: '5', cx: 622.4, cy: 862.4, points: '562.0,836.3 562.0,896.8 669.8,896.8 669.8,836.3', adj: ['C72', 'C73', 'C83', 'C85'] },
+  { id: 'C85', lv: 1, buff: 'timber', val: '5', cx: 747.3, cy: 863.4, points: '675.3,836.3 675.3,896.8 803.7,896.8 803.7,853.0 807.7,848.8 820.2,848.8 820.2,836.3', adj: ['C73', 'C74', 'C75', 'C84', 'C86'] },
+  { id: 'C86', lv: 1, buff: 'grain', val: '5', cx: 888.1, cy: 864.5, points: '826.2,836.3 826.2,853.0 809.2,854.1 809.2,896.8 1019.0,896.8 1019.0,877.5 922.6,877.5 922.6,836.3', adj: ['C75', 'C81', 'C85'] },
 ];
-
-// Deduplicate cell assignment on the 11x9 grid (98 playable cells + [4,4] Royal City = 99 cells)
-// Ensures 100% seamless interlocking polygons with zero overlap and zero gaps
-const GRID_CITIES: RawCityDef[] = (() => {
-  const claimed = new Set<string>(['4,4']); // [4,4] is Royal City
-  const result: RawCityDef[] = [];
-
-  for (const city of RAW_CITIES) {
-    const validCells = city.cells.filter(([c, r]) => {
-      const k = `${c},${r}`;
-      if (claimed.has(k)) return false;
-      claimed.add(k);
-      return true;
-    });
-    if (validCells.length > 0) {
-      result.push({ ...city, cells: validCells });
-    }
-  }
-
-  // Fill any remaining unclaimed grid cell into its nearest Lv.1 neighbor so there are 0 gaps
-  for (let r = 0; r < 9; r++) {
-    for (let c = 0; c < 11; c++) {
-      const k = `${c},${r}`;
-      if (claimed.has(k)) continue;
-      let bestCity = result[result.length - 1];
-      let bestDist = Infinity;
-      for (const rc of result) {
-        if (rc.lv !== 1) continue;
-        for (const [cc, rr] of rc.cells) {
-          const d = Math.abs(cc - c) + Math.abs(rr - r);
-          if (d < bestDist) {
-            bestDist = d;
-            bestCity = rc;
-          }
-        }
-      }
-      bestCity.cells.push([c, r]);
-      claimed.add(k);
-    }
-  }
-
-  return result;
-})();
-
-// Trace the exact exterior boundary loop of a set of grid cells into a clean SVG polygon
-function buildOuterPolygon(cells: [number, number][]): {
-  polygonPoints: string;
-  cx: number;
-  cy: number;
-} {
-  const cellSet = new Set(cells.map(([c, r]) => `${c},${r}`));
-  const edges: { x1: number; y1: number; x2: number; y2: number }[] = [];
-
-  for (const [c, r] of cells) {
-    // Top edge
-    if (!cellSet.has(`${c},${r - 1}`)) edges.push({ x1: c, y1: r, x2: c + 1, y2: r });
-    // Right edge
-    if (!cellSet.has(`${c + 1},${r}`)) edges.push({ x1: c + 1, y1: r, x2: c + 1, y2: r + 1 });
-    // Bottom edge
-    if (!cellSet.has(`${c},${r + 1}`)) edges.push({ x1: c + 1, y1: r + 1, x2: c, y2: r + 1 });
-    // Left edge
-    if (!cellSet.has(`${c - 1},${r}`)) edges.push({ x1: c, y1: r + 1, x2: c, y2: r });
-  }
-
-  // Order boundary vertices clockwise
-  const nextMap = new Map<string, { x: number; y: number }[]>();
-  for (const e of edges) {
-    const key = `${e.x1},${e.y1}`;
-    const list = nextMap.get(key) || [];
-    list.push({ x: e.x2, y: e.y2 });
-    nextMap.set(key, list);
-  }
-
-  const start = edges[0];
-  const ordered: { x: number; y: number }[] = [{ x: start.x1, y: start.y1 }];
-  let curr = { x: start.x2, y: start.y2 };
-  const visitedEdges = new Set<string>([`${start.x1},${start.y1}->${start.x2},${start.y2}`]);
-
-  while (!(curr.x === start.x1 && curr.y === start.y1)) {
-    ordered.push(curr);
-    const candidates = nextMap.get(`${curr.x},${curr.y}`) || [];
-    const nextPt = candidates.find(
-      (pt) => !visitedEdges.has(`${curr.x},${curr.y}->${pt.x},${pt.y}`)
-    );
-    if (!nextPt) break;
-    visitedEdges.add(`${curr.x},${curr.y}->${nextPt.x},${nextPt.y}`);
-    curr = nextPt;
-  }
-
-  const polygonPoints = ordered
-    .map(
-      (pt) =>
-        `${(MAP_OFFSET_X + pt.x * CELL_W).toFixed(1)},${(
-          MAP_OFFSET_Y +
-          pt.y * CELL_H
-        ).toFixed(1)}`
-    )
-    .join(' ');
-
-  // Centroid of occupied cells
-  const avgC = cells.reduce((s, [c]) => s + c + 0.5, 0) / cells.length;
-  const avgR = cells.reduce((s, [, r]) => s + r + 0.5, 0) / cells.length;
-
-  return {
-    polygonPoints,
-    cx: MAP_OFFSET_X + avgC * CELL_W,
-    cy: MAP_OFFSET_Y + avgR * CELL_H,
-  };
-}
-
-const COMPUTED_TILES: ComputedTile[] = GRID_CITIES.map((city) => ({
-  ...city,
-  ...buildOuterPolygon(city.cells),
-}));
 
 const DEFAULT_COLORS = [
   '#f43f5e', '#38bdf8', '#c084fc', '#34d399', '#fb923c',
@@ -301,19 +168,6 @@ const NAP_OFFICIAL_QUOTAS: QuotaRow[] = [
   { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 4 }, // Rank 14 (4)
   { 6: 0, 5: 0, 4: 0, 3: 0, 2: 0, 1: 4 }, // Rank 15 (4)
 ];
-
-// Exact orthogonal grid-cell adjacency check (|dc| + |dr| === 1)
-function areCitiesAdjacent(a: ComputedTile, b: ComputedTile): boolean {
-  if (a.id === b.id) return false;
-  for (const [c1, r1] of a.cells) {
-    for (const [c2, r2] of b.cells) {
-      if (Math.abs(c1 - c2) + Math.abs(r1 - r2) === 1) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
 
 function isClusterContiguous(
   tileIds: string[],
@@ -381,27 +235,19 @@ export default function CityDistributorPage() {
     setTimeout(() => setToast(null), 2800);
   };
 
-  // Precompute exact cell-to-cell adjacency graph
+  // Adjacency lookup map
   const adjacencyMap = useMemo(() => {
     const map: Record<string, Set<string>> = {};
-    COMPUTED_TILES.forEach((t) => {
-      map[t.id] = new Set();
+    REALM_CITIES.forEach((c) => {
+      map[c.id] = new Set(c.adj);
     });
-    for (let i = 0; i < COMPUTED_TILES.length; i++) {
-      for (let j = i + 1; j < COMPUTED_TILES.length; j++) {
-        if (areCitiesAdjacent(COMPUTED_TILES[i], COMPUTED_TILES[j])) {
-          map[COMPUTED_TILES[i].id].add(COMPUTED_TILES[j].id);
-          map[COMPUTED_TILES[j].id].add(COMPUTED_TILES[i].id);
-        }
-      }
-    }
     return map;
   }, []);
 
   // Available vs Requested inventory counts
   const inventoryStats = useMemo(() => {
     const avail: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
-    COMPUTED_TILES.forEach((t) => avail[t.lv]++);
+    REALM_CITIES.forEach((t) => avail[t.lv]++);
 
     const req: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
     quotas.forEach((q) => {
@@ -495,12 +341,12 @@ export default function CityDistributorPage() {
   // Adjacency-First Contiguous Cluster Auto-Distributor (enforces 6-city max per alliance)
   const handleAutoDistribute = () => {
     const nextAssignments: Record<string, Assignment> = {};
-    const assignedByRank: ComputedTile[][] = Array.from({ length: 15 }, () => []);
+    const assignedByRank: CityTile[][] = Array.from({ length: 15 }, () => []);
 
     // 1. Preserve locked assignments (up to 6-city limit)
     Object.entries(assignments).forEach(([id, data]) => {
       if (!data.locked) return;
-      const tile = COMPUTED_TILES.find((t) => t.id === id);
+      const tile = REALM_CITIES.find((t) => t.id === id);
       if (tile && assignedByRank[data.rank - 1].length < MAX_CITIES_PER_ALLIANCE) {
         nextAssignments[id] = { ...data };
         assignedByRank[data.rank - 1].push(tile);
@@ -524,15 +370,12 @@ export default function CityDistributorPage() {
       return row;
     });
 
-    const dist = (a: ComputedTile, b: ComputedTile) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
-    const royalCenter = {
-      x: MAP_OFFSET_X + 4.5 * CELL_W,
-      y: MAP_OFFSET_Y + 4.5 * CELL_H,
-    };
+    const dist = (a: CityTile, b: CityTile) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+    const royalCenter = { x: 512.0, y: 466.4 };
 
     // 3. Assign from highest level (Lv 6) outward to lowest level (Lv 1)
     for (const lv of [6, 5, 4, 3, 2, 1] as const) {
-      const pool = COMPUTED_TILES.filter((t) => t.lv === lv && !nextAssignments[t.id]);
+      const pool = REALM_CITIES.filter((t) => t.lv === lv && !nextAssignments[t.id]);
 
       pool.sort((a, b) => {
         const angA = Math.atan2(a.cy - royalCenter.y, a.cx - royalCenter.x);
@@ -631,7 +474,7 @@ export default function CityDistributorPage() {
       '',
     ];
     alliances.forEach((a) => {
-      const owned = COMPUTED_TILES.filter((t) => assignments[t.id]?.rank === a.rank).sort(
+      const owned = REALM_CITIES.filter((t) => assignments[t.id]?.rank === a.rank).sort(
         (x, y) => y.lv - x.lv
       );
       if (!owned.length) return;
@@ -717,19 +560,19 @@ export default function CityDistributorPage() {
   };
 
   const selectedTile = selectedTileId
-    ? COMPUTED_TILES.find((t) => t.id === selectedTileId) || null
+    ? REALM_CITIES.find((t) => t.id === selectedTileId) || null
     : null;
 
-  // Royal City center at grid cell [4,4]
-  const royalCx = MAP_OFFSET_X + 4.5 * CELL_W;
-  const royalCy = MAP_OFFSET_Y + 4.5 * CELL_H;
+  // Exact Royal City Hexagon centered at (512.0, 466.4)
+  const royalCx = 512.0;
+  const royalCy = 466.4;
   const royalHexPoints = [
-    `${royalCx},${royalCy - 56}`,
-    `${royalCx + 50},${royalCy - 28}`,
-    `${royalCx + 50},${royalCy + 28}`,
-    `${royalCx},${royalCy + 56}`,
-    `${royalCx - 50},${royalCy + 28}`,
-    `${royalCx - 50},${royalCy - 28}`,
+    `${royalCx},${royalCy - 66}`,
+    `${royalCx + 58},${royalCy - 33}`,
+    `${royalCx + 58},${royalCy + 33}`,
+    `${royalCx},${royalCy + 66}`,
+    `${royalCx - 58},${royalCy + 33}`,
+    `${royalCx - 58},${royalCy - 33}`,
   ].join(' ');
 
   return (
@@ -752,7 +595,7 @@ export default function CityDistributorPage() {
                 Royal City Territory &amp; City Distributor
               </h1>
               <p className="text-xs text-pink-200/65">
-                Exact 11&times;9 Interlocking Realm Grid &bull; {COMPUTED_TILES.length} Cities
+                Exact In-Game Territory Shapes &bull; {REALM_CITIES.length} Locked Cities
               </p>
             </div>
           </div>
@@ -1085,7 +928,7 @@ export default function CityDistributorPage() {
 
               <rect x="0" y="0" width="1280" height="900" fill="#180914" />
 
-              {COMPUTED_TILES.map((tile) => {
+              {REALM_CITIES.map((tile) => {
                 const assigned = assignments[tile.id];
                 const alliance = assigned ? alliances[assigned.rank - 1] : null;
                 const baseColor = LEVEL_COLORS[tile.lv];
@@ -1101,21 +944,21 @@ export default function CityDistributorPage() {
                     onClick={() => openModal(tile.id)}
                     className="cursor-pointer transition-opacity hover:opacity-90"
                   >
-                    {/* Base Level Territory Polygon */}
+                    {/* Exact In-Game Polygon Shape */}
                     <polygon
-                      points={tile.polygonPoints}
+                      points={tile.points}
                       fill={baseColor}
                       stroke="#140610"
-                      strokeWidth="2.5"
+                      strokeWidth="2.4"
                       strokeLinejoin="round"
                     />
 
                     {/* Assigned Alliance Color Overlay */}
                     {showTags && alliance && (
                       <polygon
-                        points={tile.polygonPoints}
+                        points={tile.points}
                         fill={alliance.color}
-                        fillOpacity="0.36"
+                        fillOpacity="0.38"
                         stroke={alliance.color}
                         strokeWidth="2"
                         strokeLinejoin="round"
@@ -1130,7 +973,7 @@ export default function CityDistributorPage() {
                         y={tile.cy + (showTags && alliance ? -10 : 5)}
                         textAnchor="middle"
                         fill="#ffffff"
-                        fontSize="14"
+                        fontSize="13.5"
                         fontWeight="700"
                         stroke="#140610"
                         strokeWidth="3"
@@ -1175,10 +1018,10 @@ export default function CityDistributorPage() {
                     {showIds && (
                       <text
                         x={tile.cx}
-                        y={tile.cy - 24}
+                        y={tile.cy - 23}
                         textAnchor="middle"
                         fill="#ffffff"
-                        fillOpacity="0.8"
+                        fillOpacity="0.85"
                         fontSize="9"
                         fontWeight="700"
                         pointerEvents="none"
@@ -1190,7 +1033,7 @@ export default function CityDistributorPage() {
                 );
               })}
 
-              {/* Central Royal City Hexagon on Grid Cell [4,4] */}
+              {/* Central Royal City Hexagon */}
               <g filter="url(#royalGlow)">
                 <polygon
                   points={royalHexPoints}
@@ -1198,7 +1041,7 @@ export default function CityDistributorPage() {
                   stroke="#f5b942"
                   strokeWidth="4"
                 />
-                <text x={royalCx} y={royalCy - 14} textAnchor="middle" fontSize="22">
+                <text x={royalCx} y={royalCy - 16} textAnchor="middle" fontSize="24">
                   👑
                 </text>
                 <text
@@ -1206,17 +1049,17 @@ export default function CityDistributorPage() {
                   y={royalCy + 11}
                   textAnchor="middle"
                   fill="#ffffff"
-                  fontSize="15"
+                  fontSize="16"
                   fontWeight="800"
                 >
                   Royal
                 </text>
                 <text
                   x={royalCx}
-                  y={royalCy + 28}
+                  y={royalCy + 29}
                   textAnchor="middle"
                   fill="#ffffff"
-                  fontSize="15"
+                  fontSize="16"
                   fontWeight="800"
                 >
                   City
