@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getDeskAllianceTag } from "@/lib/deskAuth";
 
+const TIER_KEYS = ["T10", "T9", "T8", "T7", "T6", "T5-", "Unlisted"] as const;
+
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   return createClient(url, key);
 }
 
@@ -16,7 +20,7 @@ export async function GET() {
       return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
     }
 
-    const allianceTag = rawTag.replace(/^\[|\]$/g, "").trim();
+    const allianceTag = rawTag.replace(/^[|]$/g, "").trim();
     const supabase = getSupabase();
 
     // 1. Get the most recent snapshot
@@ -30,47 +34,15 @@ export async function GET() {
     if (snapErr || !latestSnap) {
       return NextResponse.json({
         members: [],
+        troop_counts: { T10: 0, T9: 0, T8: 0, T7: 0, T6: 0, "T5-": 0, Unlisted: 0 },
         alliance_tag: allianceTag,
         snapshot: null,
         message: "No snapshots synced yet.",
       });
     }
 
-    // 2. Pull alliance members from member_readings for that snapshot
+    // 2. Pull alliance members (including squad-derived troop_tier) for that snapshot
     const { data: rows, error: readErr } = await supabase
       .from("member_readings")
-      .select("player_id, player_name, alliance_id, alliance_name, might, kills, castle_level")
-      .eq("snapshot_id", latestSnap.id)
-      .ilike("alliance_id", allianceTag)
-      .order("might", { ascending: false });
-
-    if (readErr) {
-      return NextResponse.json({ error: readErr.message }, { status: 500 });
-    }
-
-    const members = (rows || []).map((r) => ({
-      id: r.player_id,
-      player_id: r.player_id,
-      name: r.player_name,
-      player_name: r.player_name,
-      alliance_id: r.alliance_id,
-      alliance_name: r.alliance_name,
-      power: r.might ?? 0,
-      might: r.might ?? 0,
-      kills: r.kills ?? 0,
-      castle: r.castle_level ?? null,
-      castle_level: r.castle_level ?? null,
-    }));
-
-    return NextResponse.json({
-      members,
-      alliance_tag: allianceTag,
-      snapshot: latestSnap,
-    });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Failed to load alliance members" },
-      { status: 500 }
-    );
-  }
-}
+      .select(
+        "player_id, player_name, alliance_id, alliance_name, might, kills, castle_level, troop_tier"
