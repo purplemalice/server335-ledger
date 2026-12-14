@@ -488,11 +488,16 @@ export default function CityDistributorPage() {
     });
   };
 
-  // High-DPI Crisp PNG export (2x resolution for sharp borders & city names)
+  // High-DPI Crisp PNG export (full 1280x900 viewBox scaled 2x to 2560x1800)
   const handleDownloadPNG = () => {
     const svgEl = document.getElementById('s335-kingdom-map');
     if (!svgEl) return;
-    const svgStr = new XMLSerializer().serializeToString(svgEl);
+
+    const clonedSvg = svgEl.cloneNode(true) as SVGSVGElement;
+    clonedSvg.setAttribute('width', '1280');
+    clonedSvg.setAttribute('height', '900');
+
+    const svgStr = new XMLSerializer().serializeToString(clonedSvg);
     const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const img = new Image();
@@ -507,7 +512,7 @@ export default function CityDistributorPage() {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0);
+        ctx.drawImage(img, 0, 0, 1280, 900);
       }
       URL.revokeObjectURL(url);
 
@@ -515,7 +520,7 @@ export default function CityDistributorPage() {
       link.download = 'nevermore-335-city-distribution.png';
       link.href = canvas.toDataURL('image/png');
       link.click();
-      triggerToast('High-res PNG map downloaded');
+      triggerToast('Full high-res PNG map downloaded');
     };
     img.src = url;
   };
@@ -923,6 +928,8 @@ export default function CityDistributorPage() {
           <div className="overflow-hidden rounded-lg border border-[#4a1d3d] bg-[#160812]">
             <svg
               id="s335-kingdom-map"
+              width={1280}
+              height={900}
               viewBox="0 0 1280 900"
               className="block h-auto w-full select-none"
               xmlns="http://www.w3.org/2000/svg"
