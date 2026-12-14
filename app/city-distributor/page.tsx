@@ -443,6 +443,111 @@ export default function CityDistributorPage() {
     triggerToast('Distributed cities prioritizing touching clusters (6-city cap enforced)');
   };
 
+  // Randomized Contiguous Cluster Re-Scrambler (respects locks & 6-city cap)
+  const handleRescramble = () => {
+    const nextAssignments: Record<string, Assignment> = {};
+    const assignedByRank: CityTile[][] = Array.from({ length: 15 }, () => []);
+
+    // 1. Preserve locked assignments
+    Object.entries(assignments).forEach(([id, data]) => {
+      if (!data.locked) return;
+      const tile = REALM_CITIES.find((t) => t.id === id);
+      if (tile && assignedByRank[data.rank - 1].length < MAX_CITIES_PER_ALLIANCE) {
+        nextAssignments[id] = { ...data };
+        assignedByRank[data.rank - 1].push(tile);
+      }
+    });
+
+    // 2. Remaining quotas capped at 6 per alliance
+    const rem = quotas.map((q, rIdx) => {
+      const row = { ...q };
+      assignedByRank[rIdx].forEach((t) => {
+        if (row[t.lv] > 0) row[t.lv]--;
+      });
+
+      let allowedMore = Math.max(0, MAX_CITIES_PER_ALLIANCE - assignedByRank[rIdx].length);
+      for (const lv of [6, 5, 4, 3, 2, 1] as const) {
+        if (row[lv] > allowedMore) row[lv] = allowedMore;
+        allowedMore -= row[lv];
+      }
+      return row;
+    });
+
+    const dist = (a: CityTile, b: CityTile) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+
+    // Randomize rank processing order for fresh layouts
+    const rankOrder = Array.from({ length: 15 }, (_, i) => i).sort(
+      () => Math.random() - 0.5
+    );
+
+    // 3. Assign from Lv 6 down to Lv 1 with randomized seed selection
+    for (const lv of [6, 5, 4, 3, 2, 1] as const) {
+      const pool = REALM_CITIES.filter((t) => t.lv === lv && !nextAssignments[t.id]);
+
+      // Shuffle pool randomly each click
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      for (const r of rankOrder) {
+        while (
+          rem[r][lv] > 0 &&
+          pool.length > 0 &&
+          assignedByRank[r].length < MAX_CITIES_PER_ALLIANCE
+        ) {
+          let chosenIdx = 0;
+          const ownTiles = assignedByRank[r];
+
+          if (ownTiles.length > 0) {
+            const touchingIndices: number[] = [];
+            pool.forEach((cand, idx) => {
+              const touchesOwn = ownTiles.some((ot) => adjacencyMap[ot.id]?.has(cand.id));
+              if (touchesOwn) touchingIndices.push(idx);
+            });
+
+            if (touchingIndices.length > 0) {
+              chosenIdx =
+                touchingIndices[Math.floor(Math.random() * touchingIndices.length)];
+            } else {
+              const sortedByDist = pool
+                .map((cand, idx) => ({
+                  idx,
+                  minD: Math.min(...ownTiles.map((ot) => dist(cand, ot))),
+                }))
+                .sort((a, b) => a.minD - b.minD);
+              const topChoices = sortedByDist.slice(0, Math.min(2, sortedByDist.length));
+              chosenIdx =
+                topChoices[Math.floor(Math.random() * topChoices.length)].idx;
+            }
+          } else {
+            const allSeeded = assignedByRank.flat();
+            if (allSeeded.length > 0) {
+              const sortedBySpread = pool
+                .map((cand, idx) => ({
+                  idx,
+                  minOther: Math.min(...allSeeded.map((ot) => dist(cand, ot))),
+                }))
+                .sort((a, b) => b.minOther - a.minOther);
+              const topSeeds = sortedBySpread.slice(0, Math.min(3, sortedBySpread.length));
+              chosenIdx = topSeeds[Math.floor(Math.random() * topSeeds.length)].idx;
+            } else {
+              chosenIdx = Math.floor(Math.random() * pool.length);
+            }
+          }
+
+          const picked = pool.splice(chosenIdx, 1)[0];
+          nextAssignments[picked.id] = { rank: r + 1, locked: false };
+          assignedByRank[r].push(picked);
+          rem[r][lv]--;
+        }
+      }
+    }
+
+    setAssignments(nextAssignments);
+    triggerToast('🎲 Re-scrambled touching city clusters (locked tiles kept)');
+  };
+
   const handleClear = (includeLocked: boolean) => {
     if (includeLocked) {
       setAssignments({});
@@ -608,6 +713,12 @@ export default function CityDistributorPage() {
               className="rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-[#1d0a18] shadow-sm transition hover:bg-amber-300"
             >
               ⚡ Auto-Distribute (Touching Clusters)
+            </button>
+            <button
+              onClick={handleRescramble}
+              className="rounded-lg border border-amber-400/50 bg-[#3a1631] px-3.5 py-2 text-xs font-bold text-amber-300 transition hover:bg-[#4a1d3f]"
+            >
+              🎲 Re-Scramble
             </button>
             <button
               onClick={() => handleClear(false)}
