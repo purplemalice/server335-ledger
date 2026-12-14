@@ -49,6 +49,11 @@ export default function DeskTroopsPage() {
   });
   const [copiedTier, setCopiedTier] = useState<string | null>(null);
 
+  const [showAdminOverride, setShowAdminOverride] = useState(false);
+  const [adminPassword, setAdminPassword] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+
   async function loadMembers() {
     setLoading(true);
     setError(null);
@@ -72,6 +77,40 @@ export default function DeskTroopsPage() {
   useEffect(() => {
     loadMembers();
   }, []);
+
+  async function runSync(overridePassword?: string) {
+    setSyncing(true);
+    setError(null);
+    setSyncStatus(null);
+    try {
+      const res = await fetch("/api/sync-lastasylum", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(overridePassword ? { adminPassword: overridePassword } : {}),
+          tags: [allianceTag],
+          snapshotType: "desk-troops",
+          fresh: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Sync failed.");
+        if (res.status === 429) {
+          setShowAdminOverride(true);
+        }
+        return;
+      }
+      setAdminPassword("");
+      setShowAdminOverride(false);
+      setSyncStatus(`Synced ${data.members_synced ?? 0} members for [${allianceTag}].`);
+      await loadMembers();
+    } catch {
+      setError("Network error while syncing squads.");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   const groupedByTier = useMemo(() => {
     const groups: Record<string, MemberRow[]> = {
@@ -114,7 +153,8 @@ export default function DeskTroopsPage() {
   async function copyTierList(tier: string) {
     const list = groupedByTier[tier] || [];
     if (list.length === 0) return;
-    const text = `[${allianceTag}] ${tier} Members (${list.length}):\n` +
+    const text =
+      `[${allianceTag}] ${tier} Members (${list.length}):\n` +
       list.map((m, i) => `${i + 1}. ${m.player_name} (${formatCompact(m.might)})`).join("\n");
     await navigator.clipboard.writeText(text);
     setCopiedTier(tier);
@@ -144,20 +184,38 @@ export default function DeskTroopsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
+            type="button"
             onClick={() => expandAll(true)}
             className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#5c274e] hover:border-[#f472b6] text-[#e4c7dc] font-semibold"
           >
             Expand All
           </button>
           <button
+            type="button"
             onClick={() => expandAll(false)}
             className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#5c274e] hover:border-[#f472b6] text-[#e4c7dc] font-semibold"
           >
             Collapse All
           </button>
           <button
+            type="button"
+            onClick={() => runSync()}
+            disabled={syncing}
+            className="px-3 py-1.5 rounded-lg bg-[#8b5cf6] text-white font-bold hover:bg-[#a78bfa] disabled:opacity-50"
+          >
+            {syncing ? "Syncing Squads..." : "Sync Squads"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAdminOverride((v) => !v)}
+            className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#5c274e] hover:border-[#f472b6] text-[#f9a8d4] font-semibold"
+          >
+            {showAdminOverride ? "Hide Admin" : "Admin Override"}
+          </button>
+          <button
+            type="button"
             onClick={loadMembers}
             className="px-3 py-1.5 rounded-lg bg-[#f472b6] text-[#180713] font-bold hover:bg-[#f9a8d4]"
           >
@@ -165,6 +223,38 @@ export default function DeskTroopsPage() {
           </button>
         </div>
       </div>
+
+      {showAdminOverride && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (adminPassword.trim()) runSync(adminPassword);
+          }}
+          className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] flex flex-wrap items-center gap-2 text-xs"
+        >
+          <input
+            type="password"
+            required
+            placeholder="Admin Password (bypasses 6-hour cooldown)"
+            value={adminPassword}
+            onChange={(e) => setAdminPassword(e.target.value)}
+            className="flex-1 min-w-[220px] rounded-lg border border-[#5c274e] bg-[#33142b] px-3 py-1.5 text-white"
+          />
+          <button
+            type="submit"
+            disabled={syncing}
+            className="px-3 py-1.5 rounded-lg bg-[#f472b6] text-[#180713] font-bold hover:bg-[#f9a8d4] disabled:opacity-50"
+          >
+            {syncing ? "Syncing..." : `Force Sync [${allianceTag}]`}
+          </button>
+        </form>
+      )}
+
+      {syncStatus && (
+        <div className="p-3 rounded-xl bg-[#220d1c] border border-[#10b981] text-xs text-[#6ee7b7]">
+          {syncStatus}
+        </div>
+      )}
 
       {error && (
         <div className="p-3 rounded-xl bg-[#33142b] border border-[#f472b6] text-xs text-[#f9a8d4]">
