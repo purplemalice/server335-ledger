@@ -1,14 +1,79 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { getLapAlliance } from "@/lib/lapApi";
+import { getLapAlliance, getLapPlayer } from "@/lib/lapApi";
 
 const SERVER_ID = 335;
+const TIER_ORDER = ["T10", "T9", "T8", "T7", "T6", "T5-"] as const;
+type TroopTier = (typeof TIER_ORDER)[number];
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const key =
     process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   return createClient(url, key);
+}
+
+function normalizeTier(raw: unknown): TroopTier | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const match = String(raw).toUpperCase().match(/T?\s*(\d+)/);
+  if (!match) return null;
+  const n = Number(match[1]);
+  if (n >= 10) return "T10";
+  if (n === 9) return "T9";
+  if (n === 8) return "T8";
+  if (n === 7) return "T7";
+  if (n === 6) return "T6";
+  if (n >= 1) return "T5-";
+  return null;
+}
+
+function extractHighestSquadTier(playerPayload: any): TroopTier | null {
+  const p = playerPayload?.player || playerPayload?.data || playerPayload;
+  const squads = Array.isArray(p?.squads)
+    ? p.squads
+    : Array.isArray(p?.marches)
+      ? p.marches
+      : Array.isArray(p?.formations)
+        ? p.formations
+        : Array.isArray(p?.troops)
+          ? p.troops
+          : [];
+
+  const found = new Set<TroopTier>();
+
+  for (const sq of squads) {
+    const direct =
+      normalizeTier(sq?.troop_tier) ??
+      normalizeTier(sq?.tier) ??
+      normalizeTier(sq?.troop_level) ??
+      normalizeTier(sq?.soldier_level) ??
+      normalizeTier(sq?.level) ??
+      normalizeTier(sq?.grade);
+    if (direct) found.add(direct);
+
+    const units = Array.isArray(sq?.units)
+      ? sq.units
+      : Array.isArray(sq?.troops)
+        ? sq.troops
+        : Array.isArray(sq?.soldiers)
+          ? sq.soldiers
+          : [];
+
+    for (const u of units) {
+      const unitTier =
+        normalizeTier(u?.troop_tier) ??
+        normalizeTier(u?.tier) ??
+        normalizeTier(u?.level) ??
+        normalizeTier(u?.grade) ??
+        normalizeTier(u?.name);
+      if (unitTier) found.add(unitTier);
+    }
+  }
+
+  for (const tier of TIER_ORDER) {
+    if (found.has(tier)) return tier;
+  }
+  return null;
 }
 
 export async function POST(req: Request) {
@@ -35,7 +100,7 @@ export async function POST(req: Request) {
 
     const supabase = getSupabase();
 
-    // 1. Load previous snapshot to get tracked alliance tags and carry forward kills
+    // 1. Load previous snapshot to get tracked alliance tags and carry forward kills & troop tiers
     const { data: prevSnap } = await supabase
       .from("snapshots")
       .select("id")
@@ -44,18 +109,22 @@ export async function POST(req: Request) {
       .single();
 
     const prevKillsByPid = new Map<string, number>();
+    const prevTierByPid = new Map<string, string>();
     const prevTags = new Set<string>();
 
     if (prevSnap?.id) {
       const { data: prevRows } = await supabase
         .from("member_readings")
-        .select("alliance_id, player_id, kills")
+        .select("alliance_id, player_id, kills, troop_tier")
         .eq("snapshot_id", prevSnap.id);
 
       for (const row of prevRows || []) {
         if (row.alliance_id) prevTags.add(String(row.alliance_id).trim());
         if (row.player_id && row.kills != null) {
           prevKillsByPid.set(String(row.player_id), Number(row.kills) || 0);
+        }
+        if (row.player_id && row.troop_tier) {
+          prevTierByPid.set(String(row.player_id), String(row.troop_tier));
         }
       }
     }
@@ -76,6 +145,7 @@ export async function POST(req: Request) {
       might: number;
       kills: number;
       castle_level: number | null;
+      troop_tier: string | null;
     }> = [];
     const errors: string[] = [];
 
@@ -111,6 +181,9 @@ export async function POST(req: Request) {
           const castleRaw =
             m.sanctuary?.lv ?? m.sanctuary_level ?? m.sanctuary ?? m.castle_level ?? null;
 
+          // Check if squads are already included on the alliance member object
+          const inlineTier = extractHighestSquadTier(m);
+
           fetchedRows.push({
             alliance_id: resolvedTag,
             alliance_name: resolvedName,
@@ -120,6 +193,7 @@ export async function POST(req: Request) {
             kills: m.kills != null ? Number(m.kills) || 0 : prevKillsByPid.get(pid) ?? 0,
             castle_level:
               castleRaw != null && !Number.isNaN(Number(castleRaw)) ? Number(castleRaw) : null,
+            troop_tier: inlineTier ?? prevTierByPid.get(pid) ?? null,
           });
         }
       });
@@ -132,7 +206,25 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Upsert event and create snapshot
+    // 3. Fetch player squad details via getLapPlayer in batches of 10 to populate actual troop_tier
+    const PLAYER_BATCH_SIZE = 10;
+    for (let i = 0; i < fetchedRows.length; i += PLAYER_BATCH_SIZE) {
+      const slice = fetchedRows.slice(i, i + PLAYER_BATCH_SIZE);
+      const playerResults = await Promise.allSettled(
+        slice.map((row) => getLapPlayer(row.player_id, Boolean(fresh)))
+      );
+
+      playerResults.forEach((res, idx) => {
+        if (res.status === "fulfilled") {
+          const squadTier = extractHighestSquadTier(res.value);
+          if (squadTier) {
+            slice[idx].troop_tier = squadTier;
+          }
+        }
+      });
+    }
+
+    // 4. Upsert event and create snapshot
     const { data: event, error: evErr } = await supabase
       .from("events")
       .upsert(
@@ -163,7 +255,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // 4. Insert member_readings in chunks of 500
+    // 5. Insert member_readings in chunks of 500
     const formattedRows = fetchedRows.map((r) => ({
       snapshot_id: snapshot.id,
       ...r,
@@ -177,7 +269,26 @@ export async function POST(req: Request) {
       }
     }
 
-    // 5. Upsert daily 30-day player_might_snapshots (1 point per player_uid per UTC day)
+    // 6. Build per-alliance troop rank counts from saved squad tiers
+    const troopCountsByAlliance: Record<string, Record<string, number>> = {};
+    for (const r of fetchedRows) {
+      if (!troopCountsByAlliance[r.alliance_id]) {
+        troopCountsByAlliance[r.alliance_id] = {
+          T10: 0,
+          T9: 0,
+          T8: 0,
+          T7: 0,
+          T6: 0,
+          "T5-": 0,
+          Unknown: 0,
+        };
+      }
+      const key = r.troop_tier || "Unknown";
+      troopCountsByAlliance[r.alliance_id][key] =
+        (troopCountsByAlliance[r.alliance_id][key] || 0) + 1;
+    }
+
+    // 7. Upsert daily 30-day player_might_snapshots (1 point per player_uid per UTC day)
     const snapshotDate = new Date().toISOString().slice(0, 10);
     const dailyMap = new Map<
       string,
@@ -224,6 +335,7 @@ export async function POST(req: Request) {
       snapshot_id: snapshot.id,
       alliances_synced: tagsToSync.length - errors.length,
       members_synced: formattedRows.length,
+      troop_counts_by_alliance: troopCountsByAlliance,
       daily_snapshots_recorded: dailySnapshotsRecorded,
       ...(dailySnapshotWarning ? { daily_snapshot_warning: dailySnapshotWarning } : {}),
       errors,
