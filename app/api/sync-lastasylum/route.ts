@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getLapAlliance, getLapPlayer } from "@/lib/lapApi";
+import { getDeskAllianceTag } from "@/lib/deskAuth";
 
 const SERVER_ID = 335;
+const OFFICER_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
 const TIER_ORDER = ["T10", "T9", "T8", "T7", "T6", "T5-"] as const;
 type TroopTier = (typeof TIER_ORDER)[number];
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
   return createClient(url, key);
 }
 
@@ -87,20 +91,52 @@ export async function POST(req: Request) {
       fresh = false,
     } = body;
 
-    // Allow either Admin Password or Vercel Cron Secret
+    // 1. Verify Admin Password, Vercel Cron Secret, or unlocked Officers' Desk session
     const authHeader = req.headers.get("authorization");
     const isCronAuth =
       Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
     const isAdminAuth =
       Boolean(process.env.ADMIN_PASSWORD) && adminPassword === process.env.ADMIN_PASSWORD;
+    const isPrivileged = isCronAuth || isAdminAuth;
 
-    if (!isCronAuth && !isAdminAuth) {
+    const rawDeskTag = isPrivileged ? null : await getDeskAllianceTag();
+    const deskTag = rawDeskTag ? rawDeskTag.replace(/^\[|\]$/g, "").trim() : null;
+
+    if (!isPrivileged && !deskTag) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const supabase = getSupabase();
 
-    // 1. Load previous snapshot to get tracked alliance tags and carry forward kills & troop tiers
+    // 2. Enforce 6-hour cooldown for non-admin Officers' Desk syncs
+    if (!isPrivileged && deskTag) {
+      const { data: recentReading } = await supabase
+        .from("member_readings")
+        .select("snapshot_id, snapshots!inner(captured_at)")
+        .ilike("alliance_id", deskTag)
+        .order("snapshots(captured_at)", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const capturedAtStr = (recentReading as any)?.snapshots?.captured_at;
+      if (capturedAtStr) {
+        const lastMs = Date.parse(capturedAtStr);
+        const elapsedMs = Date.now() - lastMs;
+        if (!Number.isNaN(lastMs) && elapsedMs < OFFICER_COOLDOWN_MS) {
+          const remainingMs = OFFICER_COOLDOWN_MS - elapsedMs;
+          const hrs = Math.floor(remainingMs / (60 * 60 * 1000));
+          const mins = Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
+          return NextResponse.json(
+            {
+              error: `Cooldown active for [${deskTag}]. Officers can sync once every 6 hours (next sync in ${hrs}h ${mins}m), or enter the Admin Password to sync immediately.`,
+            },
+            { status: 429 }
+          );
+        }
+      }
+    }
+
+    // 3. Load previous snapshot to get tracked alliance tags and carry forward kills & troop tiers
     const { data: prevSnap } = await supabase
       .from("snapshots")
       .select("id")
@@ -129,14 +165,19 @@ export async function POST(req: Request) {
       }
     }
 
+    // Officer-triggered syncs can only sync their own alliance tag
     const tagsToSync: string[] =
-      Array.isArray(requestedTags) && requestedTags.length > 0
-        ? requestedTags.map((t: string) => String(t).replace(/^\[|\]$/g, "").trim()).filter(Boolean)
-        : prevTags.size > 0
-          ? Array.from(prevTags)
-          : ["NODC"];
+      !isPrivileged && deskTag
+        ? [deskTag]
+        : Array.isArray(requestedTags) && requestedTags.length > 0
+          ? requestedTags
+              .map((t: string) => String(t).replace(/^\[|\]$/g, "").trim())
+              .filter(Boolean)
+          : prevTags.size > 0
+            ? Array.from(prevTags)
+            : ["NODC"];
 
-    // 2. Fetch alliance rosters from lastasylumtracker.com in batches of 5
+    // 4. Fetch alliance rosters from lastasylumtracker.com in batches of 5
     const fetchedRows: Array<{
       alliance_id: string;
       alliance_name: string;
@@ -181,7 +222,6 @@ export async function POST(req: Request) {
           const castleRaw =
             m.sanctuary?.lv ?? m.sanctuary_level ?? m.sanctuary ?? m.castle_level ?? null;
 
-          // Check if squads are already included on the alliance member object
           const inlineTier = extractHighestSquadTier(m);
 
           fetchedRows.push({
@@ -206,7 +246,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Fetch player squad details via getLapPlayer in batches of 10 to populate actual troop_tier
+    // 5. Fetch player squad details via getLapPlayer in batches of 10 to populate actual troop_tier
     const PLAYER_BATCH_SIZE = 10;
     for (let i = 0; i < fetchedRows.length; i += PLAYER_BATCH_SIZE) {
       const slice = fetchedRows.slice(i, i + PLAYER_BATCH_SIZE);
@@ -224,7 +264,7 @@ export async function POST(req: Request) {
       });
     }
 
-    // 4. Upsert event and create snapshot
+    // 6. Upsert event and create snapshot
     const { data: event, error: evErr } = await supabase
       .from("events")
       .upsert(
@@ -235,7 +275,10 @@ export async function POST(req: Request) {
       .single();
 
     if (evErr || !event) {
-      return NextResponse.json({ error: evErr?.message || "Failed to upsert event" }, { status: 500 });
+      return NextResponse.json(
+        { error: evErr?.message || "Failed to upsert event" },
+        { status: 500 }
+      );
     }
 
     const { data: snapshot, error: snapErr } = await supabase
@@ -255,7 +298,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // 5. Insert member_readings in chunks of 500
+    // 7. Insert member_readings in chunks of 500
     const formattedRows = fetchedRows.map((r) => ({
       snapshot_id: snapshot.id,
       ...r,
@@ -269,7 +312,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // 6. Build per-alliance troop rank counts from saved squad tiers
+    // 8. Build per-alliance troop rank counts from saved squad tiers
     const troopCountsByAlliance: Record<string, Record<string, number>> = {};
     for (const r of fetchedRows) {
       if (!troopCountsByAlliance[r.alliance_id]) {
@@ -288,7 +331,7 @@ export async function POST(req: Request) {
         (troopCountsByAlliance[r.alliance_id][key] || 0) + 1;
     }
 
-    // 7. Upsert daily 30-day player_might_snapshots (1 point per player_uid per UTC day)
+    // 9. Upsert daily 30-day player_might_snapshots (1 point per player_uid per UTC day)
     const snapshotDate = new Date().toISOString().slice(0, 10);
     const dailyMap = new Map<
       string,
