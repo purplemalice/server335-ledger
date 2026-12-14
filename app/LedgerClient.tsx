@@ -156,7 +156,7 @@ interface LivePlayerDetail {
       heroes?: any[];
     }>;
   } | null;
- raven?: {
+  raven?: {
     power: number;
     stars?: number | null;
     level?: ScalarOrRankObj;
@@ -543,6 +543,10 @@ export default function LedgerClient({
       setSubmitting(false);
     }
   }
+
+  const alliancesByMight = useMemo(() => {
+    return [...alliances].sort((a, b) => b.endMight - a.endMight);
+  }, [alliances]);
 
   const allMembersFlat = useMemo(() => {
     const list: Array<{
@@ -1403,18 +1407,18 @@ export default function LedgerClient({
                               </span>
                             </div>
 
-                           <div className="text-[11px] text-[#e4c7dc]">
-  {livePlayerDetail?.raven ? (
-    <span className="text-[#f9a8d4]">
-      Raven
-      {toText(livePlayerDetail.raven.level)
-        ? ` Lv.${toText(livePlayerDetail.raven.level)}`
-        : ""}{" "}
-      ({formatCompact(toNumberOrNull(livePlayerDetail.raven.power) ?? 0, exactNumbers)}) ·{" "}
-    </span>
-  ) : null}
-  {heroesList.length} heroes
-</div>
+                            <div className="text-[11px] text-[#e4c7dc]">
+                              {livePlayerDetail?.raven ? (
+                                <span className="text-[#f9a8d4]">
+                                  Raven
+                                  {toText(livePlayerDetail.raven.level)
+                                    ? ` Lv.${toText(livePlayerDetail.raven.level)}`
+                                    : ""}{" "}
+                                  ({formatCompact(toNumberOrNull(livePlayerDetail.raven.power) ?? 0, exactNumbers)}) ·{" "}
+                                </span>
+                              ) : null}
+                              {heroesList.length} heroes
+                            </div>
 
                             <div className="text-[11px] text-[#e4c7dc]">
                               Troops:{" "}
@@ -1570,125 +1574,125 @@ export default function LedgerClient({
                   </div>
                 )}
 
-       {/* Individual Raven Infograph */}
-{livePlayerDetail?.raven && typeof livePlayerDetail.raven === "object" && (
-  <div className="mt-5 pt-4 border-t border-[#5c274e] space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-xs font-bold uppercase text-[#f9a8d4]">Raven</span>
-      <span className="text-xs text-[#e4c7dc]">
-        Power:{" "}
-        <strong className="text-white">
-          {formatCompact(
-            toNumberOrNull(livePlayerDetail.raven.power) ?? 0,
-            exactNumbers
-          )}
-        </strong>
-        {toNumberOrNull(livePlayerDetail.raven.stars)
-          ? ` · ${"★".repeat(
-              Math.min(10, toNumberOrNull(livePlayerDetail.raven.stars) || 0)
-            )}`
-          : ""}
-      </span>
-    </div>
-
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-      {livePlayerDetail.raven.skinUrl && (
-        <div className="md:col-span-3 flex flex-col items-center justify-center p-3 rounded-xl bg-[#220d1c] border border-[#5c274e]">
-          <img
-            src={livePlayerDetail.raven.skinUrl}
-            alt="Raven"
-            className="w-28 h-28 object-contain"
-          />
-          {toText(livePlayerDetail.raven.level) && (
-            <span className="mt-1.5 px-2.5 py-0.5 rounded-md bg-[#411a37] border border-[#7c376a] text-[11px] font-bold text-white">
-              Lv.{toText(livePlayerDetail.raven.level)}
-            </span>
-          )}
-        </div>
-      )}
-
-      <div
-        className={
-          livePlayerDetail.raven.skinUrl
-            ? "md:col-span-9 space-y-3"
-            : "md:col-span-12 space-y-3"
-        }
-      >
-        {Array.isArray(livePlayerDetail.raven.gears) &&
-          livePlayerDetail.raven.gears.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {livePlayerDetail.raven.gears.map((g, gi) => {
-                const isObj = typeof g === "object" && g !== null;
-                const name = isObj ? toText(g.name) || "Gear" : g;
-                const lv = isObj ? toText(g.level) : null;
-                const icon = isObj ? g.icon : null;
-                const frame = isObj ? g.frame : null;
-
-                return (
-                  <div
-                    key={gi}
-                    className="flex items-center gap-2 p-2 rounded-xl bg-[#220d1c] border border-[#6b305b]"
-                  >
-                    {icon && (
-                      <div className="relative w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-[#160612] flex items-center justify-center">
-                        {frame && (
-                          <img
-                            src={frame}
-                            alt=""
-                            className="absolute inset-0 w-full h-full object-cover"
-                          />
+              {/* Individual Raven Infograph */}
+              {livePlayerDetail?.raven && typeof livePlayerDetail.raven === "object" && (
+                <div className="mt-5 pt-4 border-t border-[#5c274e] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase text-[#f9a8d4]">Raven</span>
+                    <span className="text-xs text-[#e4c7dc]">
+                      Power:{" "}
+                      <strong className="text-white">
+                        {formatCompact(
+                          toNumberOrNull(livePlayerDetail.raven.power) ?? 0,
+                          exactNumbers
                         )}
+                      </strong>
+                      {toNumberOrNull(livePlayerDetail.raven.stars)
+                        ? ` · ${"★".repeat(
+                            Math.min(10, toNumberOrNull(livePlayerDetail.raven.stars) || 0)
+                          )}`
+                        : ""}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                    {livePlayerDetail.raven.skinUrl && (
+                      <div className="md:col-span-3 flex flex-col items-center justify-center p-3 rounded-xl bg-[#220d1c] border border-[#5c274e]">
                         <img
-                          src={icon}
-                          alt={name}
-                          className="relative w-8 h-8 object-contain"
+                          src={livePlayerDetail.raven.skinUrl}
+                          alt="Raven"
+                          className="w-28 h-28 object-contain"
                         />
+                        {toText(livePlayerDetail.raven.level) && (
+                          <span className="mt-1.5 px-2.5 py-0.5 rounded-md bg-[#411a37] border border-[#7c376a] text-[11px] font-bold text-white">
+                            Lv.{toText(livePlayerDetail.raven.level)}
+                          </span>
+                        )}
                       </div>
                     )}
-                    <div className="min-w-0 leading-tight">
-                      <div className="text-[11px] font-semibold text-white truncate">
-                        {name}
-                      </div>
-                      {lv && (
-                        <div className="text-[10px] text-[#f9a8d4] font-bold">
-                          Lv.{lv}
+
+                    <div
+                      className={
+                        livePlayerDetail.raven.skinUrl
+                          ? "md:col-span-9 space-y-3"
+                          : "md:col-span-12 space-y-3"
+                      }
+                    >
+                      {Array.isArray(livePlayerDetail.raven.gears) &&
+                        livePlayerDetail.raven.gears.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {livePlayerDetail.raven.gears.map((g, gi) => {
+                              const isObj = typeof g === "object" && g !== null;
+                              const name = isObj ? toText(g.name) || "Gear" : g;
+                              const lv = isObj ? toText(g.level) : null;
+                              const icon = isObj ? g.icon : null;
+                              const frame = isObj ? g.frame : null;
+
+                              return (
+                                <div
+                                  key={gi}
+                                  className="flex items-center gap-2 p-2 rounded-xl bg-[#220d1c] border border-[#6b305b]"
+                                >
+                                  {icon && (
+                                    <div className="relative w-10 h-10 shrink-0 rounded-lg overflow-hidden bg-[#160612] flex items-center justify-center">
+                                      {frame && (
+                                        <img
+                                          src={frame}
+                                          alt=""
+                                          className="absolute inset-0 w-full h-full object-cover"
+                                        />
+                                      )}
+                                      <img
+                                        src={icon}
+                                        alt={name}
+                                        className="relative w-8 h-8 object-contain"
+                                      />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 leading-tight">
+                                    <div className="text-[11px] font-semibold text-white truncate">
+                                      {name}
+                                    </div>
+                                    {lv && (
+                                      <div className="text-[10px] text-[#f9a8d4] font-bold">
+                                        Lv.{lv}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                      {toText(livePlayerDetail.raven.skillName) && (
+                        <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] flex items-start gap-3 text-xs">
+                          {livePlayerDetail.raven.skillIcon && (
+                            <img
+                              src={livePlayerDetail.raven.skillIcon}
+                              alt={toText(livePlayerDetail.raven.skillName) || "Raven Skill"}
+                              className="w-10 h-10 rounded-lg border border-[#7c376a] shrink-0 object-cover bg-[#160612]"
+                            />
+                          )}
+                          <div className="space-y-1">
+                            <div className="font-bold text-white">
+                              {toText(livePlayerDetail.raven.skillName)}
+                              {toText(livePlayerDetail.raven.skillLevel)
+                                ? ` Lv.${toText(livePlayerDetail.raven.skillLevel)}`
+                                : ""}
+                            </div>
+                            {toText(livePlayerDetail.raven.skillSummary) && (
+                              <p className="text-[11px] text-[#e4c7dc]">
+                                {toText(livePlayerDetail.raven.skillSummary)}
+                              </p>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-
-        {toText(livePlayerDetail.raven.skillName) && (
-          <div className="p-3 rounded-xl bg-[#220d1c] border border-[#5c274e] flex items-start gap-3 text-xs">
-            {livePlayerDetail.raven.skillIcon && (
-              <img
-                src={livePlayerDetail.raven.skillIcon}
-                alt={toText(livePlayerDetail.raven.skillName) || "Raven Skill"}
-                className="w-10 h-10 rounded-lg border border-[#7c376a] shrink-0 object-cover bg-[#160612]"
-              />
-            )}
-            <div className="space-y-1">
-              <div className="font-bold text-white">
-                {toText(livePlayerDetail.raven.skillName)}
-                {toText(livePlayerDetail.raven.skillLevel)
-                  ? ` Lv.${toText(livePlayerDetail.raven.skillLevel)}`
-                  : ""}
-              </div>
-              {toText(livePlayerDetail.raven.skillSummary) && (
-                <p className="text-[11px] text-[#e4c7dc]">
-                  {toText(livePlayerDetail.raven.skillSummary)}
-                </p>
+                </div>
               )}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  </div>
-)}
             </div>
 
             <div className="bg-[#33142b] border border-[#5c274e] rounded-2xl shadow-lg overflow-hidden">
@@ -2558,10 +2562,10 @@ export default function LedgerClient({
             {activeTab === "alliances" && (
               <div className="space-y-3 font-sans text-white">
                 <div className="text-xs text-[#e4c7dc]">
-                  Showing all {alliances.length} tracked alliances on Server 335
+                  Showing all {alliancesByMight.length} tracked alliances on Server 335
                 </div>
                 <div className="divide-y divide-[#5c274e] border border-[#5c274e] bg-[#33142b] rounded-xl shadow-lg">
-                  {alliances.map((a, idx) => {
+                  {alliancesByMight.map((a, idx) => {
                     const kvk = kvkByAlliance[a.allianceId];
                     const isOpen = directoryExpandedAlliance === a.allianceId;
 
@@ -2673,8 +2677,8 @@ export default function LedgerClient({
                       onChange={(e) => setPlayerAllianceFilter(e.target.value)}
                       className="border border-[#6b305b] rounded-lg px-2.5 py-1.5 bg-[#220d1c] text-white"
                     >
-                      <option value="ALL">All Alliances ({alliances.length})</option>
-                      {alliances.map((a) => (
+                      <option value="ALL">All Alliances ({alliancesByMight.length})</option>
+                      {alliancesByMight.map((a) => (
                         <option key={a.allianceId} value={a.tag}>
                           [{a.tag}] {a.name}
                         </option>
