@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 export async function GET(req: Request) {
   try {
     const authHeader = req.headers.get("authorization");
@@ -22,6 +23,7 @@ export async function GET(req: Request) {
         eventName: `Daily Auto-Sync ${today}`,
         snapshotType: "auto",
         fresh: false,
+          syncAll: true,
       }),
     });
 

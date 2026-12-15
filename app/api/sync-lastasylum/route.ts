@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getLapAlliance, getLapPlayer } from "@/lib/lapApi";
 import { getDeskAllianceTag } from "@/lib/deskAuth";
+export const maxDuration = 60;
 
 const SERVER_ID = 335;
 const OFFICER_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
@@ -106,6 +107,7 @@ export async function POST(req: Request) {
       snapshotType = "manual",
       tags: requestedTags,
       fresh = false,
+      syncAll = false,
     } = body;
 
     // 1. Verify Admin Password, Vercel Cron Secret, or unlocked Officers' Desk session
@@ -187,7 +189,7 @@ export async function POST(req: Request) {
       }
     }
 
-    if (prevTags.size <= 1) { const { data: allAlliances } = await supabase.from("alliances").select("id"); for (const a of allAlliances || []) { if (a.id) prevTags.add(String(a.id).trim()); } } // Officer-triggered syncs can only sync their own alliance tag
+    if (syncAll ||  (prevTags.size <= 1)) { const { data: allAlliances } = await supabase.from("alliances").select("id"); for (const a of allAlliances || []) { if (a.id) prevTags.add(String(a.id).trim()); } } // Officer-triggered syncs can only sync their own alliance tag
     const tagsToSync: string[] =
       !isPrivileged && deskTag
         ? [deskTag]
