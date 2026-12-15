@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "@/components/PlayerProfileModal";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
@@ -264,7 +265,7 @@ export default function DeskFollowUpPage() {
                         href={`/?player=${item.player_id}`}
                         className="font-bold text-sm text-white hover:text-[#f9a8d4] underline"
                       >
-                        {item.player_name}
+<PlayerLink playerName={item.player_name} />
                       </Link>
                       <Link
                         href={`/desk/report-cards?player_id=${encodeURIComponent(

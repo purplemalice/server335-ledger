@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "@/components/PlayerProfileModal";
 
 import React, { useEffect, useMemo, useState } from "react";
 
@@ -351,7 +352,7 @@ export default function DeskTroopsPage() {
                           <div className="min-w-0">
                             <div className="text-xs font-bold text-white truncate">
                               <span className="text-[#f9a8d4] mr-1.5">#{idx + 1}</span>
-                              {m.player_name}
+                      <PlayerLink playerId={m.player_id} playerName={m.player_name} />
                             </div>
                             <div className="text-[11px] text-[#e4c7dc]">
                               Power: {formatCompact(m.might)}

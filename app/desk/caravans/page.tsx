@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "@/components/PlayerProfileModal";
 
 import React, { useEffect, useState } from "react";
 
@@ -160,7 +161,7 @@ export default function DeskCaravansPage() {
             >
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-sm text-white">{c.player_name}</span>
+                  <span className="font-bold text-sm text-white"><PlayerLink playerName={c.player_name} /></span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#471d3c] text-[#f9a8d4]">
                     {c.status}
                   </span>

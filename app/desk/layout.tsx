@@ -1,4 +1,5 @@
 "use client";
+import { PlayerProfileProvider } from "@/components/PlayerProfileModal";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
@@ -227,7 +228,7 @@ export default function DeskLayout({ children }: { children: React.ReactNode }) 
         </nav>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-6">{children}</main>
+      <main className="max-w-5xl mx-auto px-4 py-6"><PlayerProfileProvider>{children}</PlayerProfileProvider></main>
     </div>
   );
 }

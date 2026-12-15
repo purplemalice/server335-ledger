@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "@/components/PlayerProfileModal";
 
 import React, { useEffect, useState } from "react";
 
@@ -179,9 +180,9 @@ export default function DeskTheftsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-bold text-sm text-white">
-                    {t.victim_name} ←{" "}
+                    <PlayerLink playerName={t.victim_name || ""} /> ←{" "}
                     {t.attacker_alliance ? `[${t.attacker_alliance}] ` : ""}
-                    {t.attacker_name}
+                    <PlayerLink playerName={t.attacker_name || ""} />
                   </div>
                   <div className="text-[11px] text-[#e4c7dc]">{t.incident_date}</div>
                 </div>

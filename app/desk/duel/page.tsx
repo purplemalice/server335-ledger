@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "@/components/PlayerProfileModal";
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -859,7 +860,7 @@ export default function AllianceDuelPage() {
                     className={!metTarget ? "bg-amber-500/5" : ""}
                   >
                     <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
-                    <td className="py-2 font-semibold">{row.player_name}</td>
+                    <td className="py-2 font-semibold"><PlayerLink playerName={row.player_name} /></td>
                     <td
                       className={`py-2 text-right font-bold ${
                         metTarget ? "text-emerald-300" : "text-amber-300"

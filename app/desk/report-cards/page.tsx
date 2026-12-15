@@ -1,4 +1,5 @@
 "use client";
+import { PlayerLink } from "@/components/PlayerProfileModal";
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -333,7 +334,7 @@ export default function PlayerReportCardsPage() {
                         href={`/?player=${encodeURIComponent(r.player_id)}`}
                         className="font-bold text-sm text-white hover:text-[#f9a8d4] underline"
                       >
-                        {r.player_name}
+                        <PlayerLink playerName={r.player_name} />
                       </Link>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#471d3c] text-[#f9a8d4]">
                         {catLabel}
