@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 export type Language = "en" | "ru" | "ja" | "es" | "pl" | "fr";
 
@@ -370,7 +371,7 @@ export function LanguageSwitcher() {
   );
 }
 
-export function SiteHeader({ active }: { active: "tracker" | "desk" | "cities" }) {
+export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk" | "cities" }) { const pathname = usePathname(); const active = activeProp ?? (pathname?.startsWith("/desk") ? "desk" : pathname?.startsWith("/city-distributor") ? "cities" : "tracker");
   const { t } = useLanguage();
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#120b18]/90 backdrop-blur-md">

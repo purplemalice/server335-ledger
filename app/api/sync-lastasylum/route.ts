@@ -166,11 +166,11 @@ export async function POST(req: Request) {
     const prevTierByPid = new Map<string, string>();
     const prevTags = new Set<string>();
 
-    if (prevSnap?.id) {
-      const { data: prevRows } = await supabase
+    const prevRows: Array<{ alliance_id: string | null; alliance_name: string | null; player_id: string | null; player_name: string | null; might: number | null; kills: number | null; castle_level: number | null; troop_tier: string | null }> = []; if (prevSnap?.id) {
+      for (let from = 0; ; from += 1000) { const { data: page } = await supabase
         .from("member_readings")
-        .select("alliance_id, player_id, player_name, kills, troop_tier")
-        .eq("snapshot_id", prevSnap.id);
+        .select("alliance_id, alliance_name, player_id, player_name, might, kills, castle_level, troop_tier")
+        .eq("snapshot_id", prevSnap.id).range(from, from + 999); if (!page || page.length === 0) break; prevRows.push(...page); if (page.length < 1000) break; }
 
       for (const row of prevRows || []) {
         if (row.alliance_id) prevTags.add(String(row.alliance_id).trim());
@@ -187,7 +187,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // Officer-triggered syncs can only sync their own alliance tag
+    if (prevTags.size <= 1) { const { data: allAlliances } = await supabase.from("alliances").select("id"); for (const a of allAlliances || []) { if (a.id) prevTags.add(String(a.id).trim()); } } // Officer-triggered syncs can only sync their own alliance tag
     const tagsToSync: string[] =
       !isPrivileged && deskTag
         ? [deskTag]
@@ -338,7 +338,7 @@ export async function POST(req: Request) {
     }
 
     // 7. Insert member_readings in chunks of 500
-    const formattedRows = fetchedRows.map((r) => ({
+    const syncedTagSet = new Set(tagsToSync.map((t) => t.toUpperCase())); const carriedRows = prevRows.filter((r) => r.alliance_id && !syncedTagSet.has(String(r.alliance_id).trim().toUpperCase()) && r.player_id).map((r) => ({ alliance_id: String(r.alliance_id).trim(), alliance_name: r.alliance_name ? String(r.alliance_name) : String(r.alliance_id).trim(), player_id: String(r.player_id), player_name: r.player_name ? String(r.player_name) : String(r.player_id), might: Number(r.might) || 0, kills: Number(r.kills) || 0, castle_level: r.castle_level ?? null, troop_tier: r.troop_tier ? String(r.troop_tier) : null })); const allSnapshotRows = [...fetchedRows, ...carriedRows]; const formattedRows = allSnapshotRows.map((r) => ({
       snapshot_id: snapshot.id,
       ...r,
     }));
@@ -353,7 +353,7 @@ export async function POST(req: Request) {
 
     // 8. Build per-alliance troop rank counts from saved squad tiers
     const troopCountsByAlliance: Record<string, Record<string, number>> = {};
-    for (const r of fetchedRows) {
+    for (const r of allSnapshotRows) {
       if (!troopCountsByAlliance[r.alliance_id]) {
         troopCountsByAlliance[r.alliance_id] = {
           T10: 0,
