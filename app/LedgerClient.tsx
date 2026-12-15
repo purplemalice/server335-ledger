@@ -820,22 +820,6 @@ export default function LedgerClient({
             <span>Officers&apos; Desk</span>
             <span aria-hidden="true">→</span>
           </Link>
-          {events.length > 0 && (
-            <select
-              value={selectedEventId ?? ""}
-              onChange={(e) => {
-                const suffix = officerMode ? "&officer=1" : "";
-                window.location.href = `/?event=${e.target.value}${suffix}`;
-              }}
-              className="px-3 py-1.5 rounded-lg bg-[#33142b] text-white border border-[#6b305b] font-medium"
-            >
-              {events.map((ev) => (
-                <option key={ev.id} value={ev.id} className="bg-[#220d1c] text-white">
-                  {ev.name}
-                </option>
-              ))}
-            </select>
-          )}
 
           {officerMode && (
             <button
