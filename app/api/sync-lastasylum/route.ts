@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getLapAlliance, getLapPlayer } from "@/lib/lapApi";
 import { getDeskAllianceTag } from "@/lib/deskAuth";
+
 export const maxDuration = 60;
 
 const SERVER_ID = 335;
@@ -119,7 +120,7 @@ export async function POST(req: Request) {
     const isPrivileged = isCronAuth || isAdminAuth;
 
     const rawDeskTag = isPrivileged ? null : await getDeskAllianceTag();
-    const deskTag = rawDeskTag ? rawDeskTag.replace(/^\[|\]$/g, "").trim() : null;
+    const deskTag = rawDeskTag ? rawDeskTag.replace(/^[|]$/g, "").trim() : null;
 
     if (!isPrivileged && !deskTag) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -156,7 +157,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // 3. Load previous snapshot to get tracked alliance tags and carry forward names, kills & troop tiers
+    // 3. Load previous non-officer snapshot to carry forward names, kills & troop tiers
     const { data: prevSnap } = await supabase
       .from("snapshots")
       .select("id")
@@ -170,13 +171,33 @@ export async function POST(req: Request) {
     const prevTierByPid = new Map<string, string>();
     const prevTags = new Set<string>();
 
-    const prevRows: Array<{ alliance_id: string | null; alliance_name: string | null; player_id: string | null; player_name: string | null; might: number | null; kills: number | null; castle_level: number | null; troop_tier: string | null }> = []; if (prevSnap?.id) {
-      for (let from = 0; ; from += 1000) { const { data: page } = await supabase
-        .from("member_readings")
-        .select("alliance_id, alliance_name, player_id, player_name, might, kills, castle_level, troop_tier")
-        .eq("snapshot_id", prevSnap.id).range(from, from + 999); if (!page || page.length === 0) break; prevRows.push(...page); if (page.length < 1000) break; }
+    const prevRows: Array<{
+      alliance_id: string | null;
+      alliance_name: string | null;
+      player_id: string | null;
+      player_name: string | null;
+      might: number | null;
+      kills: number | null;
+      castle_level: number | null;
+      troop_tier: string | null;
+    }> = [];
 
-      for (const row of prevRows || []) {
+    if (prevSnap?.id) {
+      for (let from = 0; ; from += 1000) {
+        const { data: page } = await supabase
+          .from("member_readings")
+          .select(
+            "alliance_id, alliance_name, player_id, player_name, might, kills, castle_level, troop_tier"
+          )
+          .eq("snapshot_id", prevSnap.id)
+          .range(from, from + 999);
+
+        if (!page || page.length === 0) break;
+        prevRows.push(...page);
+        if (page.length < 1000) break;
+      }
+
+      for (const row of prevRows) {
         if (row.alliance_id) prevTags.add(String(row.alliance_id).trim());
         const pidStr = row.player_id ? String(row.player_id) : "";
         if (pidStr && row.player_name && String(row.player_name).trim() !== pidStr) {
@@ -191,13 +212,37 @@ export async function POST(req: Request) {
       }
     }
 
-    if (syncAll ||  (prevTags.size <= 1)) { const { data: allAlliances } = await supabase.from("alliances").select("id"); for (const a of allAlliances || []) { if (a.id) prevTags.add(String(a.id).trim()); } } // Officer-triggered syncs can only sync their own alliance tag
+    if (syncAll || prevTags.size <= 1) {
+      const { data: allAlliances, error: alliancesErr } = await supabase
+        .from("alliances")
+        .select("*");
+
+      console.log("sync-lastasylum alliances lookup:", {
+        syncAll,
+        prevTagsCount: prevTags.size,
+        returnedRows: allAlliances?.length ?? 0,
+        alliancesErr: alliancesErr?.message ?? null,
+      });
+
+      for (const a of allAlliances || []) {
+        const tagCandidate =
+          (a as any)?.id ??
+          (a as any)?.tag ??
+          (a as any)?.alliance_id ??
+          (a as any)?.abbreviation;
+        if (tagCandidate) {
+          prevTags.add(String(tagCandidate).replace(/^[|]$/g, "").trim());
+        }
+      }
+    }
+
+    // Officer-triggered syncs can only sync their own alliance tag
     const tagsToSync: string[] =
       !isPrivileged && deskTag
         ? [deskTag]
         : Array.isArray(requestedTags) && requestedTags.length > 0
           ? requestedTags
-              .map((t: string) => String(t).replace(/^\[|\]$/g, "").trim())
+              .map((t: string) => String(t).replace(/^[|]$/g, "").trim())
               .filter(Boolean)
           : prevTags.size > 0
             ? Array.from(prevTags)
@@ -342,7 +387,31 @@ export async function POST(req: Request) {
     }
 
     // 7. Insert member_readings in chunks of 500
-    const syncedTagSet = new Set(tagsToSync.map((t) => t.toUpperCase())); const carriedRows = isOfficerSync ? [] : prevRows.filter((r) => r.alliance_id && !syncedTagSet.has(String(r.alliance_id).trim().toUpperCase()) && r.player_id).map((r) => ({ alliance_id: String(r.alliance_id).trim(), alliance_name: r.alliance_name ? String(r.alliance_name) : String(r.alliance_id).trim(), player_id: String(r.player_id), player_name: r.player_name ? String(r.player_name) : String(r.player_id), might: Number(r.might) || 0, kills: Number(r.kills) || 0, castle_level: r.castle_level ?? null, troop_tier: r.troop_tier ? String(r.troop_tier) : null })); const allSnapshotRows = [...fetchedRows, ...carriedRows]; const formattedRows = allSnapshotRows.map((r) => ({
+    const syncedTagSet = new Set(tagsToSync.map((t) => t.toUpperCase()));
+    const carriedRows = isOfficerSync
+      ? []
+      : prevRows
+          .filter(
+            (r) =>
+              r.alliance_id &&
+              !syncedTagSet.has(String(r.alliance_id).trim().toUpperCase()) &&
+              r.player_id
+          )
+          .map((r) => ({
+            alliance_id: String(r.alliance_id).trim(),
+            alliance_name: r.alliance_name
+              ? String(r.alliance_name)
+              : String(r.alliance_id).trim(),
+            player_id: String(r.player_id),
+            player_name: r.player_name ? String(r.player_name) : String(r.player_id),
+            might: Number(r.might) || 0,
+            kills: Number(r.kills) || 0,
+            castle_level: r.castle_level ?? null,
+            troop_tier: r.troop_tier ? String(r.troop_tier) : null,
+          }));
+
+    const allSnapshotRows = [...fetchedRows, ...carriedRows];
+    const formattedRows = allSnapshotRows.map((r) => ({
       snapshot_id: snapshot.id,
       ...r,
     }));
@@ -361,72 +430,3 @@ export async function POST(req: Request) {
       if (!troopCountsByAlliance[r.alliance_id]) {
         troopCountsByAlliance[r.alliance_id] = {
           T10: 0,
-          T9: 0,
-          T8: 0,
-          T7: 0,
-          T6: 0,
-          "T5-": 0,
-          Unknown: 0,
-        };
-      }
-      const key = r.troop_tier || "Unknown";
-      troopCountsByAlliance[r.alliance_id][key] =
-        (troopCountsByAlliance[r.alliance_id][key] || 0) + 1;
-    }
-
-    // 9. Upsert daily 30-day player_might_snapshots (1 point per player_uid per UTC day)
-    const snapshotDate = new Date().toISOString().slice(0, 10);
-    const dailyMap = new Map<
-      string,
-      {
-        alliance_tag: string;
-        player_uid: string;
-        player_name: string;
-        might: number;
-        kills: number;
-        snapshot_date: string;
-      }
-    >();
-
-    for (const r of fetchedRows) {
-      dailyMap.set(r.player_id, {
-        alliance_tag: r.alliance_id.toUpperCase(),
-        player_uid: r.player_id,
-        player_name: r.player_name,
-        might: r.might,
-        kills: r.kills,
-        snapshot_date: snapshotDate,
-      });
-    }
-
-    const dailySnapshots = Array.from(dailyMap.values());
-    let dailySnapshotsRecorded = 0;
-    let dailySnapshotWarning: string | null = null;
-
-    for (let i = 0; i < dailySnapshots.length; i += 500) {
-      const chunk = dailySnapshots.slice(i, i + 500);
-      const { error: snapUpsertErr } = await supabase
-        .from("player_might_snapshots")
-        .upsert(chunk, { onConflict: "player_uid,snapshot_date" });
-
-      if (snapUpsertErr) {
-        dailySnapshotWarning = snapUpsertErr.message;
-        break;
-      }
-      dailySnapshotsRecorded += chunk.length;
-    }
-
-    return NextResponse.json({
-      ok: true,
-      snapshot_id: snapshot.id,
-      alliances_synced: tagsToSync.length - errors.length,
-      members_synced: formattedRows.length,
-      troop_counts_by_alliance: troopCountsByAlliance,
-      daily_snapshots_recorded: dailySnapshotsRecorded,
-      ...(dailySnapshotWarning ? { daily_snapshot_warning: dailySnapshotWarning } : {}),
-      errors,
-    });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || "Sync failed" }, { status: 500 });
-  }
-}
