@@ -99,6 +99,24 @@ function extractHighestSquadTier(playerPayload: any): TroopTier | null {
   return null;
 }
 
+function cleanTag(raw: unknown): string {
+  return String(raw ?? "")
+    .replace(/^\[|\]$/g, "")
+    .trim();
+}
+
+function dedupeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of tags) {
+    const key = t.toUpperCase();
+    if (!t || seen.has(key)) continue;
+    seen.add(key);
+    out.push(t);
+  }
+  return out;
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -108,7 +126,6 @@ export async function POST(req: Request) {
       snapshotType = "manual",
       tags: requestedTags,
       fresh = false,
-      syncAll = false,
     } = body;
 
     // 1. Verify Admin Password, Vercel Cron Secret, or unlocked Officers' Desk session
@@ -198,7 +215,7 @@ export async function POST(req: Request) {
       }
 
       for (const row of prevRows) {
-        if (row.alliance_id) prevTags.add(String(row.alliance_id).trim());
+        if (row.alliance_id) prevTags.add(cleanTag(row.alliance_id));
         const pidStr = row.player_id ? String(row.player_id) : "";
         if (pidStr && row.player_name && String(row.player_name).trim() !== pidStr) {
           prevNameByPid.set(pidStr, String(row.player_name).trim());
@@ -212,41 +229,45 @@ export async function POST(req: Request) {
       }
     }
 
-    if (syncAll || prevTags.size <= 1) {
-      const { data: allAlliances, error: alliancesErr } = await supabase
-        .from("alliances")
-        .select("*");
+    // FIX 1: Always merge in every alliance from the `alliances` table, so the
+    // sync list is the UNION of (tags seen in last snapshot) + (alliances table).
+    // This stops a one-alliance snapshot from perpetuating itself.
+    const { data: allAlliances, error: alliancesErr } = await supabase
+      .from("alliances")
+      .select("*");
 
-      console.log("sync-lastasylum alliances lookup:", {
-        syncAll,
-        prevTagsCount: prevTags.size,
-        returnedRows: allAlliances?.length ?? 0,
-        alliancesErr: alliancesErr?.message ?? null,
-      });
+    console.log("sync-lastasylum alliances lookup:", {
+      prevTagsCount: prevTags.size,
+      returnedRows: allAlliances?.length ?? 0,
+      alliancesErr: alliancesErr?.message ?? null,
+    });
 
-      for (const a of allAlliances || []) {
-        const tagCandidate =
-          (a as any)?.id ??
-          (a as any)?.tag ??
-          (a as any)?.alliance_id ??
-          (a as any)?.abbreviation;
-        if (tagCandidate) {
-          prevTags.add(String(tagCandidate).replace(/^\[|\]$/g, "").trim());
-        }
-      }
+    for (const a of allAlliances || []) {
+      // Prefer human-readable tag columns before `id`, which may be numeric/UUID.
+      const tagCandidate =
+        (a as any)?.tag ??
+        (a as any)?.abbreviation ??
+        (a as any)?.alliance_id ??
+        (a as any)?.id;
+      const cleaned = cleanTag(tagCandidate);
+      if (cleaned) prevTags.add(cleaned);
     }
 
     // Officer-triggered syncs can only sync their own alliance tag
-    const tagsToSync: string[] =
+    const tagsToSync: string[] = dedupeTags(
       !isPrivileged && deskTag
         ? [deskTag]
         : Array.isArray(requestedTags) && requestedTags.length > 0
-          ? requestedTags
-              .map((t: string) => String(t).replace(/^\[|\]$/g, "").trim())
-              .filter(Boolean)
+          ? requestedTags.map((t: string) => cleanTag(t)).filter(Boolean)
           : prevTags.size > 0
             ? Array.from(prevTags)
-            : ["NODC"];
+            : ["NODC"]
+    );
+
+    console.log("sync-lastasylum tagsToSync:", {
+      count: tagsToSync.length,
+      tags: tagsToSync,
+    });
 
     // 4. Fetch alliance rosters from lastasylumtracker.com in batches of 5
     const fetchedRows: Array<{
