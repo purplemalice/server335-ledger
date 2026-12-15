@@ -24,88 +24,16 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     footerText: "Nevermore's 335 Watch • Server 335 Last Asylum: Plague Ledger",
     language: "Language",
     allianceTags: "Alliance Tags",
-    alliances: "Alliances",
-    cities: "Cities",
-    assign: "Assign",
-    clear: "Clear",
-    lock: "Lock",
-    unlock: "Unlock",
-    reset: "Reset",
-    search: "Search",
-    level: "Level",
-    total: "Total",
-    assigned: "Assigned",
-    unassigned: "Unassigned",
-    backToTracker: "Back to Tracker",
-    openFollowUps: "Open Follow-ups",
-    upcomingEvents: "Upcoming Events",
-    openRollCalls: "Open Roll Calls",
-    recentNotices: "Recent Notices",
-    memberNeedsReview: "member needs review",
-    membersNeedReview: "members need review",
-    loading: "Loading...",
-    edit: "Edit",
-    save: "Save",
-    cancel: "Cancel",
-    delete: "Delete",
-    players: "Players",
-    events: "Events",
-    snapshots: "Snapshots",
-    upload: "Upload",
-    filter: "Filter",
-    rank: "Rank",
-    might: "Might",
-    kills: "Kills",
-    kvkPoints: "KvK Points",
-    battlePoints: "Battle Points",
-    status: "Status",
-    notes: "Notes",
   },
   ru: {
-    siteTitle: "Nevermore's 335 Watch",
-    siteSubtitle: "Командный и военный журнал Сервера 335",
-    warTracker: "Трекер войны",
+    siteTitle: "Дозор 335 от Nevermore",
+    siteSubtitle: "Штаб и боевой журнал сервера 335",
+    warTracker: "Трекер войн",
     officersDesk: "Стол офицеров",
     cityMap: "Карта городов",
-    footerText: "Nevermore's 335 Watch • Сервер 335 Last Asylum: Plague Ledger",
+    footerText: "Дозор 335 от Nevermore • Журнал сервера 335 Last Asylum: Plague",
     language: "Язык",
     allianceTags: "Теги альянсов",
-    alliances: "Альянсы",
-    cities: "Города",
-    assign: "Назначить",
-    clear: "Очистить",
-    lock: "Закрепить",
-    unlock: "Открепить",
-    reset: "Сброс",
-    search: "Поиск",
-    level: "Уровень",
-    total: "Всего",
-    assigned: "Назначено",
-    unassigned: "Свободно",
-    backToTracker: "Назад к трекеру",
-    openFollowUps: "Открытые задачи",
-    upcomingEvents: "Ближайшие события",
-    openRollCalls: "Открытые переклички",
-    recentNotices: "Последние объявления",
-    memberNeedsReview: "участник требует проверки",
-    membersNeedReview: "участников требуют проверки",
-    loading: "Загрузка...",
-    edit: "Изменить",
-    save: "Сохранить",
-    cancel: "Отмена",
-    delete: "Удалить",
-    players: "Игроки",
-    events: "События",
-    snapshots: "Снимки",
-    upload: "Загрузить",
-    filter: "Фильтр",
-    rank: "Ранг",
-    might: "Мощь",
-    kills: "Убийства",
-    kvkPoints: "Очки KvK",
-    battlePoints: "Боевые очки",
-    status: "Статус",
-    notes: "Заметки",
   },
   ja: {
     siteTitle: "Nevermore's 335 Watch",
@@ -113,185 +41,194 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     warTracker: "戦績トラッカー",
     officersDesk: "士官デスク",
     cityMap: "都市マップ",
-    footerText: "Nevermore's 335 Watch • サーバー335 Last Asylum: Plague Ledger",
+    footerText: "Nevermore's 335 Watch • サーバー335 Last Asylum: Plague 台帳",
     language: "言語",
     allianceTags: "同盟タグ",
-    alliances: "同盟",
-    cities: "都市",
-    assign: "割り当て",
-    clear: "クリア",
-    lock: "ロック",
-    unlock: "ロック解除",
-    reset: "リセット",
-    search: "検索",
-    level: "レベル",
-    total: "合計",
-    assigned: "割り当て済み",
-    unassigned: "未割り当て",
-    backToTracker: "トラッカーに戻る",
-    openFollowUps: "未対応のフォローアップ",
-    upcomingEvents: "今後のイベント",
-    openRollCalls: "実施中の点呼",
-    recentNotices: "最新のお知らせ",
-    memberNeedsReview: "名の確認が必要",
-    membersNeedReview: "名の確認が必要",
-    loading: "読み込み中...",
-    edit: "編集",
-    save: "保存",
-    cancel: "キャンセル",
-    delete: "削除",
-    players: "プレイヤー",
-    events: "イベント",
-    snapshots: "スナップショット",
-    upload: "アップロード",
-    filter: "フィルター",
-    rank: "ランク",
-    might: "戦力",
-    kills: "撃破数",
-    kvkPoints: "KvKポイント",
-    battlePoints: "戦闘ポイント",
-    status: "ステータス",
-    notes: "メモ",
   },
   es: {
     siteTitle: "Nevermore's 335 Watch",
-    siteSubtitle: "Mando y Registro de Guerra del Servidor 335",
+    siteSubtitle: "Registro de Mando y Guerra del Servidor 335",
     warTracker: "Rastreador de Guerra",
-    officersDesk: "Mesa de Oficiales",
+    officersDesk: "Escritorio de Oficiales",
     cityMap: "Mapa de Ciudades",
-    footerText: "Nevermore's 335 Watch • Servidor 335 Last Asylum: Plague Ledger",
+    footerText: "Nevermore's 335 Watch • Registro Last Asylum: Plague Servidor 335",
     language: "Idioma",
     allianceTags: "Etiquetas de Alianza",
-    alliances: "Alianzas",
-    cities: "Ciudades",
-    assign: "Asignar",
-    clear: "Limpiar",
-    lock: "Bloquear",
-    unlock: "Desbloquear",
-    reset: "Restablecer",
-    search: "Buscar",
-    level: "Nivel",
-    total: "Total",
-    assigned: "Asignadas",
-    unassigned: "Sin asignar",
-    backToTracker: "Volver al Rastreador",
-    openFollowUps: "Seguimientos Abiertos",
-    upcomingEvents: "Próximos Eventos",
-    openRollCalls: "Listas Abiertas",
-    recentNotices: "Avisos Recientes",
-    memberNeedsReview: "miembro requiere revisión",
-    membersNeedReview: "miembros requieren revisión",
-    loading: "Cargando...",
-    edit: "Editar",
-    save: "Guardar",
-    cancel: "Cancelar",
-    delete: "Eliminar",
-    players: "Jugadores",
-    events: "Eventos",
-    snapshots: "Capturas",
-    upload: "Subir",
-    filter: "Filtrar",
-    rank: "Rango",
-    might: "Poder",
-    kills: "Bajas",
-    kvkPoints: "Puntos KvK",
-    battlePoints: "Puntos de Batalla",
-    status: "Estado",
-    notes: "Notas",
   },
   pl: {
     siteTitle: "Nevermore's 335 Watch",
-    siteSubtitle: "Dowództwo i Rejestr Wojenny Serwera 335",
-    warTracker: "Śledzenie Wojny",
+    siteSubtitle: "Dziennik Dowodzenia i Wojen Serwera 335",
+    warTracker: "Śledzenie Wojen",
     officersDesk: "Biurko Oficerów",
     cityMap: "Mapa Miast",
-    footerText: "Nevermore's 335 Watch • Serwer 335 Last Asylum: Plague Ledger",
+    footerText: "Nevermore's 335 Watch • Dziennik Serwera 335 Last Asylum: Plague",
     language: "Język",
     allianceTags: "Tagi Sojuszy",
-    alliances: "Sojusze",
-    cities: "Miasta",
-    assign: "Przypisz",
-    clear: "Wyczyść",
-    lock: "Zablokuj",
-    unlock: "Odblokuj",
-    reset: "Resetuj",
-    search: "Szukaj",
-    level: "Poziom",
-    total: "Łącznie",
-    assigned: "Przypisane",
-    unassigned: "Nieprzypisane",
-    backToTracker: "Powrót do Trackera",
-    openFollowUps: "Otwarte Zadania",
-    upcomingEvents: "Nadchodzące Wydarzenia",
-    openRollCalls: "Otwarte Listy Obecności",
-    recentNotices: "Ostatnie Ogłoszenia",
-    memberNeedsReview: "członek wymaga sprawdzenia",
-    membersNeedReview: "członków wymaga sprawdzenia",
-    loading: "Ładowanie...",
-    edit: "Edytuj",
-    save: "Zapisz",
-    cancel: "Anuluj",
-    delete: "Usuń",
-    players: "Gracze",
-    events: "Wydarzenia",
-    snapshots: "Migawki",
-    upload: "Prześlij",
-    filter: "Filtruj",
-    rank: "Ranga",
-    might: "Moc",
-    kills: "Zabójstwa",
-    kvkPoints: "Punkty KvK",
-    battlePoints: "Punkty Bitewne",
-    status: "Status",
-    notes: "Notatki",
   },
   fr: {
     siteTitle: "Nevermore's 335 Watch",
-    siteSubtitle: "Commandement et Registre de Guerre du Serveur 335",
+    siteSubtitle: "Journal de Commandement et de Guerre du Serveur 335",
     warTracker: "Suivi de Guerre",
     officersDesk: "Bureau des Officiers",
     cityMap: "Carte des Villes",
-    footerText: "Nevermore's 335 Watch • Serveur 335 Last Asylum: Plague Ledger",
+    footerText: "Nevermore's 335 Watch • Journal Serveur 335 Last Asylum: Plague",
     language: "Langue",
     allianceTags: "Tags d'Alliance",
-    alliances: "Alliances",
-    cities: "Villes",
-    assign: "Attribuer",
-    clear: "Effacer",
-    lock: "Verrouiller",
-    unlock: "Déverrouiller",
-    reset: "Réinitialiser",
-    search: "Rechercher",
-    level: "Niveau",
-    total: "Total",
-    assigned: "Attribuées",
-    unassigned: "Non attribuées",
-    backToTracker: "Retour au Suivi",
-    openFollowUps: "Suivis Ouverts",
-    upcomingEvents: "Événements à Venir",
-    openRollCalls: "Appels Ouverts",
-    recentNotices: "Annonces Récentes",
-    memberNeedsReview: "membre à vérifier",
-    membersNeedReview: "membres à vérifier",
-    loading: "Chargement...",
-    edit: "Modifier",
-    save: "Enregistrer",
-    cancel: "Annuler",
-    delete: "Supprimer",
-    players: "Joueurs",
-    events: "Événements",
-    snapshots: "Captures",
-    upload: "Importer",
-    filter: "Filtrer",
-    rank: "Rang",
-    might: "Puissance",
-    kills: "Éliminations",
-    kvkPoints: "Points KvK",
-    battlePoints: "Points de Bataille",
-    status: "Statut",
-    notes: "Notes",
   },
 };
+
+type DictEntry = Record<Exclude<Language, "en">, string>;
+
+const DOM_DICT: Record<string, DictEntry> = {
+  "War Tracker": { ru: "Трекер войн", ja: "戦績トラッカー", es: "Rastreador de Guerra", pl: "Śledzenie Wojen", fr: "Suivi de Guerre" },
+  "Officers' Desk": { ru: "Стол офицеров", ja: "士官デスク", es: "Escritorio de Oficiales", pl: "Biurko Oficerów", fr: "Bureau des Officiers" },
+  "City Map": { ru: "Карта городов", ja: "都市マップ", es: "Mapa de Ciudades", pl: "Mapa Miast", fr: "Carte des Villes" },
+  "Back to Watch": { ru: "Назад к дозору", ja: "ウォッチへ戻る", es: "Volver al Monitor", pl: "Powrót do Obserwacji", fr: "Retour à la Veille" },
+  "Back to Tracker": { ru: "Назад к трекеру", ja: "トラッカーへ戻る", es: "Volver al Rastreador", pl: "Powrót do Śledzenia", fr: "Retour au Suivi" },
+  "Officers' Desk →": { ru: "Стол офицеров →", ja: "士官デスク →", es: "Escritorio de Oficiales →", pl: "Biurko Oficerów →", fr: "Bureau des Officiers →" },
+  "Event Ledger": { ru: "Журнал событий", ja: "イベント台帳", es: "Registro de Eventos", pl: "Dziennik Zdarzeń", fr: "Journal des Événements" },
+  "Ledger": { ru: "Журнал", ja: "台帳", es: "Registro", pl: "Dziennik", fr: "Journal" },
+  "Events": { ru: "События", ja: "イベント", es: "Eventos", pl: "Zdarzenia", fr: "Événements" },
+  "Alliances": { ru: "Альянсы", ja: "同盟", es: "Alianzas", pl: "Sojusze", fr: "Alliances" },
+  "Players": { ru: "Игроки", ja: "プレイヤー", es: "Jugadores", pl: "Gracze", fr: "Joueurs" },
+  "Fight clock": { ru: "Таймер боя", ja: "戦闘時計", es: "Reloj de Combate", pl: "Zegar Walki", fr: "Horloge de Combat" },
+  "View Full Roster": { ru: "Весь список", ja: "全ロスターを表示", es: "Ver Lista Completa", pl: "Pokaż Pełną Listę", fr: "Voir la Liste Complète" },
+  "Might:": { ru: "Мощь:", ja: "戦力:", es: "Poder:", pl: "Siła:", fr: "Puissance :" },
+  "Kills:": { ru: "Убийства:", ja: "撃破:", es: "Bajas:", pl: "Zabójstwa:", fr: "Éliminations :" },
+  "Members:": { ru: "Участники:", ja: "メンバー:", es: "Miembros:", pl: "Członkowie:", fr: "Membres :" },
+  "Rank": { ru: "Ранг", ja: "順位", es: "Rango", pl: "Ranga", fr: "Rang" },
+  "Player": { ru: "Игрок", ja: "プレイヤー", es: "Jugador", pl: "Gracz", fr: "Joueur" },
+  "Alliance": { ru: "Альянс", ja: "同盟", es: "Alianza", pl: "Sojusz", fr: "Alliance" },
+  "Might": { ru: "Мощь", ja: "戦力", es: "Poder", pl: "Siła", fr: "Puissance" },
+  "Kills": { ru: "Убийства", ja: "撃破", es: "Bajas", pl: "Zabójstwa", fr: "Éliminations" },
+  "All": { ru: "Все", ja: "すべて", es: "Todos", pl: "Wszystkie", fr: "Tout" },
+  "Search": { ru: "Поиск", ja: "検索", es: "Buscar", pl: "Szukaj", fr: "Rechercher" },
+  "Search players, alliances, events...": { ru: "Поиск игроков, альянсов, событий...", ja: "プレイヤー・同盟・イベントを検索...", es: "Buscar jugadores, alianzas, eventos...", pl: "Szukaj graczy, sojuszy, wydarzeń...", fr: "Rechercher joueurs, alliances, événements..." },
+  "Search player or alliance...": { ru: "Поиск игрока или альянса...", ja: "プレイヤーまたは同盟を検索...", es: "Buscar jugador o alianza...", pl: "Szukaj gracza lub sojuszu...", fr: "Rechercher un joueur ou une alliance..." },
+  "Syncing...": { ru: "Синхронизация...", ja: "同期中...", es: "Sincronizando...", pl: "Synchronizacja...", fr: "Synchronisation..." },
+  "Sync Now": { ru: "Синхронизировать", ja: "今すぐ同期", es: "Sincronizar Ahora", pl: "Synchronizuj Teraz", fr: "Synchroniser" },
+  "Summary": { ru: "Сводка", ja: "概要", es: "Resumen", pl: "Podsumowanie", fr: "Résumé" },
+  "Overview": { ru: "Обзор", ja: "概要", es: "Resumen", pl: "Przegląd", fr: "Aperçu" },
+  "Active": { ru: "Активен", ja: "有効", es: "Activo", pl: "Aktywny", fr: "Actif" },
+  "Resolved": { ru: "Решено", ja: "解決済み", es: "Resuelto", pl: "Rozwiązane", fr: "Résolu" },
+  "Open": { ru: "Открыто", ja: "未解決", es: "Abierto", pl: "Otwarte", fr: "Ouvert" },
+  "Closed": { ru: "Закрыто", ja: "終了", es: "Cerrado", pl: "Zamknięte", fr: "Fermé" },
+  "No events found": { ru: "События не найдены", ja: "イベントが見つかりません", es: "No se encontraron eventos", pl: "Nie znaleziono zdarzeń", fr: "Aucun événement trouvé" },
+  "No players found": { ru: "Игроки не найдены", ja: "プレイヤーが見つかりません", es: "No se encontraron jugadores", pl: "Nie znaleziono graczy", fr: "Aucun joueur trouvé" },
+  "Loading...": { ru: "Загрузка...", ja: "読み込み中...", es: "Cargando...", pl: "Ładowanie...", fr: "Chargement..." },
+  "Open Follow-ups": { ru: "Открытые задачи", ja: "未対応フォロー", es: "Seguimientos Abiertos", pl: "Otwarte Zadania", fr: "Suivis Ouverts" },
+  "Upcoming Events": { ru: "Предстоящие события", ja: "今後のイベント", es: "Próximos Eventos", pl: "Nadchodzące Wydarzenia", fr: "Événements à Venir" },
+  "Open Roll Calls": { ru: "Активные переклички", ja: "点呼受付中", es: "Pases de Lista Abiertos", pl: "Otwarte Zbiórki", fr: "Appels Ouverts" },
+  "Recent Notices": { ru: "Последние объявления", ja: "最新のお知らせ", es: "Avisos Recientes", pl: "Ostatnie Ogłoszenia", fr: "Annonces Récentes" },
+  "Member Needs Review": { ru: "Требует проверки", ja: "要確認メンバー", es: "Miembro Requiere Revisión", pl: "Członek Wymaga Przeglądu", fr: "Membre à Vérifier" },
+  "Follow-ups": { ru: "Задачи", ja: "フォローアップ", es: "Seguimientos", pl: "Zadania", fr: "Suivis" },
+  "Roll Calls": { ru: "Переклички", ja: "点呼", es: "Pases de Lista", pl: "Zbiórki", fr: "Appels" },
+  "Notices": { ru: "Объявления", ja: "お知らせ", es: "Avisos", pl: "Ogłoszenia", fr: "Annonces" },
+  "Add Note": { ru: "Добавить заметку", ja: "メモを追加", es: "Añadir Nota", pl: "Dodaj Notatkę", fr: "Ajouter une Note" },
+  "Add Follow-up": { ru: "Добавить задачу", ja: "フォローを追加", es: "Añadir Seguimiento", pl: "Dodaj Zadanie", fr: "Ajouter un Suivi" },
+  "Post Notice": { ru: "Опубликовать", ja: "お知らせを投稿", es: "Publicar Aviso", pl: "Opublikuj", fr: "Publier l'Annonce" },
+  "Save": { ru: "Сохранить", ja: "保存", es: "Guardar", pl: "Zapisz", fr: "Enregistrer" },
+  "Cancel": { ru: "Отмена", ja: "キャンセル", es: "Cancelar", pl: "Anuluj", fr: "Annuler" },
+  "Delete": { ru: "Удалить", ja: "削除", es: "Eliminar", pl: "Usuń", fr: "Supprimer" },
+  "Status": { ru: "Статус", ja: "ステータス", es: "Estado", pl: "Status", fr: "Statut" },
+  "Priority": { ru: "Приоритет", ja: "優先度", es: "Prioridad", pl: "Priorytet", fr: "Priorité" },
+  "High": { ru: "Высокий", ja: "高", es: "Alta", pl: "Wysoki", fr: "Haute" },
+  "Medium": { ru: "Средний", ja: "中", es: "Media", pl: "Średni", fr: "Moyenne" },
+  "Low": { ru: "Низкий", ja: "低", es: "Baja", pl: "Niski", fr: "Basse" },
+  "Royal City Territory & City Distributor": { ru: "Территория Королевского города и распределение", ja: "王都テリトリー＆都市配分ツール", es: "Territorio de la Ciudad Real y Distribuidor", pl: "Terytorium Królewskiego Miasta i Dystrybutor", fr: "Territoire de la Cité Royale et Distributeur" },
+  "GAME CAP: 6 CITIES / ALLIANCE": { ru: "ЛИМИТ: 6 ГОРОДОВ / АЛЬЯНС", ja: "上限: 1同盟あたり6都市", es: "LÍMITE: 6 CIUDADES / ALIANZA", pl: "LIMIT: 6 MIAST / SOJUSZ", fr: "LIMITE : 6 VILLES / ALLIANCE" },
+  "Auto-Distribute (Touching Clusters)": { ru: "Автораспределение (кластеры)", ja: "自動配分（隣接クラスター）", es: "Auto-Distribuir (Grupos Contiguos)", pl: "Auto-Dystrybucja (Klastry)", fr: "Auto-Distribution (Groupes Contigus)" },
+  "Re-Scramble": { ru: "Перемешать", ja: "再シャッフル", es: "Re-Mezclar", pl: "Przelosuj", fr: "Re-Mélanger" },
+  "Clear Unlocked": { ru: "Очистить свободные", ja: "未ロックをクリア", es: "Limpiar Desbloqueadas", pl: "Wyczyść Odblokowane", fr: "Effacer Déverrouillées" },
+  "Reset All": { ru: "Сбросить всё", ja: "すべてリセット", es: "Restablecer Todo", pl: "Resetuj Wszystko", fr: "Tout Réinitialiser" },
+  "Copy Discord List": { ru: "Копировать для Discord", ja: "Discord用リストをコピー", es: "Copiar Lista para Discord", pl: "Kopiuj Listę Discord", fr: "Copier Liste Discord" },
+  "Copied!": { ru: "Скопировано!", ja: "コピーしました！", es: "¡Copiado!", pl: "Skopiowano!", fr: "Copié !" },
+  "Download PNG": { ru: "Скачать PNG", ja: "PNGをダウンロード", es: "Descargar PNG", pl: "Pobierz PNG", fr: "Télécharger PNG" },
+  "1. TOP 15 ALLIANCES": { ru: "1. ТОП-15 АЛЬЯНСОВ", ja: "1. トップ15同盟", es: "1. TOP 15 ALIANZAS", pl: "1. TOP 15 SOJUSZY", fr: "1. TOP 15 ALLIANCES" },
+  "Quick Paste List": { ru: "Быстрая вставка", ja: "リスト一括貼付", es: "Pegado Rápido", pl: "Szybkie Wklejanie", fr: "Collage Rapide" },
+  "2. CITIES OF REALM QUOTA (MAX 6)": { ru: "2. КВОТА ГОРОДОВ (МАКС. 6)", ja: "2. 王国都市クォータ（最大6）", es: "2. CUOTA DE CIUDADES (MÁX. 6)", pl: "2. LIMIT MIAST KRÓLESTWA (MAKS. 6)", fr: "2. QUOTA DES VILLES (MAX 6)" },
+  "NAP Official (6/4)": { ru: "Официальный NAP (6/4)", ja: "NAP公式 (6/4)", es: "NAP Oficial (6/4)", pl: "Oficjalny NAP (6/4)", fr: "NAP Officiel (6/4)" },
+  "Clear": { ru: "Очистить", ja: "クリア", es: "Limpiar", pl: "Wyczyść", fr: "Effacer" },
+  "Tot": { ru: "Итого", ja: "計", es: "Tot", pl: "Suma", fr: "Tot" },
+  "Alliance Tags": { ru: "Теги альянсов", ja: "同盟タグ", es: "Etiquetas de Alianza", pl: "Tagi Sojuszy", fr: "Tags d'Alliance" },
+  "Alliance Tags & Tints": { ru: "Теги альянсов", ja: "同盟タグ", es: "Etiquetas de Alianza", pl: "Tagi Sojuszy", fr: "Tags d'Alliance" },
+  "City Names": { ru: "Названия городов", ja: "都市名", es: "Nombres de Ciudades", pl: "Nazwy Miast", fr: "Noms des Villes" },
+  "Buff Icons": { ru: "Иконки баффов", ja: "バフアイコン", es: "Iconos de Mejora", pl: "Ikony Bonusów", fr: "Icônes de Bonus" },
+  "Buff Values": { ru: "Значения баффов", ja: "バフ数値", es: "Valores de Mejora", pl: "Wartości Bonusów", fr: "Valeurs de Bonus" },
+  "Tile IDs": { ru: "ID клеток", ja: "タイルID", es: "IDs de Casilla", pl: "ID Pól", fr: "IDs de Case" },
+  "Click any city tile to manually assign or lock 🔒": { ru: "Нажмите на город, чтобы назначить или закрепить 🔒", ja: "都市タイルをクリックして手動割当またはロック 🔒", es: "Haz clic en una ciudad para asignar o bloquear 🔒", pl: "Kliknij miasto, aby ręcznie przypisać lub zablokować 🔒", fr: "Cliquez sur une ville pour assigner ou verrouiller 🔒" },
+  "LEGEND:": { ru: "ЛЕГЕНДА:", ja: "凡例:", es: "LEYENDA:", pl: "LEGENDA:", fr: "LÉGENDE :" },
+  "BUFF SYMBOLS:": { ru: "СИМВОЛЫ БАФФОВ:", ja: "バフ記号:", es: "SÍMBOLOS DE MEJORA:", pl: "SYMBOLE BONUSÓW:", fr: "SYMBOLES DE BONUS :" },
+  "Timber Output": { ru: "Добыча дерева", ja: "木材生産", es: "Producción de Madera", pl: "Produkcja Drewna", fr: "Production de Bois" },
+  "Grain Output": { ru: "Добыча зерна", ja: "食料生産", es: "Producción de Grano", pl: "Produkcja Zboża", fr: "Production de Céréales" },
+  "Herb Output": { ru: "Добыча трав", ja: "薬草生産", es: "Producción de Hierbas", pl: "Produkcja Ziół", fr: "Production d'Herbes" },
+  "Grain Gather Spd": { ru: "Сбор зерна", ja: "食料採集速度", es: "Vel. Recolección Grano", pl: "Szybkość Zbierania Zboża", fr: "Vit. Récolte Céréales" },
+  "Building Spd": { ru: "Скорость стройки", ja: "建設速度", es: "Vel. Construcción", pl: "Szybkość Budowy", fr: "Vit. Construction" },
+  "Training Spd": { ru: "Скорость найма", ja: "訓練速度", es: "Vel. Entrenamiento", pl: "Szybkość Szkolenia", fr: "Vit. Entraînement" },
+  "Research Spd": { ru: "Скорость науки", ja: "研究速度", es: "Vel. Investigación", pl: "Szybkość Badań", fr: "Vit. Recherche" },
+  "Royal City": { ru: "Королевский город", ja: "王都", es: "Ciudad Real", pl: "Królewskie Miasto", fr: "Cité Royale" },
+  "Assign": { ru: "Назначить", ja: "割り当て", es: "Asignar", pl: "Przypisz", fr: "Assigner" },
+  "Lock": { ru: "Закрепить", ja: "ロック", es: "Bloquear", pl: "Zablokuj", fr: "Verrouiller" },
+  "Unlock": { ru: "Открепить", ja: "ロック解除", es: "Desbloquear", pl: "Odblokuj", fr: "Déverrouiller" },
+  "Unassigned": { ru: "Не назначено", ja: "未割当", es: "Sin asignar", pl: "Nieprzypisane", fr: "Non assigné" },
+  "Assigned": { ru: "Назначено", ja: "割当済み", es: "Asignado", pl: "Przypisane", fr: "Assigné" },
+  "Locked": { ru: "Закреплено", ja: "ロック中", es: "Bloqueado", pl: "Zablokowane", fr: "Verrouillé" },
+};
+
+const LV_LABEL: Record<Exclude<Language, "en">, string> = {
+  ru: "Ур.",
+  ja: "Lv.",
+  es: "Nv.",
+  pl: "Poz.",
+  fr: "Niv.",
+};
+
+const origText = new WeakMap<Text, string>();
+const lastAppliedText = new WeakMap<Text, string>();
+const origPlaceholder = new WeakMap<Element, string>();
+const lastAppliedPlaceholder = new WeakMap<Element, string>();
+
+function translateText(original: string, lang: Language): string {
+  const match = original.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  if (!match) return original;
+  const [, lead, core, trail] = match;
+  if (!core) return original;
+
+  if (core === "Alliance Tags & Tints") {
+    const target = lang === "en" ? "Alliance Tags" : DOM_DICT["Alliance Tags"][lang];
+    return `${lead}${target}${trail}`;
+  }
+
+  if (lang === "en") return original;
+
+  const exact = DOM_DICT[core];
+  if (exact) return `${lead}${exact[lang]}${trail}`;
+
+  const rosterMatch = core.match(/^View Full Roster \((\d+)\)$/);
+  if (rosterMatch) {
+    return `${lead}${DOM_DICT["View Full Roster"][lang]} (${rosterMatch[1]})${trail}`;
+  }
+
+  const lvMatch = core.match(/^Lv\. ?(\d+)( \(\d+\))?$/);
+  if (lvMatch) {
+    return `${lead}${LV_LABEL[lang]} ${lvMatch[1]}${lvMatch[2] ?? ""}${trail}`;
+  }
+
+  const territoryMatch = core.match(/^Exact In-Game Territory Shapes • (\d+) Locked Cities$/);
+  if (territoryMatch) {
+    const n = territoryMatch[1];
+    const fmt: Record<Exclude<Language, "en">, string> = {
+      ru: `Точные формы территорий • ${n} закр. городов`,
+      ja: `ゲーム内領地形状 • ${n}都市ロック中`,
+      es: `Formas Exactas del Juego • ${n} Ciudades Bloqueadas`,
+      pl: `Dokładne Kształty Terytoriów • ${n} Zablok. Miast`,
+      fr: `Formes Exactes du Jeu • ${n} Villes Verrouillées`,
+    };
+    return `${lead}${fmt[lang]}${trail}`;
+  }
+
+  return original;
+}
 
 interface LanguageContextValue {
   lang: Language;
@@ -302,7 +239,7 @@ interface LanguageContextValue {
 const LanguageContext = createContext<LanguageContextValue>({
   lang: "en",
   setLang: () => {},
-  t: (key) => TRANSLATIONS.en[key] ?? key,
+  t: (key: string) => TRANSLATIONS.en[key] ?? key,
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -310,7 +247,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("s335_lang") as Language | null;
+      const saved = window.localStorage.getItem("watch335_lang") as Language | null;
       if (saved && saved in TRANSLATIONS) {
         setLangState(saved);
       }
@@ -320,9 +257,87 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const setLang = (next: Language) => {
     setLangState(next);
     try {
-      localStorage.setItem("s335_lang", next);
+      window.localStorage.setItem("watch335_lang", next);
     } catch {}
   };
+
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.body) return;
+
+    let applying = false;
+
+    const applyToNode = (root: Node) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          const tag = parent.tagName;
+          if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA" || tag === "OPTION") {
+            return NodeFilter.FILTER_REJECT;
+          }
+          if (parent.closest("[data-no-i18n='true']")) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+
+      let current = walker.nextNode() as Text | null;
+      while (current) {
+        const curVal = current.nodeValue ?? "";
+        if (!origText.has(current) || curVal !== lastAppliedText.get(current)) {
+          origText.set(current, curVal);
+        }
+        const base = origText.get(current) ?? "";
+        const nextVal = translateText(base, lang);
+        lastAppliedText.set(current, nextVal);
+        if (curVal !== nextVal) {
+          current.nodeValue = nextVal;
+        }
+        current = walker.nextNode() as Text | null;
+      }
+
+      if (root instanceof Element || root === document.body) {
+        const container = root as Element;
+        const inputs = container.querySelectorAll("[placeholder]");
+        inputs.forEach((el) => {
+          const curPh = el.getAttribute("placeholder") ?? "";
+          if (!origPlaceholder.has(el) || curPh !== lastAppliedPlaceholder.get(el)) {
+            origPlaceholder.set(el, curPh);
+          }
+          const base = origPlaceholder.get(el) ?? "";
+          const nextPh = translateText(base, lang);
+          lastAppliedPlaceholder.set(el, nextPh);
+          if (curPh !== nextPh) {
+            el.setAttribute("placeholder", nextPh);
+          }
+        });
+      }
+    };
+
+    const run = () => {
+      if (applying) return;
+      applying = true;
+      try {
+        applyToNode(document.body);
+      } finally {
+        applying = false;
+      }
+    };
+
+    run();
+
+    const observer = new MutationObserver(() => {
+      run();
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    return () => observer.disconnect();
+  }, [lang]);
 
   const t = (key: string) => TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.en[key] ?? key;
 
@@ -337,17 +352,17 @@ export function useLanguage() {
   return useContext(LanguageContext);
 }
 
-export function LanguageSwitcher({ className = "" }: { className?: string }) {
-  const { lang, setLang, t } = useLanguage();
+export function LanguageSwitcher() {
+  const { lang, setLang } = useLanguage();
   return (
     <select
-      aria-label={t("language")}
+      aria-label="Language"
       value={lang}
       onChange={(e) => setLang(e.target.value as Language)}
-      className={`rounded-md border border-[#562247] bg-[#2e1227] px-2.5 py-1.5 text-xs font-semibold text-pink-100 outline-none transition hover:border-amber-400/60 focus:border-amber-400 ${className}`}
+      className="rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 text-xs font-medium text-neutral-200 outline-none hover:border-white/25"
     >
       {LANGUAGES.map((l) => (
-        <option key={l.code} value={l.code} className="bg-[#180814] text-pink-100">
+        <option key={l.code} value={l.code} className="bg-[#120b18] text-white">
           {l.label}
         </option>
       ))}
@@ -355,46 +370,53 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
   );
 }
 
-export function SiteHeader() {
+export function SiteHeader({ active }: { active: "tracker" | "desk" | "cities" }) {
   const { t } = useLanguage();
   return (
-    <header className="sticky top-0 z-50 border-b border-[#3a1630] bg-[#180814]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-white/10 bg-[#120b18]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-400/40 bg-gradient-to-br from-[#3a1630] to-[#1f0b1a] text-sm font-black tracking-tight text-amber-300 shadow-sm">
+        <Link href="/" className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-500/10 text-xs font-bold text-amber-300">
             335
           </div>
           <div>
-            <div className="text-sm font-bold tracking-wide text-pink-50 group-hover:text-amber-300 transition-colors">
-              {t("siteTitle")}
-            </div>
-            <div className="text-[11px] text-pink-200/70">
-              {t("siteSubtitle")}
-            </div>
+            <div className="text-sm font-semibold text-white">{t("siteTitle")}</div>
+            <div className="text-[11px] text-neutral-400">{t("siteSubtitle")}</div>
           </div>
         </Link>
-
-        <nav className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/"
-            className="rounded-md border border-[#4a1e3e] bg-[#261020] px-3 py-1.5 text-pink-100 transition hover:border-amber-400/50 hover:text-amber-200"
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              active === "tracker"
+                ? "border border-amber-400/40 bg-amber-500/20 text-amber-200"
+                : "border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10"
+            }`}
           >
             ⚔️ {t("warTracker")}
           </Link>
           <Link
             href="/desk"
-            className="rounded-md border border-[#4a1e3e] bg-[#261020] px-3 py-1.5 text-pink-100 transition hover:border-amber-400/50 hover:text-amber-200"
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              active === "desk"
+                ? "border border-amber-400/40 bg-amber-500/20 text-amber-200"
+                : "border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10"
+            }`}
           >
             📋 {t("officersDesk")}
           </Link>
           <Link
             href="/city-distributor"
-            className="rounded-md border border-[#562247] bg-[#2e1227] px-3 py-1.5 text-amber-200 transition hover:border-amber-400 hover:bg-[#3a1630]"
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              active === "cities"
+                ? "border border-amber-400/40 bg-amber-500/20 text-amber-200"
+                : "border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10"
+            }`}
           >
             🗺️ {t("cityMap")}
           </Link>
           <LanguageSwitcher />
-        </nav>
+        </div>
       </div>
     </header>
   );
@@ -403,7 +425,7 @@ export function SiteHeader() {
 export function SiteFooter() {
   const { t } = useLanguage();
   return (
-    <footer className="border-t border-[#3a1630] bg-[#180814]/80 py-4 text-center text-[11px] text-pink-200/50">
+    <footer className="mt-12 border-t border-white/10 py-6 text-center text-xs text-neutral-500">
       {t("footerText")}
     </footer>
   );
