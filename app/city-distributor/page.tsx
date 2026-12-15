@@ -992,7 +992,7 @@ export default function CityDistributorPage() {
                   onChange={(e) => setShowTags(e.target.checked)}
                   className="accent-amber-400"
                 />
-                Alliance Tags &amp; Tints
+                Alliance Tags
               </label>
               <label className="flex cursor-pointer items-center gap-1.5">
                 <input
@@ -1082,17 +1082,6 @@ export default function CityDistributorPage() {
                       shapeRendering="geometricPrecision"
                     />
 
-                    {/* 2. Assigned Alliance Tint Fill */}
-                    {showTags && alliance && (
-                      <polygon
-                        points={tile.points}
-                        fill={alliance.color}
-                        fillOpacity="0.42"
-                        shapeRendering="geometricPrecision"
-                        pointerEvents="none"
-                      />
-                    )}
-
                     {/* 3. Crisp Territory Border */}
                     <polygon
                       points={tile.points}
@@ -1109,7 +1098,7 @@ export default function CityDistributorPage() {
                       <polygon
                         points={tile.points}
                         fill="none"
-                        stroke={alliance.color}
+                        stroke={baseColor}
                         strokeOpacity="0.85"
                         strokeWidth="1"
                         strokeLinejoin="round"
@@ -1163,9 +1152,9 @@ export default function CityDistributorPage() {
                           width={pillW}
                           height="19"
                           rx="4"
-                          fill="#180814"
-                          fillOpacity="0.92"
-                          stroke={alliance.color}
+                          fill={alliance.color}
+                      fillOpacity="1"
+                      stroke="#090d16"
                           strokeWidth="1.5"
                           pointerEvents="none"
                         />
@@ -1173,7 +1162,7 @@ export default function CityDistributorPage() {
                           x={tile.cx}
                           y={tile.cy + 16}
                           textAnchor="middle"
-                          fill="#ffffff"
+                          fill={(() => { const h = alliance.color.replace('#', ''); if (h.length !== 6) return '#ffffff'; const lum = (0.299 * parseInt(h.slice(0, 2), 16) + 0.587 * parseInt(h.slice(2, 4), 16) + 0.114 * parseInt(h.slice(4, 6), 16)) / 255; return lum > 0.55 ? '#090d16' : '#ffffff'; })()}
                           fontSize="11"
                           fontWeight="800"
                           pointerEvents="none"
