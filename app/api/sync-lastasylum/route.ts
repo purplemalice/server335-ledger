@@ -120,7 +120,7 @@ export async function POST(req: Request) {
     const isPrivileged = isCronAuth || isAdminAuth;
 
     const rawDeskTag = isPrivileged ? null : await getDeskAllianceTag();
-    const deskTag = rawDeskTag ? rawDeskTag.replace(/^[|]$/g, "").trim() : null;
+    const deskTag = rawDeskTag ? rawDeskTag.replace(/^\[|\]$/g, "").trim() : null;
 
     if (!isPrivileged && !deskTag) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -231,7 +231,7 @@ export async function POST(req: Request) {
           (a as any)?.alliance_id ??
           (a as any)?.abbreviation;
         if (tagCandidate) {
-          prevTags.add(String(tagCandidate).replace(/^[|]$/g, "").trim());
+          prevTags.add(String(tagCandidate).replace(/^\[|\]$/g, "").trim());
         }
       }
     }
@@ -242,7 +242,7 @@ export async function POST(req: Request) {
         ? [deskTag]
         : Array.isArray(requestedTags) && requestedTags.length > 0
           ? requestedTags
-              .map((t: string) => String(t).replace(/^[|]$/g, "").trim())
+              .map((t: string) => String(t).replace(/^\[|\]$/g, "").trim())
               .filter(Boolean)
           : prevTags.size > 0
             ? Array.from(prevTags)
@@ -430,3 +430,72 @@ export async function POST(req: Request) {
       if (!troopCountsByAlliance[r.alliance_id]) {
         troopCountsByAlliance[r.alliance_id] = {
           T10: 0,
+          T9: 0,
+          T8: 0,
+          T7: 0,
+          T6: 0,
+          "T5-": 0,
+          Unknown: 0,
+        };
+      }
+      const key = r.troop_tier || "Unknown";
+      troopCountsByAlliance[r.alliance_id][key] =
+        (troopCountsByAlliance[r.alliance_id][key] || 0) + 1;
+    }
+
+    // 9. Upsert daily 30-day player_might_snapshots (1 point per player_uid per UTC day)
+    const snapshotDate = new Date().toISOString().slice(0, 10);
+    const dailyMap = new Map<
+      string,
+      {
+        alliance_tag: string;
+        player_uid: string;
+        player_name: string;
+        might: number;
+        kills: number;
+        snapshot_date: string;
+      }
+    >();
+
+    for (const r of fetchedRows) {
+      dailyMap.set(r.player_id, {
+        alliance_tag: r.alliance_id.toUpperCase(),
+        player_uid: r.player_id,
+        player_name: r.player_name,
+        might: r.might,
+        kills: r.kills,
+        snapshot_date: snapshotDate,
+      });
+    }
+
+    const dailySnapshots = Array.from(dailyMap.values());
+    let dailySnapshotsRecorded = 0;
+    let dailySnapshotWarning: string | null = null;
+
+    for (let i = 0; i < dailySnapshots.length; i += 500) {
+      const chunk = dailySnapshots.slice(i, i + 500);
+      const { error: snapUpsertErr } = await supabase
+        .from("player_might_snapshots")
+        .upsert(chunk, { onConflict: "player_uid,snapshot_date" });
+
+      if (snapUpsertErr) {
+        dailySnapshotWarning = snapUpsertErr.message;
+        break;
+      }
+      dailySnapshotsRecorded += chunk.length;
+    }
+
+    return NextResponse.json({
+      ok: true,
+      snapshot_id: snapshot.id,
+      alliances_synced: tagsToSync.length - errors.length,
+      members_synced: formattedRows.length,
+      troop_counts_by_alliance: troopCountsByAlliance,
+      daily_snapshots_recorded: dailySnapshotsRecorded,
+      ...(dailySnapshotWarning ? { daily_snapshot_warning: dailySnapshotWarning } : {}),
+      errors,
+    });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Sync failed" }, { status: 500 });
+  }
+}
