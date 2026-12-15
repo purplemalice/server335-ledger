@@ -24,12 +24,14 @@ export async function GET() {
     const supabase = getSupabase();
 
     // 1. Get the most recent snapshot
-    const { data: latestSnap, error: snapErr } = await supabase
-      .from("snapshots")
-      .select("id, captured_at, label")
-      .order("captured_at", { ascending: false })
+    const { data: recentReading, error: snapErr } = await supabase
+      .from("member_readings")
+      .select("snapshot_id, snapshots!inner(id, captured_at, label)")
+      .ilike("alliance_id", allianceTag)
+      .order("snapshots(captured_at)", { ascending: false })
       .limit(1)
-      .single();
+      .maybeSingle();
+    const latestSnap = (recentReading as any)?.snapshots as { id: number; captured_at: string; label: string | null } | undefined;
 
     if (snapErr || !latestSnap) {
       return NextResponse.json({
@@ -65,7 +67,7 @@ export async function GET() {
       Unlisted: 0,
     };
 
-    const members = (rows || []).map((r) => {
+    const members = (rows || []).map((r: any) => {
       const normalizedTier =
         r.troop_tier && (TIER_KEYS as readonly string[]).includes(r.troop_tier)
           ? r.troop_tier

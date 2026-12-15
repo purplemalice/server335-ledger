@@ -125,6 +125,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const isOfficerSync = !isPrivileged && Boolean(deskTag);
     const supabase = getSupabase();
 
     // 2. Enforce 6-hour cooldown for non-admin Officers' Desk syncs
@@ -159,6 +160,7 @@ export async function POST(req: Request) {
     const { data: prevSnap } = await supabase
       .from("snapshots")
       .select("id")
+      .or("label.is.null,label.not.like.officer:%")
       .order("captured_at", { ascending: false })
       .limit(1)
       .single();
@@ -326,7 +328,7 @@ export async function POST(req: Request) {
       .from("snapshots")
       .insert({
         event_id: event.id,
-        label: snapshotType,
+        label: isOfficerSync ? `officer:${deskTag}` : snapshotType,
         captured_at: new Date().toISOString(),
       })
       .select("id")
@@ -340,7 +342,7 @@ export async function POST(req: Request) {
     }
 
     // 7. Insert member_readings in chunks of 500
-    const syncedTagSet = new Set(tagsToSync.map((t) => t.toUpperCase())); const carriedRows = prevRows.filter((r) => r.alliance_id && !syncedTagSet.has(String(r.alliance_id).trim().toUpperCase()) && r.player_id).map((r) => ({ alliance_id: String(r.alliance_id).trim(), alliance_name: r.alliance_name ? String(r.alliance_name) : String(r.alliance_id).trim(), player_id: String(r.player_id), player_name: r.player_name ? String(r.player_name) : String(r.player_id), might: Number(r.might) || 0, kills: Number(r.kills) || 0, castle_level: r.castle_level ?? null, troop_tier: r.troop_tier ? String(r.troop_tier) : null })); const allSnapshotRows = [...fetchedRows, ...carriedRows]; const formattedRows = allSnapshotRows.map((r) => ({
+    const syncedTagSet = new Set(tagsToSync.map((t) => t.toUpperCase())); const carriedRows = isOfficerSync ? [] : prevRows.filter((r) => r.alliance_id && !syncedTagSet.has(String(r.alliance_id).trim().toUpperCase()) && r.player_id).map((r) => ({ alliance_id: String(r.alliance_id).trim(), alliance_name: r.alliance_name ? String(r.alliance_name) : String(r.alliance_id).trim(), player_id: String(r.player_id), player_name: r.player_name ? String(r.player_name) : String(r.player_id), might: Number(r.might) || 0, kills: Number(r.kills) || 0, castle_level: r.castle_level ?? null, troop_tier: r.troop_tier ? String(r.troop_tier) : null })); const allSnapshotRows = [...fetchedRows, ...carriedRows]; const formattedRows = allSnapshotRows.map((r) => ({
       snapshot_id: snapshot.id,
       ...r,
     }));

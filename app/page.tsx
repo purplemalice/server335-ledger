@@ -77,7 +77,7 @@ export default async function HomePage({
     }
 
     const eventList = events ?? [];
-    const selectedEventId = eventParam
+    let selectedEventId = eventParam
       ? Number(eventParam)
       : eventList[0]?.id ?? null;
 
@@ -85,7 +85,7 @@ export default async function HomePage({
 
     const { data: allSnapshotsRaw } = await supabase
       .from("snapshots")
-      .select("id, event_id, label, captured_at")
+      .select("id, event_id, label, captured_at").or("label.is.null,label.not.like.officer:%")
       .order("id", { ascending: true });
 
     const allSnapshots = allSnapshotsRaw ?? [];
@@ -216,7 +216,7 @@ export default async function HomePage({
       return { alliances, kvkByAlliance, timelineSnapshots };
     }
 
-    const primaryData = await loadEventData(selectedEventId);
+    let primaryData = await loadEventData(selectedEventId); if (!eventParam && primaryData.alliances.length <= 1) { for (const ev of eventSummaries) { if (ev.id === selectedEventId || ev.snapshotCount === 0) continue; const candidate = await loadEventData(ev.id); if (candidate.alliances.length > 1) { selectedEventId = ev.id; primaryData = candidate; break; } } }
     const compareData = compareEventId
       ? await loadEventData(compareEventId)
       : null;
