@@ -227,8 +227,9 @@ export default async function HomePage({
         eventSummaries={eventSummaries}
         selectedEventId={selectedEventId}
         compareEventId={compareEventId}
-        alliances={primaryData.alliances}
-        compareAlliances={compareData?.alliances ?? null}
+        alliances={primaryData.alliances.slice(0, 30)}
+        compareAlliances={compareData?.alliances?.slice(0, 30) ?? null}
+
         kvkByAlliance={primaryData.kvkByAlliance}
         timelineSnapshots={primaryData.timelineSnapshots}
       />
