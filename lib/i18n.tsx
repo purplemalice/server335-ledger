@@ -432,3 +432,12 @@ export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk"
     </header>
   );
 }
+
+export function SiteFooter() {
+  const { t } = useLanguage();
+  return (
+    <footer className="mt-12 border-t border-white/10 py-6 text-center text-xs text-neutral-500">
+      {t("footerText")}
+    </footer>
+  );
+}
