@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import RefreshRankingsButton from "@/components/RefreshRankingsButton";
 
 export type Language = "en" | "ru" | "ja" | "es" | "pl" | "fr";
 
@@ -371,7 +372,15 @@ export function LanguageSwitcher() {
   );
 }
 
-export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk" | "cities" }) { const pathname = usePathname(); const active = activeProp ?? (pathname?.startsWith("/desk") ? "desk" : pathname?.startsWith("/city-distributor") ? "cities" : "tracker");
+export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk" | "cities" }) {
+  const pathname = usePathname();
+  const active =
+    activeProp ??
+    (pathname?.startsWith("/desk")
+      ? "desk"
+      : pathname?.startsWith("/city-distributor")
+        ? "cities"
+        : "tracker");
   const { t } = useLanguage();
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#120b18]/90 backdrop-blur-md">
@@ -417,17 +426,9 @@ export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk"
             🗺️ {t("cityMap")}
           </Link>
           <LanguageSwitcher />
+          <RefreshRankingsButton />
         </div>
       </div>
     </header>
-  );
-}
-
-export function SiteFooter() {
-  const { t } = useLanguage();
-  return (
-    <footer className="mt-12 border-t border-white/10 py-6 text-center text-xs text-neutral-500">
-      {t("footerText")}
-    </footer>
   );
 }
