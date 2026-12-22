@@ -7,6 +7,7 @@ export const maxDuration = 60;
 
 const SERVER_ID = 335;
 const OFFICER_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
+const TIME_BUDGET_MS = 48 * 1000; // Stop fetching players at 48s to save snapshot before 60s timeout
 const TIER_ORDER = ["T10", "T9", "T8", "T7", "T6", "T5-"] as const;
 type TroopTier = (typeof TIER_ORDER)[number];
 
@@ -117,7 +118,23 @@ function dedupeTags(tags: string[]): string[] {
   return out;
 }
 
+function extractQuotaRemaining(payload: any): number | null {
+  const raw =
+    payload?.quota?.remaining ??
+    payload?.data?.quota?.remaining ??
+    payload?.rateLimit?.remaining;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : null;
+}
+
+// Simple daily rotation bucket so non-top players rotate evenly day-to-day
+function getUtcDayNumber(): number {
+  return Math.floor(Date.now() / (24 * 60 * 60 * 1000));
+}
+
 export async function POST(req: Request) {
+  const startedAt = Date.now();
+
   try {
     const body = await req.json().catch(() => ({}));
     const {
@@ -126,7 +143,14 @@ export async function POST(req: Request) {
       snapshotType = "manual",
       tags: requestedTags,
       fresh = false,
+      topCount = 100,
+      batchLimit = 650,
+      minQuotaBuffer = 150,
     } = body;
+
+    const safeTopCount = Math.max(0, Number(topCount) || 0);
+    const safeBatchLimit = Math.max(0, Number(batchLimit) || 0);
+    const safeMinQuotaBuffer = Math.max(0, Number(minQuotaBuffer) || 0);
 
     // 1. Verify Admin Password, Vercel Cron Secret, or unlocked Officers' Desk session
     const authHeader = req.headers.get("authorization");
@@ -229,9 +253,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // FIX 1: Always merge in every alliance from the `alliances` table, so the
-    // sync list is the UNION of (tags seen in last snapshot) + (alliances table).
-    // This stops a one-alliance snapshot from perpetuating itself.
     const { data: allAlliances, error: alliancesErr } = await supabase
       .from("alliances")
       .select("*");
@@ -243,7 +264,6 @@ export async function POST(req: Request) {
     });
 
     for (const a of allAlliances || []) {
-      // Prefer human-readable tag columns before `id`, which may be numeric/UUID.
       const tagCandidate =
         (a as any)?.tag ??
         (a as any)?.abbreviation ??
@@ -253,7 +273,6 @@ export async function POST(req: Request) {
       if (cleaned) prevTags.add(cleaned);
     }
 
-    // Officer-triggered syncs can only sync their own alliance tag
     const tagsToSync: string[] = dedupeTags(
       !isPrivileged && deskTag
         ? [deskTag]
@@ -281,6 +300,7 @@ export async function POST(req: Request) {
       troop_tier: string | null;
     }> = [];
     const errors: string[] = [];
+    let quotaRemaining: number | null = null;
 
     const BATCH_SIZE = 5;
     for (let i = 0; i < tagsToSync.length; i += BATCH_SIZE) {
@@ -297,6 +317,9 @@ export async function POST(req: Request) {
         }
 
         const raw = res.value;
+        const q = extractQuotaRemaining(raw);
+        if (q !== null) quotaRemaining = q;
+
         const alliance = raw?.data?.alliance || raw?.alliance || raw?.data || raw;
         const members = Array.isArray(alliance?.members)
           ? alliance.members
@@ -350,16 +373,55 @@ export async function POST(req: Request) {
       );
     }
 
-    // 5. Fetch player squad details via getLapPlayer in batches of 10 to populate troop_tier & player_name
+    // 5. Select which players get individual getLapPlayer calls:
+    //    - Always top `safeTopCount` by might
+    //    - Plus up to `safeBatchLimit` rotating players (missing tier/name first)
+    const sortedByMight = [...fetchedRows].sort((a, b) => b.might - a.might);
+    const topPlayers = sortedByMight.slice(0, safeTopCount);
+    const restPlayers = sortedByMight.slice(safeTopCount);
+
+    const dayNum = getUtcDayNumber();
+    const restPrioritized = [...restPlayers].sort((a, b) => {
+      const aMissing = !a.troop_tier || a.player_name === a.player_id ? 1 : 0;
+      const bMissing = !b.troop_tier || b.player_name === b.player_id ? 1 : 0;
+      if (aMissing !== bMissing) return bMissing - aMissing;
+
+      // Rotate evenly day-to-day using player_id + UTC day number
+      const aHash = (Number(a.player_id) || a.player_id.length) + dayNum;
+      const bHash = (Number(b.player_id) || b.player_id.length) + dayNum;
+      return (aHash % 2) - (bHash % 2) || b.might - a.might;
+    });
+
+    const playersToEnrich = [
+      ...topPlayers,
+      ...restPrioritized.slice(0, safeBatchLimit),
+    ];
+
+    let playerDetailsFetched = 0;
+    let stoppedReason: string | null = null;
     const PLAYER_BATCH_SIZE = 10;
-    for (let i = 0; i < fetchedRows.length; i += PLAYER_BATCH_SIZE) {
-      const slice = fetchedRows.slice(i, i + PLAYER_BATCH_SIZE);
+
+    for (let i = 0; i < playersToEnrich.length; i += PLAYER_BATCH_SIZE) {
+      if (Date.now() - startedAt > TIME_BUDGET_MS) {
+        stoppedReason = "time_budget";
+        break;
+      }
+      if (quotaRemaining !== null && quotaRemaining <= safeMinQuotaBuffer) {
+        stoppedReason = "quota_buffer";
+        break;
+      }
+
+      const slice = playersToEnrich.slice(i, i + PLAYER_BATCH_SIZE);
       const playerResults = await Promise.allSettled(
         slice.map((row) => getLapPlayer(row.player_id, Boolean(fresh)))
       );
 
       playerResults.forEach((res, idx) => {
         if (res.status === "fulfilled") {
+          playerDetailsFetched++;
+          const q = extractQuotaRemaining(res.value);
+          if (q !== null) quotaRemaining = q;
+
           const p = res.value?.player || res.value?.data || res.value;
           const playerObjName = resolveDisplayName(p);
           if (playerObjName) {
@@ -511,6 +573,10 @@ export async function POST(req: Request) {
       snapshot_id: snapshot.id,
       alliances_synced: tagsToSync.length - errors.length,
       members_synced: formattedRows.length,
+      player_details_fetched: playerDetailsFetched,
+      player_details_targeted: playersToEnrich.length,
+      quota_remaining: quotaRemaining,
+      stopped_reason: stoppedReason,
       troop_counts_by_alliance: troopCountsByAlliance,
       daily_snapshots_recorded: dailySnapshotsRecorded,
       ...(dailySnapshotWarning ? { daily_snapshot_warning: dailySnapshotWarning } : {}),
