@@ -518,4 +518,75 @@ export async function PATCH(req: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({
       ok: true,
-      hasWebhook: Boolean(webhookUrl
+      hasWebhook: Boolean(webhookUrl),
+      message: webhookUrl
+        ? `Saved Discord webhook for [${allianceTag}].`
+        : `Cleared Discord webhook for [${allianceTag}].`,
+    });
+  }
+
+  if (action === "discord-recap") {
+    const supabase = getSupabase();
+    const { data: settingsRow } = await supabase
+      .from("desk_settings")
+      .select("duel_webhook")
+      .eq("alliance_tag", allianceTag)
+      .maybeSingle();
+
+    const webhookUrl = settingsRow?.duel_webhook?.trim();
+    if (!webhookUrl) {
+      return NextResponse.json(
+        {
+          error: `No Discord webhook configured for [${allianceTag}] yet. Add duel_webhook in Settings.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const summaryText = String(body.content || "").trim();
+    if (!summaryText) {
+      return NextResponse.json({ error: "Recap content is empty." }, { status: 400 });
+    }
+
+    const hookRes = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: summaryText }),
+    });
+
+    if (!hookRes.ok) {
+      return NextResponse.json(
+        { error: "Discord webhook rejected the recap message." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, message: "Posted weekly duel recap to Discord." });
+  }
+
+  return NextResponse.json({ error: "Unknown PATCH action." }, { status: 400 });
+}
+
+// --- DELETE: Remove a saved alias mapping ---
+export async function DELETE(req: Request) {
+  const allianceTag = await getDeskAllianceTag();
+  if (!allianceTag) {
+    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const aliasName = (searchParams.get("alias") || "").trim().toLowerCase();
+  if (!aliasName) {
+    return NextResponse.json({ error: "alias query param required." }, { status: 400 });
+  }
+
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("alliance_player_aliases")
+    .delete()
+    .eq("alliance_tag", allianceTag)
+    .eq("alias_name", aliasName);
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true, message: `Deleted alias "${aliasName}".` });
+}
