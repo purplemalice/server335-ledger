@@ -1,515 +1,1188 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { getDeskAllianceTag } from "@/lib/deskAuth";
+"use client";
+import { PlayerLink } from "@/components/PlayerProfileModal";
 
-function getSupabase() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  matchExtractedDuelRows,
+  type MatchedDuelRow as ParsedDraftRow,
+  type RawDuelRow,
+} from "@/lib/duelRosterMatcher";
+
+type DuelEntry = {
+  id?: number;
+  player_name: string;
+  points: number;
+  week_start_date: string;
+};
+
+type DailyDuelEntry = {
+  player_name: string;
+  day_index: number; // 0 = Mon ... 5 = Sat
+  points: number;
+  week_start_date: string;
+};
+
+type WeekSummary = {
+  week_start_date: string;
+  total_points: number;
+  member_count: number;
+  met_baseline_count: number;
+  under_baseline_count: number;
+};
+
+const DAYS = [
+  { index: 0, short: "Mon", label: "Monday" },
+  { index: 1, short: "Tue", label: "Tuesday" },
+  { index: 2, short: "Wed", label: "Wednesday" },
+  { index: 3, short: "Thu", label: "Thursday" },
+  { index: 4, short: "Fri", label: "Friday" },
+  { index: 5, short: "Sat", label: "Saturday" },
+];
+
+function getCurrentWeekMondayUtc() {
+  const now = new Date();
+  const day = now.getUTCDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diffToMonday)
   );
+  return monday.toISOString().slice(0, 10);
 }
 
-const BASELINE_WEEKLY_POINTS = 18_000_000;
-const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function getPreviousWeekIso(mondayIso: string): string {
-  const d = new Date(`${mondayIso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 7);
-  return d.toISOString().slice(0, 10);
+function formatWeekRangeLabel(mondayIso: string) {
+  try {
+    const start = new Date(`${mondayIso}T00:00:00Z`);
+    const end = new Date(start.getTime() + 6 * 24 * 60 * 60 * 1000);
+    const fmt = (d: Date) =>
+      d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    return `${fmt(start)} – ${fmt(end)}`;
+  } catch {
+    return mondayIso;
+  }
 }
 
-export async function GET(req: Request) {
-  const allianceTag = await getDeskAllianceTag();
-  if (!allianceTag) {
-    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+function parsePointsToken(raw: string): number {
+  const clean = raw.replace(/,/g, "").trim();
+  const match = clean.match(/^([0-9]+(?:\.[0-9]+)?)\s*([kKmMbB])?$/);
+  if (!match) return 0;
+  const base = Number(match[1]);
+  if (Number.isNaN(base)) return 0;
+  const suffix = (match[2] || "").toUpperCase();
+  if (suffix === "B") return Math.round(base * 1_000_000_000);
+  if (suffix === "M") return Math.round(base * 1_000_000);
+  if (suffix === "K") return Math.round(base * 1_000);
+  return Math.round(base);
+}
+
+function parseQuickPasteLines(rawText: string): RawDuelRow[] {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const rows: RawDuelRow[] = [];
+  for (const line of lines) {
+    const tokenMatch = line.match(/([0-9][0-9,\.]*\s*[kKmMbB]?)\s*$/);
+    if (!tokenMatch) continue;
+    const points = parsePointsToken(tokenMatch[1]);
+    if (points < 0) continue;
+
+    const namePart = line
+      .slice(0, tokenMatch.index)
+      .replace(/^[#\-•*\d.\s]+/, "")
+      .replace(/[,\t|]+/g, " ")
+      .trim();
+
+    if (namePart.length >= 1) {
+      rows.push({ player_name: namePart, points });
+    }
   }
+  return rows;
+}
 
-  const { searchParams } = new URL(req.url);
-  const weekStart = (searchParams.get("week") || "").trim();
+function formatPts(n: number) {
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return n.toLocaleString();
+}
 
-  const supabase = getSupabase();
-  let query = supabase
-    .from("alliance_duel_contributions")
-    .select("*")
-    .eq("alliance_tag", allianceTag)
-    .order("points", { ascending: false });
+export default function AllianceDuelPage() {
+  const currentMonday = useMemo(() => getCurrentWeekMondayUtc(), []);
+  const [weekStart, setWeekStart] = useState(currentMonday);
+  const [uploadMode, setUploadMode] = useState<"weekly" | "daily">("weekly");
+  const [selectedDay, setSelectedDay] = useState<number>(0); // 0 = Mon
+  const [saveMode, setSaveMode] = useState<"set" | "add">("set");
+  const [viewMode, setViewMode] = useState<"weekly" | "daily">("weekly");
 
-  let dailyQuery = supabase
-    .from("alliance_duel_daily_contributions")
-    .select("player_name, day_index, points, week_start_date")
-    .eq("alliance_tag", allianceTag);
+  const [knownRoster, setKnownRoster] = useState<string[]>([]);
+  const [aliasMap, setAliasMap] = useState<Record<string, string>>({});
+  const [availableWeeks, setAvailableWeeks] = useState<WeekSummary[]>([]);
+  const [draftRows, setDraftRows] = useState<ParsedDraftRow[]>([]);
+  const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
+  const [dailyRows, setDailyRows] = useState<DailyDuelEntry[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [flagging, setFlagging] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [quickPasteText, setQuickPasteText] = useState("");
+  const [showEntryForm, setShowEntryForm] = useState(false);
 
-  if (weekStart) {
-    query = query.eq("week_start_date", weekStart);
-    dailyQuery = dailyQuery.eq("week_start_date", weekStart);
-  } else {
-    query = query.order("week_start_date", { ascending: false }).limit(200);
-    dailyQuery = dailyQuery.order("week_start_date", { ascending: false }).limit(1200);
-  }
+  // Customizable daily or weekly baseline
+  const [baselineMode, setBaselineMode] = useState<"daily" | "weekly">("daily");
+  const [baselineMillions, setBaselineMillions] = useState<number>(3);
 
-  const [
-    { data, error },
-    { data: dailyData },
-    { data: memberRows },
-    { data: allDuelRows },
-    { data: aliasRows },
-    { data: statusRows },
-  ] = await Promise.all([
-    query,
-    dailyQuery,
-    supabase
-      .from("member_readings")
-      .select("player_name")
-      .ilike("alliance_id", `%${allianceTag}%`)
-      .limit(500),
-    supabase
-      .from("alliance_duel_contributions")
-      .select("week_start_date, player_name, points")
-      .eq("alliance_tag", allianceTag)
-      .limit(5000),
-    supabase
-      .from("alliance_player_aliases")
-      .select("alias_name, canonical_name")
-      .eq("alliance_tag", allianceTag),
-    supabase
-      .from("alliance_member_statuses")
-      .select("player_name, status, note")
-      .eq("alliance_tag", allianceTag),
-  ]);
+  const activeBaselinePts = useMemo(() => {
+    const clean = baselineMillions > 0 ? baselineMillions : 3;
+    return baselineMode === "daily"
+      ? Math.round(clean * 6 * 1_000_000)
+      : Math.round(clean * 1_000_000);
+  }, [baselineMode, baselineMillions]);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+  async function loadWeek(targetWeek: string) {
+    const res = await fetch(
+      `/api/desk/duel-points?week=${encodeURIComponent(targetWeek)}`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const contribs: DuelEntry[] = Array.isArray(data.contributions)
+        ? data.contributions
+        : [];
+      setSavedRows(contribs);
 
-  const rosterNames = Array.from(
-    new Set(
-      [...(memberRows || []), ...(allDuelRows || [])]
-        .map((r: any) => String(r.player_name || "").trim())
-        .filter((name) => name.length > 0 && !/^\d+$/.test(name))
-    )
-  ).sort((a, b) => a.localeCompare(b));
+      const dailies: DailyDuelEntry[] = Array.isArray(data.dailyContributions)
+        ? data.dailyContributions
+        : [];
+      setDailyRows(dailies);
 
-  const aliases: Record<string, string> = {};
-  for (const row of aliasRows || []) {
-    const aliasKey = String(row.alias_name || "").trim().toLowerCase();
-    const canonicalVal = String(row.canonical_name || "").trim();
-    if (aliasKey && canonicalVal) {
-      aliases[aliasKey] = canonicalVal;
+      if (Array.isArray(data.availableWeeks)) {
+        setAvailableWeeks(data.availableWeeks);
+      }
+
+      if (data.aliases && typeof data.aliases === "object") {
+        setAliasMap(data.aliases);
+      }
+
+      const rosterFromApi: string[] = Array.isArray(data.rosterNames)
+        ? data.rosterNames
+        : Array.isArray(data.roster)
+        ? data.roster
+        : [];
+
+      // Replace roster strictly with the logged-in alliance's members (no pure numeric IDs)
+      setKnownRoster(
+        Array.from(
+          new Set([
+            ...rosterFromApi,
+            ...contribs.map((c) => c.player_name).filter(Boolean),
+          ])
+        )
+          .map((name) => name.trim())
+          .filter((name) => name.length > 0 && !/^\d+$/.test(name))
+          .sort((a, b) => a.localeCompare(b))
+      );
     }
   }
 
-  const memberStatuses: Record<string, { status: string; note: string }> = {};
-  for (const row of statusRows || []) {
-    const key = String(row.player_name || "").trim().toLowerCase();
-    if (key) {
-      memberStatuses[key] = {
-        status: String(row.status || "active"),
-        note: String(row.note || ""),
-      };
+  useEffect(() => {
+    loadWeek(weekStart).catch(() => {});
+  }, [weekStart]);
+
+  const unreviewedCount = useMemo(
+    () => draftRows.filter((r) => r.match_status === "needs-review").length,
+    [draftRows]
+  );
+
+  // Detect duplicate player names in the current draft to prevent Postgres ON CONFLICT errors
+  const duplicateNames = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of draftRows) {
+      const key = r.player_name.trim().toLowerCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return new Set(
+      Array.from(counts.entries())
+        .filter(([, count]) => count > 1)
+        .map(([name]) => name)
+    );
+  }, [draftRows]);
+
+  function addParsedRowsToDraft(rawExtracted: RawDuelRow[], sourceLabel: string) {
+    // Apply saved alliance aliases before running fuzzy roster matching
+    const resolvedExtracted = rawExtracted.map((row) => {
+      const key = row.player_name.trim().toLowerCase();
+      const mapped = aliasMap[key];
+      return mapped ? { ...row, player_name: mapped } : row;
+    });
+
+    const existingPoints = new Set<number>([
+      ...draftRows.map((r) => Number(r.points) || 0),
+    ]);
+    const matched = matchExtractedDuelRows(
+      resolvedExtracted,
+      knownRoster,
+      existingPoints,
+      0.7 // stricter threshold so unrelated names go to review instead of auto-matching
+    );
+
+    setDraftRows((prev) => [...prev, ...matched]);
+    const needsReview = matched.filter(
+      (m) => m.match_status === "needs-review"
+    ).length;
+
+    setStatus(
+      needsReview > 0
+        ? `${sourceLabel}: auto-matched ${
+            matched.length - needsReview
+          } rows and flagged ${needsReview} unknown/unclear name(s) below.`
+        : `${sourceLabel}: parsed and auto-matched ${matched.length} rows.`
+    );
+  }
+
+  function handleApplyQuickPaste() {
+    const parsed = parseQuickPasteLines(quickPasteText);
+    if (parsed.length === 0) {
+      setStatus("No valid lines found. Format each line as: PlayerName 12,345,678");
+      return;
+    }
+    const modeLabel =
+      uploadMode === "daily" ? `${DAYS[selectedDay].label}` : "Weekly Total";
+    addParsedRowsToDraft(
+      parsed,
+      `Quick-pasted ${parsed.length} ${modeLabel} row(s)`
+    );
+    setQuickPasteText("");
+  }
+
+  async function handleSaveDraft() {
+    if (draftRows.length === 0) return;
+    setSaving(true);
+    setStatus(null);
+
+    // Deduplicate entries by lowercase player_name before sending to Postgres
+    const dedupMap = new Map<string, { player_name: string; points: number }>();
+    for (const row of draftRows) {
+      const cleanName = row.player_name.trim();
+      if (!cleanName) continue;
+      const key = cleanName.toLowerCase();
+      const pts = Number(row.points) || 0;
+      const existing = dedupMap.get(key);
+      if (existing) {
+        dedupMap.set(key, {
+          player_name: existing.player_name,
+          points: saveMode === "add" ? existing.points + pts : pts,
+        });
+      } else {
+        dedupMap.set(key, { player_name: cleanName, points: pts });
+      }
+    }
+
+    const payloadEntries = Array.from(dedupMap.values());
+
+    // Capture any confirmed rename mappings to persist for this alliance
+    const confirmedAliases = draftRows
+      .filter(
+        (r) =>
+          r.raw_extracted_name &&
+          r.player_name.trim() &&
+          r.raw_extracted_name.trim().toLowerCase() !==
+            r.player_name.trim().toLowerCase()
+      )
+      .map((r) => ({
+        alias_name: r.raw_extracted_name!.trim(),
+        canonical_name: r.player_name.trim(),
+      }));
+
+    try {
+      const res = await fetch("/api/desk/duel-points", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          week_start_date: weekStart,
+          mode: saveMode,
+          upload_mode: uploadMode,
+          day_index: uploadMode === "daily" ? selectedDay : undefined,
+          entries: payloadEntries,
+          aliases: confirmedAliases,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(`Error: ${data.error || "Save failed"}`);
+      } else {
+        setDraftRows([]);
+        setStatus(data.message);
+        await loadWeek(weekStart);
+      }
+    } catch {
+      setStatus("Network error saving duel points.");
+    } finally {
+      setSaving(false);
     }
   }
 
-  // Build weekly summaries, previous-week lookup, and multi-week streaks
-  const weekMap = new Map<
-    string,
-    {
-      week_start_date: string;
-      total_points: number;
-      member_count: number;
-      met_baseline_count: number;
-      under_baseline_count: number;
+  async function handleFlagUnderBaseline() {
+    setFlagging(true);
+    setStatus(null);
+    try {
+      const res = await fetch("/api/desk/followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "scan-duel-18m",
+          week_start_date: weekStart,
+          threshold_mode: baselineMode,
+          threshold_millions: baselineMillions,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setStatus(`✅ ${data.message}`);
+      } else {
+        setStatus(`❌ ${data.error}`);
+      }
+    } catch {
+      setStatus("❌ Network error sending under-target members to Follow-up Queue.");
+    } finally {
+      setFlagging(false);
     }
-  >();
+  }
 
-  const playerWeeksMap = new Map<string, Map<string, number>>();
+  const weekStats = useMemo(() => {
+    const total = savedRows.reduce((sum, r) => sum + Number(r.points || 0), 0);
+    const metCount = savedRows.filter(
+      (r) => Number(r.points || 0) >= activeBaselinePts
+    ).length;
+    const underCount = savedRows.filter(
+      (r) => Number(r.points || 0) < activeBaselinePts
+    ).length;
+    const topPlayer = savedRows[0] || null;
+    return { total, metCount, underCount, topPlayer };
+  }, [savedRows, activeBaselinePts]);
 
-  for (const row of allDuelRows || []) {
-    const wk = String(row.week_start_date || "").trim();
-    const pName = String(row.player_name || "").trim().toLowerCase();
-    if (!wk || !pName) continue;
-    const pts = Number(row.points) || 0;
+  // Matrix rows for Daily Breakdown view
+  const dailyMatrix = useMemo(() => {
+    const map = new Map<
+      string,
+      { player_name: string; days: number[]; total: number }
+    >();
+    for (const r of savedRows) {
+      map.set(r.player_name.toLowerCase(), {
+        player_name: r.player_name,
+        days: [0, 0, 0, 0, 0, 0],
+        total: Number(r.points) || 0,
+      });
+    }
+    for (const d of dailyRows) {
+      const key = d.player_name.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          player_name: d.player_name,
+          days: [0, 0, 0, 0, 0, 0],
+          total: 0,
+        });
+      }
+      const entry = map.get(key)!;
+      if (d.day_index >= 0 && d.day_index <= 5) {
+        entry.days[d.day_index] = Number(d.points) || 0;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [savedRows, dailyRows]);
 
-    const existing = weekMap.get(wk) || {
-      week_start_date: wk,
+  const weekOptions = useMemo(() => {
+    const map = new Map<string, WeekSummary>();
+    map.set(currentMonday, {
+      week_start_date: currentMonday,
       total_points: 0,
       member_count: 0,
       met_baseline_count: 0,
       under_baseline_count: 0,
-    };
-    existing.total_points += pts;
-    existing.member_count += 1;
-    if (pts >= BASELINE_WEEKLY_POINTS) {
-      existing.met_baseline_count += 1;
-    } else {
-      existing.under_baseline_count += 1;
+    });
+    for (const w of availableWeeks) {
+      map.set(w.week_start_date, w);
     }
-    weekMap.set(wk, existing);
+    return Array.from(map.values()).sort((a, b) =>
+      b.week_start_date.localeCompare(a.week_start_date)
+    );
+  }, [availableWeeks, currentMonday]);
 
-    if (!playerWeeksMap.has(pName)) {
-      playerWeeksMap.set(pName, new Map());
-    }
-    playerWeeksMap.get(pName)!.set(wk, pts);
+  function handleExportCsv() {
+    if (dailyMatrix.length === 0 && savedRows.length === 0) return;
+
+    const header = [
+      "Rank",
+      "Member",
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Total",
+    ];
+
+    const rows = dailyMatrix.map((row, idx) => {
+      const safeName = `"${row.player_name.replace(/"/g, '""')}"`;
+      return [idx + 1, safeName, ...row.days, row.total].join(",");
+    });
+
+    const csvContent = [header.join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `duel-breakdown-${weekStart}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
-  const availableWeeks = Array.from(weekMap.values()).sort((a, b) =>
-    b.week_start_date.localeCompare(a.week_start_date)
+  return (
+    <div className="space-y-6 text-xs text-white">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-serif font-bold">
+            Weekly Alliance Duel Tracker
+          </h1>
+          <p className="text-[#e4c7dc] mt-1">
+            Current baseline goal:{" "}
+            <strong className="text-white">
+              {formatPts(activeBaselinePts)} / week
+            </strong>{" "}
+            ({formatPts(Math.round(activeBaselinePts / 6))} / day). Click any
+            week below to inspect standings.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowEntryForm((prev) => !prev)}
+          className="px-3.5 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold text-xs hover:bg-[#f9a8d4] shrink-0"
+        >
+          {showEntryForm ? "Hide Points Uploader ▲" : "+ Log / Paste Duel Points"}
+        </button>
+      </div>
+
+      {/* Clickable Weekly Calendar / History Strip */}
+      <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold uppercase text-[#f9a8d4]">
+            Duel Weeks Calendar ({weekOptions.length})
+          </span>
+          <label className="flex items-center gap-2 text-[11px] text-[#e4c7dc]">
+            <span>Jump to Monday:</span>
+            <input
+              type="date"
+              value={weekStart}
+              onChange={(e) => setWeekStart(e.target.value)}
+              className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-2.5 py-1 text-white"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
+          {weekOptions.map((wk) => {
+            const isSelected = wk.week_start_date === weekStart;
+            const isCurrent = wk.week_start_date === currentMonday;
+            return (
+              <button
+                key={wk.week_start_date}
+                type="button"
+                onClick={() => setWeekStart(wk.week_start_date)}
+                className={`p-3 rounded-xl border text-left transition ${
+                  isSelected
+                    ? "bg-[#f472b6] text-[#180713] border-[#f472b6] shadow-md"
+                    : "bg-[#220d1c] text-white border-[#5c274e] hover:border-[#f472b6]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 font-bold text-xs">
+                  <span>{formatWeekRangeLabel(wk.week_start_date)}</span>
+                  {isCurrent && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9px] uppercase ${
+                        isSelected
+                          ? "bg-[#180713] text-[#f9a8d4]"
+                          : "bg-[#471d3c] text-[#f9a8d4]"
+                      }`}
+                    >
+                      Current
+                    </span>
+                  )}
+                </div>
+                <div
+                  className={`text-[11px] mt-1 font-semibold ${
+                    isSelected ? "text-[#180713]" : "text-emerald-300"
+                  }`}
+                >
+                  {wk.member_count > 0
+                    ? `${formatPts(wk.total_points)} pts · ${wk.member_count} players`
+                    : "No scores logged yet"}
+                </div>
+                {wk.member_count > 0 && (
+                  <div
+                    className={`text-[10px] mt-0.5 ${
+                      isSelected ? "text-[#180713]/80" : "text-[#e4c7dc]"
+                    }`}
+                  >
+                    ✓ {wk.met_baseline_count} met 18M · ⚠{" "}
+                    {wk.under_baseline_count} under
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Collapsible Quick Paste / Points Entry Drawer */}
+      {showEntryForm && (
+        <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="space-y-1">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                Target Week (Monday UTC)
+              </span>
+              <input
+                type="date"
+                value={weekStart}
+                onChange={(e) => setWeekStart(e.target.value)}
+                className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-3 py-1.5 text-white"
+              />
+            </label>
+
+            {/* Upload Mode Switcher: Weekly vs Day-by-Day */}
+            <div className="space-y-1">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                Upload Mode
+              </span>
+              <div className="flex rounded-lg overflow-hidden border border-[#6b305b] bg-[#220d1c]">
+                <button
+                  type="button"
+                  onClick={() => setUploadMode("weekly")}
+                  className={`px-3 py-1.5 text-xs font-bold transition ${
+                    uploadMode === "weekly"
+                      ? "bg-[#f472b6] text-[#180713]"
+                      : "text-[#e4c7dc] hover:bg-[#33142b]"
+                  }`}
+                >
+                  Weekly Total
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUploadMode("daily")}
+                  className={`px-3 py-1.5 text-xs font-bold transition ${
+                    uploadMode === "daily"
+                      ? "bg-[#f472b6] text-[#180713]"
+                      : "text-[#e4c7dc] hover:bg-[#33142b]"
+                  }`}
+                >
+                  Day-by-Day
+                </button>
+              </div>
+            </div>
+
+            <label className="space-y-1">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                On Save Mode
+              </span>
+              <select
+                value={saveMode}
+                onChange={(e) => setSaveMode(e.target.value as "set" | "add")}
+                className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-3 py-1.5 text-white"
+              >
+                <option value="set">
+                  {uploadMode === "daily"
+                    ? `Set / Overwrite ${DAYS[selectedDay].label}`
+                    : "Set / Overwrite Week Total"}
+                </option>
+                <option value="add">
+                  {uploadMode === "daily"
+                    ? `Add Points to ${DAYS[selectedDay].label}`
+                    : "Add Points to Existing Week Total"}
+                </option>
+              </select>
+            </label>
+          </div>
+
+          {/* Day Selector Pills (only visible in Day-by-Day mode) */}
+          {uploadMode === "daily" && (
+            <div className="space-y-1.5">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                Select Day to Upload
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {DAYS.map((d) => {
+                  const isActive = selectedDay === d.index;
+                  return (
+                    <button
+                      key={d.index}
+                      type="button"
+                      onClick={() => setSelectedDay(d.index)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
+                        isActive
+                          ? "bg-[#10b981] text-[#062419] border-[#10b981]"
+                          : "bg-[#220d1c] text-[#e4c7dc] border-[#6b305b] hover:border-[#f472b6]"
+                      }`}
+                    >
+                      {d.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="p-3 rounded-lg bg-[#220d1c] border border-[#6b305b] space-y-2">
+            <label className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+              Quick Paste{" "}
+              {uploadMode === "daily"
+                ? `${DAYS[selectedDay].label} Points`
+                : "Weekly Duel Points"}{" "}
+              (One Player &amp; Points Per Line)
+            </label>
+            <div className="text-[11px] text-[#e4c7dc]">
+              Supports commas, decimals, or suffixes like{" "}
+              <code className="text-[#f9a8d4]">M</code> /{" "}
+              <code className="text-[#f9a8d4]">K</code> (e.g.{" "}
+              <code className="text-[#f9a8d4]">Msdubs 62,829,784</code>):
+            </div>
+            <textarea
+              rows={6}
+              value={quickPasteText}
+              onChange={(e) => setQuickPasteText(e.target.value)}
+              placeholder={"Msdubs 62,829,784\nKsenie 49,449,763"}
+              className="w-full rounded-lg border border-[#6b305b] bg-[#190814] p-2.5 font-mono text-xs text-white placeholder-[#9d6e8f]"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleApplyQuickPaste}
+                className="px-3 py-1.5 rounded-lg bg-[#10b981] text-[#062419] font-bold hover:bg-[#34d399]"
+              >
+                Parse &amp; Match Lines
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickPasteText("")}
+                className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#e4c7dc]"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {draftRows.length > 0 && (
+            <div className="space-y-3 pt-3 border-t border-[#5c274e]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold uppercase text-[#f9a8d4]">
+                  Review Entries ({draftRows.length})
+                  {unreviewedCount > 0 ? ` · ${unreviewedCount} need name check` : ""}
+                  {duplicateNames.size > 0
+                    ? ` · ${duplicateNames.size} duplicate(s) will merge on save`
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraftRows((prev) => [
+                      ...prev,
+                      {
+                        player_name: "",
+                        points: 0,
+                        match_status: "confirmed",
+                        candidates: [],
+                      },
+                    ])
+                  }
+                  className="px-2.5 py-1 rounded bg-[#471d3c] hover:bg-[#5c274e] font-semibold"
+                >
+                  + Add Row
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-80 overflow-y-auto">
+                {draftRows.map((row, idx) => {
+                  const isUnknown = row.match_status === "needs-review";
+                  const isDuplicate = duplicateNames.has(
+                    row.player_name.trim().toLowerCase()
+                  );
+                  const topCandidates =
+                    row.candidates && row.candidates.length > 0
+                      ? row.candidates
+                      : [];
+                  const remainingRoster = knownRoster.filter(
+                    (name) => !topCandidates.includes(name)
+                  );
+
+                  return (
+                    <div
+                      key={idx}
+                      className={`p-2 rounded-lg border space-y-1.5 ${
+                        isDuplicate
+                          ? "bg-rose-950/30 border-rose-400/70"
+                          : isUnknown
+                          ? "bg-[#2b1024] border-amber-400/70"
+                          : "bg-[#220d1c] border-[#6b305b]"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Player name"
+                          value={row.player_name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraftRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? {
+                                      ...r,
+                                      player_name: val,
+                                      match_status: "confirmed",
+                                    }
+                                  : r
+                              )
+                            );
+                          }}
+                          className="flex-1 min-w-[140px] rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white"
+                        />
+
+                        {/* Always-available full roster dropdown */}
+                        {knownRoster.length > 0 && (
+                          <select
+                            value={
+                              knownRoster.includes(row.player_name)
+                                ? row.player_name
+                                : ""
+                            }
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              setDraftRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? {
+                                        ...r,
+                                        player_name: e.target.value,
+                                        match_status: "confirmed",
+                                      }
+                                    : r
+                                )
+                              );
+                            }}
+                            className="max-w-[180px] rounded-lg border border-[#6b305b] bg-[#190814] px-2 py-1.5 text-[11px] text-white"
+                          >
+                            <option value="">Change / pick member...</option>
+                            {topCandidates.length > 0 && (
+                              <optgroup label="Closest matches">
+                                {topCandidates.map((name) => (
+                                  <option key={`cand-${name}`} value={name}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            <optgroup label="All alliance members">
+                              {remainingRoster.map((name) => (
+                                <option key={name} value={name}>
+                                  {name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          </select>
+                        )}
+
+                        <input
+                          type="number"
+                          placeholder="Points"
+                          value={row.points}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 0;
+                            setDraftRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, points: val } : r
+                              )
+                            );
+                          }}
+                          className="w-32 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white text-right"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftRows((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="px-2 py-1.5 rounded bg-[#190814] border border-[#6b305b] text-rose-300"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      {isDuplicate && (
+                        <div className="text-[10px] text-rose-300">
+                          Duplicate name in draft — will be deduplicated automatically before saving.
+                        </div>
+                      )}
+
+                      {isUnknown ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
+                          <span>
+                            Unmatched name:{" "}
+                            <strong>
+                              &ldquo;{row.raw_extracted_name || row.player_name}&rdquo;
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? { ...r, match_status: "confirmed" }
+                                    : r
+                                )
+                              )
+                            }
+                            className="px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-semibold"
+                          >
+                            Keep as New Name
+                          </button>
+                        </div>
+                      ) : (
+                        row.raw_extracted_name &&
+                        row.raw_extracted_name !== row.player_name && (
+                          <div className="text-[10px] text-[#c79bbd]">
+                            Matched &ldquo;{row.raw_extracted_name}&rdquo; to{" "}
+                            <strong className="text-white">
+                              {row.player_name}
+                            </strong>{" "}
+                            (will remember this alias on save)
+                          </div>
+                        )
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveDraft}
+                  className="px-4 py-2 rounded-lg bg-[#f472b6] text-[#180713] font-bold hover:bg-[#f9a8d4] disabled:opacity-50"
+                >
+                  {saving
+                    ? "Saving..."
+                    : `Save ${draftRows.length} ${
+                        uploadMode === "daily" ? `${DAYS[selectedDay].short} ` : ""
+                      }Contributions`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftRows([])}
+                  className="px-3 py-2 rounded-lg bg-[#220d1c] border border-[#6b305b] text-[#e4c7dc]"
+                >
+                  Clear Draft
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {status && (
+        <div className="p-2.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#f9a8d4]">
+          {status}
+        </div>
+      )}
+
+      {/* Customizable Baseline Control Bar */}
+      <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold uppercase text-[#f9a8d4]">
+            Custom Duel Minimum:
+          </span>
+          <input
+            type="number"
+            min={0.5}
+            step={0.5}
+            value={baselineMillions}
+            onChange={(e) => setBaselineMillions(Number(e.target.value) || 0)}
+            className="w-16 rounded-lg bg-[#220d1c] border border-[#6b305b] px-2 py-1 text-center font-bold text-white"
+          />
+          <span className="font-bold text-[#f9a8d4]">M</span>
+          <select
+            value={baselineMode}
+            onChange={(e) => {
+              const next = e.target.value as "daily" | "weekly";
+              setBaselineMode(next);
+              setBaselineMillions(next === "daily" ? 3 : 18);
+            }}
+            className="rounded-lg bg-[#220d1c] border border-[#6b305b] px-2.5 py-1 text-white"
+          >
+            <option value="daily">Per Day (×6 days)</option>
+            <option value="weekly">Per Week Total</option>
+          </select>
+          <span className="text-[#e4c7dc]">
+            = <strong className="text-white">{formatPts(activeBaselinePts)}</strong>{" "}
+            weekly target
+          </span>
+        </div>
+
+        {weekStats.underCount > 0 && (
+          <button
+            type="button"
+            disabled={flagging}
+            onClick={handleFlagUnderBaseline}
+            className="px-3 py-1.5 rounded-lg bg-amber-400 text-[#180713] font-bold text-[11px] hover:bg-amber-300 disabled:opacity-50"
+          >
+            {flagging
+              ? "Sending to Follow-Ups..."
+              : `Send ${weekStats.underCount} Under-${formatPts(
+                  activeBaselinePts
+                )} to Follow-Ups`}
+          </button>
+        )}
+      </div>
+
+      {/* Selected Week Overall Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Alliance Weekly Total
+          </div>
+          <div className="text-lg font-bold text-emerald-300 mt-1">
+            {formatPts(weekStats.total)}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Met {formatPts(activeBaselinePts)}+ Target
+          </div>
+          <div className="text-lg font-bold text-emerald-300 mt-1">
+            {weekStats.metCount} member{weekStats.metCount === 1 ? "" : "s"}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Under {formatPts(activeBaselinePts)} Target
+          </div>
+          <div className="text-lg font-bold text-amber-300 mt-1">
+            {weekStats.underCount} member{weekStats.underCount === 1 ? "" : "s"}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
+          <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
+            Weekly MVP
+          </div>
+          <div className="text-sm font-bold text-white mt-1 truncate">
+            {weekStats.topPlayer
+              ? `${weekStats.topPlayer.player_name} (${formatPts(
+                  Number(weekStats.topPlayer.points)
+                )})`
+              : "—"}
+          </div>
+        </div>
+      </div>
+
+      {/* Leaderboard Table for Selected Week */}
+      <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-bold uppercase text-[#f9a8d4]">
+            Week of {formatWeekRangeLabel(weekStart)} ({weekStart}) ·{" "}
+            {savedRows.length} members
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="px-2.5 py-1 rounded-lg bg-[#10b981] text-[#062419] font-bold text-[11px] hover:bg-[#34d399]"
+            >
+              ⬇ Export CSV (Excel)
+            </button>
+
+            <div className="flex rounded-lg overflow-hidden border border-[#6b305b] bg-[#220d1c]">
+              <button
+                type="button"
+                onClick={() => setViewMode("weekly")}
+                className={`px-2.5 py-1 text-[11px] font-bold transition ${
+                  viewMode === "weekly"
+                    ? "bg-[#f472b6] text-[#180713]"
+                    : "text-[#e4c7dc] hover:bg-[#33142b]"
+                }`}
+              >
+                Weekly Standings
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("daily")}
+                className={`px-2.5 py-1 text-[11px] font-bold transition ${
+                  viewMode === "daily"
+                    ? "bg-[#f472b6] text-[#180713]"
+                    : "text-[#e4c7dc] hover:bg-[#33142b]"
+                }`}
+              >
+                Daily Breakdown
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto -mx-2 px-2">
+          {viewMode === "weekly" ? (
+            <table className="w-full min-w-[540px] border-collapse text-left border border-[#5c274e]">
+              <thead>
+                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px] bg-[#220d1c]">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    #
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    Member
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
+                    Weekly Points
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
+                    Daily Avg (6d)
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
+                    Target Status
+                  </th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                    Share
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#471d3c]">
+                {savedRows.map((row, idx) => {
+                  const pts = Number(row.points || 0);
+                  const dailyAvg = Math.round(pts / 6);
+                  const metTarget = pts >= activeBaselinePts;
+                  const share =
+                    weekStats.total > 0
+                      ? ((pts / weekStats.total) * 100).toFixed(1)
+                      : "0.0";
+                  return (
+                    <tr
+                      key={`${row.player_name}-${idx}`}
+                      className={!metTarget ? "bg-amber-500/5" : idx % 2 === 0 ? "bg-[#2b1024]/40" : ""}
+                    >
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap">
+                        <PlayerLink playerName={row.player_name} />
+                      </td>
+                      <td
+                        className={`py-2 px-2.5 border-r border-[#471d3c] text-right font-bold whitespace-nowrap tabular-nums ${
+                          metTarget ? "text-emerald-300" : "text-amber-300"
+                        }`}
+                      >
+                        {formatPts(pts)}
+                      </td>
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] text-right text-[#e4c7dc] whitespace-nowrap tabular-nums">
+                        {formatPts(dailyAvg)}/d
+                      </td>
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
+                        {metTarget ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
+                            ✓ Met
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300">
+                            −{formatPts(activeBaselinePts - pts)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-2.5 text-right text-[#e4c7dc] whitespace-nowrap tabular-nums">
+                        {share}%
+                      </td>
+                    </tr>
+                  );
+                })}
+                {savedRows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-4 text-center text-[#e4c7dc]">
+                      No Alliance Duel points logged for {weekStart} yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full min-w-[680px] border-collapse text-left border border-[#5c274e]">
+              <thead>
+                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px] bg-[#220d1c]">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    #
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    Member
+                  </th>
+                  {DAYS.map((d) => (
+                    <th
+                      key={d.index}
+                      className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap"
+                    >
+                      {d.short}
+                    </th>
+                  ))}
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                    Total
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#471d3c]">
+                {dailyMatrix.map((row, idx) => (
+                  <tr
+                    key={row.player_name}
+                    className={idx % 2 === 0 ? "bg-[#2b1024]/40" : ""}
+                  >
+                    <td className="py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap">
+                      <PlayerLink playerName={row.player_name} />
+                    </td>
+                    {row.days.map((pts, i) => (
+                      <td
+                        key={i}
+                        className={`py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap tabular-nums ${
+                          pts > 0 ? "text-emerald-300" : "text-[#9d6e8f]"
+                        }`}
+                      >
+                        {pts > 0 ? formatPts(pts) : "—"}
+                      </td>
+                    ))}
+                    <td className="py-2 px-2.5 text-right font-bold text-white whitespace-nowrap tabular-nums">
+                      {formatPts(row.total)}
+                    </td>
+                  </tr>
+                ))}
+                {dailyMatrix.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="py-4 text-center text-[#e4c7dc]">
+                      No daily or weekly points logged for {weekStart} yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </div>
   );
-
-  // Previous week totals for trend arrows
-  const prevWeekIso = weekStart ? getPreviousWeekIso(weekStart) : "";
-  const prevWeekTotals: Record<string, number> = {};
-  if (prevWeekIso) {
-    for (const [pName, wkMap] of playerWeeksMap.entries()) {
-      if (wkMap.has(prevWeekIso)) {
-        prevWeekTotals[pName] = wkMap.get(prevWeekIso)!;
-      }
-    }
-  }
-
-  // Compute consecutive weeks >= baseline ending at selected week
-  const orderedWeeksDesc = availableWeeks.map((w) => w.week_start_date);
-  const streaks: Record<string, number> = {};
-  for (const [pName, wkMap] of playerWeeksMap.entries()) {
-    let streak = 0;
-    for (const wk of orderedWeeksDesc) {
-      if (weekStart && wk > weekStart) continue;
-      const pts = wkMap.get(wk) || 0;
-      if (pts >= BASELINE_WEEKLY_POINTS) {
-        streak += 1;
-      } else {
-        break;
-      }
-    }
-    if (streak > 0) streaks[pName] = streak;
-  }
-
-  return NextResponse.json({
-    contributions: data || [],
-    dailyContributions: dailyData || [],
-    rosterNames,
-    aliases,
-    memberStatuses,
-    prevWeekTotals,
-    streaks,
-    availableWeeks,
-  });
-}
-
-export async function POST(req: Request) {
-  const allianceTag = await getDeskAllianceTag();
-  if (!allianceTag) {
-    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
-  }
-
-  const body = await req.json();
-  const weekStartDate = String(body.week_start_date || "").trim();
-  const mode = body.mode === "add" ? "add" : "set";
-  const uploadMode = body.upload_mode === "daily" ? "daily" : "weekly";
-  const dayIndex = uploadMode === "daily" ? Number(body.day_index) : -1;
-  const entries = Array.isArray(body.entries) ? body.entries : [];
-
-  if (!weekStartDate) {
-    return NextResponse.json({ error: "Week start date is required." }, { status: 400 });
-  }
-
-  if (uploadMode === "daily" && (Number.isNaN(dayIndex) || dayIndex < 0 || dayIndex > 5)) {
-    return NextResponse.json(
-      { error: "Valid day_index (0 = Mon through 5 = Sat) is required for daily uploads." },
-      { status: 400 }
-    );
-  }
-
-  const rawCleaned = entries
-    .map((item: any) => ({
-      player_name: String(item.player_name || "").trim(),
-      player_uid: String(item.player_uid || "").trim(),
-      points: Math.max(0, Math.round(Number(item.points) || 0)),
-      source_note: String(item.source_note || "screenshot").trim(),
-    }))
-    .filter((item: any) => item.player_name.length > 0);
-
-  if (rawCleaned.length === 0) {
-    return NextResponse.json(
-      { error: "Provide at least one player name and point total." },
-      { status: 400 }
-    );
-  }
-
-  const dedupMap = new Map<string, (typeof rawCleaned)[number]>();
-  for (const item of rawCleaned) {
-    const key = item.player_name.toLowerCase();
-    const existing = dedupMap.get(key);
-    if (existing) {
-      dedupMap.set(key, {
-        ...existing,
-        points: mode === "add" ? existing.points + item.points : item.points,
-        source_note: item.source_note || existing.source_note,
-      });
-    } else {
-      dedupMap.set(key, item);
-    }
-  }
-  const cleaned = Array.from(dedupMap.values());
-
-  const supabase = getSupabase();
-  const nowIso = new Date().toISOString();
-
-  // Save confirmed player aliases scoped to this alliance
-  const newAliases = Array.isArray(body.aliases) ? body.aliases : [];
-  if (newAliases.length > 0) {
-    const aliasDedup = new Map<
-      string,
-      { alliance_tag: string; alias_name: string; canonical_name: string; updated_at: string }
-    >();
-    for (const a of newAliases) {
-      const aliasName = String(a?.alias_name || "").trim().toLowerCase();
-      const canonicalName = String(a?.canonical_name || "").trim();
-      if (aliasName && canonicalName && aliasName !== canonicalName.toLowerCase()) {
-        aliasDedup.set(aliasName, {
-          alliance_tag: allianceTag,
-          alias_name: aliasName,
-          canonical_name: canonicalName,
-          updated_at: nowIso,
-        });
-      }
-    }
-    const aliasRowsToSave = Array.from(aliasDedup.values());
-    if (aliasRowsToSave.length > 0) {
-      await supabase
-        .from("alliance_player_aliases")
-        .upsert(aliasRowsToSave, { onConflict: "alliance_tag,alias_name" });
-    }
-  }
-
-  if (uploadMode === "daily") {
-    let dailyRows = cleaned.map((item) => ({
-      alliance_tag: allianceTag,
-      week_start_date: weekStartDate,
-      day_index: dayIndex,
-      player_uid: item.player_uid,
-      player_name: item.player_name,
-      points: item.points,
-      source_note: item.source_note,
-      updated_at: nowIso,
-    }));
-
-    if (mode === "add") {
-      const names = cleaned.map((c) => c.player_name);
-      const { data: existingDaily } = await supabase
-        .from("alliance_duel_daily_contributions")
-        .select("player_name, points")
-        .eq("alliance_tag", allianceTag)
-        .eq("week_start_date", weekStartDate)
-        .eq("day_index", dayIndex)
-        .in("player_name", names);
-
-      const existingMap = new Map<string, number>();
-      for (const row of existingDaily || []) {
-        existingMap.set(String(row.player_name), Number(row.points) || 0);
-      }
-
-      dailyRows = dailyRows.map((row) => ({
-        ...row,
-        points: (existingMap.get(row.player_name) || 0) + row.points,
-      }));
-    }
-
-    const { error: dailyErr } = await supabase
-      .from("alliance_duel_daily_contributions")
-      .upsert(dailyRows, {
-        onConflict: "alliance_tag,week_start_date,day_index,player_name",
-      });
-
-    if (dailyErr) {
-      return NextResponse.json({ error: dailyErr.message }, { status: 500 });
-    }
-
-    const affectedNames = cleaned.map((c) => c.player_name);
-    const { data: allDaysForPlayers, error: fetchDaysErr } = await supabase
-      .from("alliance_duel_daily_contributions")
-      .select("player_name, player_uid, points")
-      .eq("alliance_tag", allianceTag)
-      .eq("week_start_date", weekStartDate)
-      .in("player_name", affectedNames);
-
-    if (fetchDaysErr) {
-      return NextResponse.json({ error: fetchDaysErr.message }, { status: 500 });
-    }
-
-    const weeklySumMap = new Map<string, { player_name: string; player_uid: string; points: number }>();
-    for (const row of allDaysForPlayers || []) {
-      const key = String(row.player_name).toLowerCase();
-      const existing = weeklySumMap.get(key);
-      if (existing) {
-        existing.points += Number(row.points) || 0;
-      } else {
-        weeklySumMap.set(key, {
-          player_name: String(row.player_name),
-          player_uid: String(row.player_uid || ""),
-          points: Number(row.points) || 0,
-        });
-      }
-    }
-
-    const weeklyRollupRows = Array.from(weeklySumMap.values()).map((item) => ({
-      alliance_tag: allianceTag,
-      week_start_date: weekStartDate,
-      player_uid: item.player_uid,
-      player_name: item.player_name,
-      points: item.points,
-      source_note: "daily-rollup",
-      updated_at: nowIso,
-    }));
-
-    if (weeklyRollupRows.length > 0) {
-      const { error: rollupErr } = await supabase
-        .from("alliance_duel_contributions")
-        .upsert(weeklyRollupRows, {
-          onConflict: "alliance_tag,week_start_date,player_name",
-        });
-
-      if (rollupErr) {
-        return NextResponse.json({ error: rollupErr.message }, { status: 500 });
-      }
-    }
-
-    return NextResponse.json({
-      ok: true,
-      savedCount: dailyRows.length,
-      message: `Saved ${dailyRows.length} ${DAY_LABELS[dayIndex]} entries and updated weekly totals for ${weekStartDate}.`,
-    });
-  }
-
-  let finalRows = cleaned.map((item) => ({
-    alliance_tag: allianceTag,
-    week_start_date: weekStartDate,
-    player_uid: item.player_uid,
-    player_name: item.player_name,
-    points: item.points,
-    source_note: item.source_note,
-    updated_at: nowIso,
-  }));
-
-  if (mode === "add") {
-    const names = cleaned.map((c) => c.player_name);
-    const { data: existingRows } = await supabase
-      .from("alliance_duel_contributions")
-      .select("player_name, points")
-      .eq("alliance_tag", allianceTag)
-      .eq("week_start_date", weekStartDate)
-      .in("player_name", names);
-
-    const existingMap = new Map<string, number>();
-    for (const row of existingRows || []) {
-      existingMap.set(String(row.player_name), Number(row.points) || 0);
-    }
-
-    finalRows = finalRows.map((row) => ({
-      ...row,
-      points: (existingMap.get(row.player_name) || 0) + row.points,
-    }));
-  }
-
-  const { error } = await supabase
-    .from("alliance_duel_contributions")
-    .upsert(finalRows, { onConflict: "alliance_tag,week_start_date,player_name" });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({
-    ok: true,
-    savedCount: finalRows.length,
-    message: `Saved ${finalRows.length} Alliance Duel entries for ${weekStartDate}.`,
-  });
-}
-
-// PATCH: Save member status/note OR post weekly Discord recap
-export async function PATCH(req: Request) {
-  const allianceTag = await getDeskAllianceTag();
-  if (!allianceTag) {
-    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
-  }
-
-  const body = await req.json();
-  const action = String(body.action || "");
-
-  if (action === "update-status") {
-    const playerName = String(body.player_name || "").trim();
-    const status = String(body.status || "active").trim();
-    const note = String(body.note || "").trim();
-    if (!playerName) {
-      return NextResponse.json({ error: "player_name is required." }, { status: 400 });
-    }
-    const supabase = getSupabase();
-    const { error } = await supabase.from("alliance_member_statuses").upsert(
-      {
-        alliance_tag: allianceTag,
-        player_name: playerName,
-        status,
-        note,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "alliance_tag,player_name" }
-    );
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ ok: true, message: `Updated status for ${playerName}.` });
-  }
-
-  if (action === "discord-recap") {
-    const webhookUrl = process.env.DISCORD_DUEL_WEBHOOK_URL;
-    if (!webhookUrl) {
-      return NextResponse.json(
-        { error: "DISCORD_DUEL_WEBHOOK_URL is not configured in Vercel." },
-        { status: 400 }
-      );
-    }
-
-    const summaryText = String(body.content || "").trim();
-    if (!summaryText) {
-      return NextResponse.json({ error: "Recap content is empty." }, { status: 400 });
-    }
-
-    const hookRes = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: summaryText }),
-    });
-
-    if (!hookRes.ok) {
-      return NextResponse.json(
-        { error: "Discord webhook rejected the recap message." },
-        { status: 502 }
-      );
-    }
-
-    return NextResponse.json({ ok: true, message: "Posted weekly duel recap to Discord." });
-  }
-
-  return NextResponse.json({ error: "Unknown PATCH action." }, { status: 400 });
-}
-
-// DELETE: Remove a saved alias mapping
-export async function DELETE(req: Request) {
-  const allianceTag = await getDeskAllianceTag();
-  if (!allianceTag) {
-    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
-  }
-
-  const { searchParams } = new URL(req.url);
-  const aliasName = (searchParams.get("alias") || "").trim().toLowerCase();
-  if (!aliasName) {
-    return NextResponse.json({ error: "alias query param required." }, { status: 400 });
-  }
-
-  const supabase = getSupabase();
-  const { error } = await supabase
-    .from("alliance_player_aliases")
-    .delete()
-    .eq("alliance_tag", allianceTag)
-    .eq("alias_name", aliasName);
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, message: `Deleted alias "${aliasName}".` });
 }
