@@ -411,6 +411,39 @@ export default function AllianceDuelPage() {
     );
   }, [availableWeeks, currentMonday]);
 
+  function handleExportCsv() {
+    if (dailyMatrix.length === 0 && savedRows.length === 0) return;
+
+    const header = [
+      "Rank",
+      "Member",
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Total",
+    ];
+
+    const rows = dailyMatrix.map((row, idx) => {
+      const safeName = `"${row.player_name.replace(/"/g, '""')}"`;
+      return [idx + 1, safeName, ...row.days, row.total].join(",");
+    });
+
+    const csvContent = [header.join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `duel-breakdown-${weekStart}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-6 text-xs text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -971,43 +1004,65 @@ export default function AllianceDuelPage() {
             {savedRows.length} members
           </div>
 
-          <div className="flex rounded-lg overflow-hidden border border-[#6b305b] bg-[#220d1c]">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setViewMode("weekly")}
-              className={`px-2.5 py-1 text-[11px] font-bold transition ${
-                viewMode === "weekly"
-                  ? "bg-[#f472b6] text-[#180713]"
-                  : "text-[#e4c7dc] hover:bg-[#33142b]"
-              }`}
+              onClick={handleExportCsv}
+              className="px-2.5 py-1 rounded-lg bg-[#10b981] text-[#062419] font-bold text-[11px] hover:bg-[#34d399]"
             >
-              Weekly Standings
+              ⬇ Export CSV (Excel)
             </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("daily")}
-              className={`px-2.5 py-1 text-[11px] font-bold transition ${
-                viewMode === "daily"
-                  ? "bg-[#f472b6] text-[#180713]"
-                  : "text-[#e4c7dc] hover:bg-[#33142b]"
-              }`}
-            >
-              Daily Breakdown
-            </button>
+
+            <div className="flex rounded-lg overflow-hidden border border-[#6b305b] bg-[#220d1c]">
+              <button
+                type="button"
+                onClick={() => setViewMode("weekly")}
+                className={`px-2.5 py-1 text-[11px] font-bold transition ${
+                  viewMode === "weekly"
+                    ? "bg-[#f472b6] text-[#180713]"
+                    : "text-[#e4c7dc] hover:bg-[#33142b]"
+                }`}
+              >
+                Weekly Standings
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("daily")}
+                className={`px-2.5 py-1 text-[11px] font-bold transition ${
+                  viewMode === "daily"
+                    ? "bg-[#f472b6] text-[#180713]"
+                    : "text-[#e4c7dc] hover:bg-[#33142b]"
+                }`}
+              >
+                Daily Breakdown
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto -mx-2 px-2">
           {viewMode === "weekly" ? (
-            <table className="w-full text-left">
+            <table className="w-full min-w-[540px] border-collapse text-left border border-[#5c274e]">
               <thead>
-                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px]">
-                  <th className="py-2">#</th>
-                  <th className="py-2">Member</th>
-                  <th className="py-2 text-right">Weekly Points</th>
-                  <th className="py-2 text-right">Daily Avg (6d)</th>
-                  <th className="py-2 text-right">Target Status</th>
-                  <th className="py-2 text-right">Share</th>
+                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px] bg-[#220d1c]">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    #
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    Member
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
+                    Weekly Points
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
+                    Daily Avg (6d)
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
+                    Target Status
+                  </th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                    Share
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#471d3c]">
@@ -1022,23 +1077,25 @@ export default function AllianceDuelPage() {
                   return (
                     <tr
                       key={`${row.player_name}-${idx}`}
-                      className={!metTarget ? "bg-amber-500/5" : ""}
+                      className={!metTarget ? "bg-amber-500/5" : idx % 2 === 0 ? "bg-[#2b1024]/40" : ""}
                     >
-                      <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
-                      <td className="py-2 font-semibold">
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap">
                         <PlayerLink playerName={row.player_name} />
                       </td>
                       <td
-                        className={`py-2 text-right font-bold ${
+                        className={`py-2 px-2.5 border-r border-[#471d3c] text-right font-bold whitespace-nowrap tabular-nums ${
                           metTarget ? "text-emerald-300" : "text-amber-300"
                         }`}
                       >
                         {formatPts(pts)}
                       </td>
-                      <td className="py-2 text-right text-[#e4c7dc]">
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] text-right text-[#e4c7dc] whitespace-nowrap tabular-nums">
                         {formatPts(dailyAvg)}/d
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
                         {metTarget ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
                             ✓ Met
@@ -1049,7 +1106,9 @@ export default function AllianceDuelPage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2 text-right text-[#e4c7dc]">{share}%</td>
+                      <td className="py-2 px-2.5 text-right text-[#e4c7dc] whitespace-nowrap tabular-nums">
+                        {share}%
+                      </td>
                     </tr>
                   );
                 })}
@@ -1063,37 +1122,51 @@ export default function AllianceDuelPage() {
               </tbody>
             </table>
           ) : (
-            <table className="w-full text-left">
+            <table className="w-full min-w-[680px] border-collapse text-left border border-[#5c274e]">
               <thead>
-                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px]">
-                  <th className="py-2">#</th>
-                  <th className="py-2">Member</th>
+                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px] bg-[#220d1c]">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    #
+                  </th>
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                    Member
+                  </th>
                   {DAYS.map((d) => (
-                    <th key={d.index} className="py-2 text-right">
+                    <th
+                      key={d.index}
+                      className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap"
+                    >
                       {d.short}
                     </th>
                   ))}
-                  <th className="py-2 text-right">Total</th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap">
+                    Total
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#471d3c]">
                 {dailyMatrix.map((row, idx) => (
-                  <tr key={row.player_name}>
-                    <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
-                    <td className="py-2 font-semibold">
+                  <tr
+                    key={row.player_name}
+                    className={idx % 2 === 0 ? "bg-[#2b1024]/40" : ""}
+                  >
+                    <td className="py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap">
                       <PlayerLink playerName={row.player_name} />
                     </td>
                     {row.days.map((pts, i) => (
                       <td
                         key={i}
-                        className={`py-2 text-right ${
+                        className={`py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap tabular-nums ${
                           pts > 0 ? "text-emerald-300" : "text-[#9d6e8f]"
                         }`}
                       >
                         {pts > 0 ? formatPts(pts) : "—"}
                       </td>
                     ))}
-                    <td className="py-2 text-right font-bold text-white">
+                    <td className="py-2 px-2.5 text-right font-bold text-white whitespace-nowrap tabular-nums">
                       {formatPts(row.total)}
                     </td>
                   </tr>
