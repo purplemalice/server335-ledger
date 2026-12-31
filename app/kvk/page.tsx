@@ -1,6 +1,7 @@
 // app/kvk/page.tsx
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
+import KvkImportForm from "@/components/KvkImportForm";
 
 export const dynamic = "force-dynamic";
 
@@ -43,11 +44,13 @@ export default async function KvkPage({
   if (!activeBattle) {
     return (
       <main className="mx-auto max-w-6xl p-6 space-y-4">
-        <h1 className="text-2xl font-bold">Server 335 · Kingdom War (KvK)</h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-2xl font-bold">Server 335 · Kingdom War (KvK)</h1>
+          <KvkImportForm />
+        </div>
         <p className="text-zinc-400">
-          No KvK battles synced yet. POST your battle JSON to{" "}
-          <code className="rounded bg-zinc-800 px-1.5 py-0.5">/api/kvk/sync</code>{" "}
-          to populate this page.
+          No KvK battles synced yet. Use <strong>Admin Import</strong> above to paste your
+          battle JSON.
         </p>
       </main>
     );
@@ -142,6 +145,9 @@ export default async function KvkPage({
           ))}
         </div>
       </div>
+
+      {/* Password-gated Admin JSON Import */}
+      <KvkImportForm />
 
       {/* Battle Summary Card */}
       <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 grid gap-4 md:grid-cols-4">
