@@ -179,9 +179,9 @@ export default async function KvkPage({
           <h2 className="text-lg font-semibold">S335 Alliance Contributions</h2>
           {selectedAlliance && (
             <Link
-              href={`/kvk?day=${activeBattle.day}`}
-              className="text-xs text-amber-300 hover:underline"
-            >
+  href={`/alliances/${encodeURIComponent(a.tag)}`}
+  className="hover:underline"
+>
               Clear filter ([{selectedAlliance}])
             </Link>
           )}
