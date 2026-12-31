@@ -63,7 +63,7 @@ export default async function KvkPage({
     .order("inner_seconds", { ascending: false })
     .order("total_seconds", { ascending: false });
 
-  const allPlayers = playerRows ?? [];
+  const allPlayers = (playerRows ?? []).filter((p) => (p.total_seconds ?? 0) > 0);
 
   // Roll up alliance leaderboard from stored player rows
   const allianceMap = new Map<
@@ -165,7 +165,7 @@ export default async function KvkPage({
         </div>
         <div>
           <p className="text-xs uppercase text-zinc-400">S335 Participants</p>
-          <p className="text-lg font-semibold">{activeBattle.total_s335_players}</p>
+          <p className="text-lg font-semibold">{allPlayers.length}</p>
         </div>
         <div>
           <p className="text-xs uppercase text-zinc-400">Entered Inner Ring</p>
