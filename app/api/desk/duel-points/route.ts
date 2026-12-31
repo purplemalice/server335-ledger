@@ -54,6 +54,7 @@ export async function GET(req: Request) {
     { data: allDuelRows },
     { data: aliasRows },
     { data: statusRows },
+    { data: settingsRow },
   ] = await Promise.all([
     query,
     dailyQuery,
@@ -75,6 +76,11 @@ export async function GET(req: Request) {
       .from("alliance_member_statuses")
       .select("player_name, status, note")
       .eq("alliance_tag", allianceTag),
+    supabase
+      .from("desk_settings")
+      .select("duel_webhook")
+      .eq("alliance_tag", allianceTag)
+      .maybeSingle(),
   ]);
 
   if (error) {
@@ -191,6 +197,7 @@ export async function GET(req: Request) {
     memberStatuses,
     prevWeekTotals,
     streaks,
+    hasWebhook: Boolean(settingsRow?.duel_webhook),
     availableWeeks,
   });
 }
@@ -429,7 +436,7 @@ export async function POST(req: Request) {
   });
 }
 
-// --- PATCH: Save member status/note OR post weekly Discord recap ---
+// --- PATCH: Save member status/note, save webhook in desk_settings, OR post weekly Discord recap ---
 export async function PATCH(req: Request) {
   const allianceTag = await getDeskAllianceTag();
   if (!allianceTag) {
@@ -461,11 +468,52 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ ok: true, message: `Updated status for ${playerName}.` });
   }
 
+  if (action === "save-webhook") {
+    const webhookUrl = String(body.webhook_url || "").trim();
+    if (
+      webhookUrl &&
+      !webhookUrl.startsWith("https://discord.com/api/webhooks/") &&
+      !webhookUrl.startsWith("https://discordapp.com/api/webhooks/")
+    ) {
+      return NextResponse.json(
+        { error: "Please enter a valid Discord webhook URL." },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabase();
+    const { error } = await supabase.from("desk_settings").upsert(
+      {
+        alliance_tag: allianceTag,
+        duel_webhook: webhookUrl,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "alliance_tag" }
+    );
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({
+      ok: true,
+      hasWebhook: Boolean(webhookUrl),
+      message: webhookUrl
+        ? `Saved Discord webhook for [${allianceTag}].`
+        : `Cleared Discord webhook for [${allianceTag}].`,
+    });
+  }
+
   if (action === "discord-recap") {
-    const webhookUrl = process.env.DISCORD_DUEL_WEBHOOK_URL;
+    const supabase = getSupabase();
+    const { data: settingsRow } = await supabase
+      .from("desk_settings")
+      .select("duel_webhook")
+      .eq("alliance_tag", allianceTag)
+      .maybeSingle();
+
+    const webhookUrl = settingsRow?.duel_webhook?.trim();
     if (!webhookUrl) {
       return NextResponse.json(
-        { error: "DISCORD_DUEL_WEBHOOK_URL is not configured in Vercel." },
+        {
+          error: `No Discord webhook configured for [${allianceTag}] yet. Add duel_webhook in Settings.`,
+        },
         { status: 400 }
       );
     }
