@@ -130,4 +130,28 @@ export async function POST(req: Request) {
     if (body.sourceUrl && typeof body.sourceUrl === "string") {
       const res = await fetch(body.sourceUrl, {
         headers: {
-          "User-Agent": "Nevermore335
+          "User-Agent": "Nevermore335Watch/1.0",
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        return NextResponse.json(
+          { error: `Failed to fetch sourceUrl: ${res.status}` },
+          { status: res.status }
+        );
+      }
+      raw = (await res.json()) as RawKvkPayload;
+    } else {
+      raw = body as RawKvkPayload;
+    }
+
+    const result = await saveKvkPayload(raw);
+    return NextResponse.json(result);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Unknown error" },
+      { status: 500 }
+    );
+  }
+}
