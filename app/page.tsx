@@ -71,3 +71,62 @@ export default async function HomePage({
             <pre className="text-xs bg-[#220d1c] p-3 rounded overflow-x-auto">
               {JSON.stringify(eventsErr, null, 2)}
             </pre>
+          </div>
+        </div>
+      );
+    }
+
+    const eventList = (events || []) as EventSummaryItem[];
+    const selectedEvent =
+      eventList.find((e) => String(e.id) === eventParam) || eventList[0];
+
+    if (!selectedEvent) {
+      return (
+        <div className="min-h-screen bg-[#220d1c] text-white p-8 font-sans">
+          <div className="max-w-xl mx-auto bg-[#33142b] border border-[#5c274e] rounded p-6">
+            <h1 className="text-lg font-bold text-[#f9a8d4] mb-2">
+              No Events Found
+            </h1>
+            <p className="text-sm text-[#e4c7dc]">
+              No Server 335 events have been logged yet.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    const { data: snapshots } = await supabase
+      .from("snapshots")
+      .select("id, event_id, captured_at, label")
+      .eq("event_id", selectedEvent.id)
+      .order("captured_at", { ascending: true });
+
+    const timeline = (snapshots || []) as SnapshotTimelineItem[];
+
+    return (
+      <LedgerClient
+        events={eventList}
+        selectedEventId={selectedEvent.id}
+        compareParam={compareParam}
+        timeline={timeline}
+        alliances={[] as AllianceDelta[]}
+        compareAlliances={[] as AllianceDelta[]}
+        members={[] as MemberReading[]}
+        kvkScores={[] as KvkScoreInfo[]}
+      />
+    );
+  } catch (err: any) {
+    return (
+      <div className="min-h-screen bg-[#220d1c] text-white p-8 font-sans">
+        <div className="max-w-xl mx-auto bg-[#33142b] border border-rose-400 rounded p-6">
+          <h1 className="text-lg font-bold text-rose-300 mb-2">
+            Unexpected Server Error
+          </h1>
+          <pre className="text-xs bg-[#220d1c] p-3 rounded overflow-x-auto">
+            {String(err?.message || err)}
+          </pre>
+        </div>
+      </div>
+    );
+  }
+}
