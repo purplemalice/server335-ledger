@@ -46,6 +46,7 @@ export async function GET(req: Request) {
     { data: dailyData },
     { data: memberRows },
     { data: allDuelRows },
+    { data: aliasRows },
   ] = await Promise.all([
     query,
     dailyQuery,
@@ -59,6 +60,10 @@ export async function GET(req: Request) {
       .select("week_start_date, player_name, points")
       .eq("alliance_tag", allianceTag)
       .limit(3000),
+    supabase
+      .from("alliance_player_aliases")
+      .select("alias_name, canonical_name")
+      .eq("alliance_tag", allianceTag),
   ]);
 
   if (error) {
@@ -72,6 +77,15 @@ export async function GET(req: Request) {
         .filter(Boolean)
     )
   ).sort((a, b) => a.localeCompare(b));
+
+  const aliases: Record<string, string> = {};
+  for (const row of aliasRows || []) {
+    const aliasKey = String(row.alias_name || "").trim().toLowerCase();
+    const canonicalVal = String(row.canonical_name || "").trim();
+    if (aliasKey && canonicalVal) {
+      aliases[aliasKey] = canonicalVal;
+    }
+  }
 
   // Build weekly summary history for clickable week calendar/pills
   const weekMap = new Map<
@@ -114,6 +128,7 @@ export async function GET(req: Request) {
     contributions: data || [],
     dailyContributions: dailyData || [],
     rosterNames,
+    aliases,
     availableWeeks,
   });
 }
@@ -128,8 +143,7 @@ export async function POST(req: Request) {
   const weekStartDate = String(body.week_start_date || "").trim();
   const mode = body.mode === "add" ? "add" : "set";
   const uploadMode = body.upload_mode === "daily" ? "daily" : "weekly";
-  const dayIndex =
-    uploadMode === "daily" ? Number(body.day_index) : -1;
+  const dayIndex = uploadMode === "daily" ? Number(body.day_index) : -1;
   const entries = Array.isArray(body.entries) ? body.entries : [];
 
   if (!weekStartDate) {
@@ -178,6 +192,30 @@ export async function POST(req: Request) {
 
   const supabase = getSupabase();
   const nowIso = new Date().toISOString();
+
+  // --- SAVE CONFIRMED PLAYER ALIASES (scoped to this alliance) ---
+  const newAliases = Array.isArray(body.aliases) ? body.aliases : [];
+  if (newAliases.length > 0) {
+    const aliasDedup = new Map<string, { alliance_tag: string; alias_name: string; canonical_name: string; updated_at: string }>();
+    for (const a of newAliases) {
+      const aliasName = String(a?.alias_name || "").trim().toLowerCase();
+      const canonicalName = String(a?.canonical_name || "").trim();
+      if (aliasName && canonicalName && aliasName !== canonicalName.toLowerCase()) {
+        aliasDedup.set(aliasName, {
+          alliance_tag: allianceTag,
+          alias_name: aliasName,
+          canonical_name: canonicalName,
+          updated_at: nowIso,
+        });
+      }
+    }
+    const aliasRowsToSave = Array.from(aliasDedup.values());
+    if (aliasRowsToSave.length > 0) {
+      await supabase
+        .from("alliance_player_aliases")
+        .upsert(aliasRowsToSave, { onConflict: "alliance_tag,alias_name" });
+    }
+  }
 
   // --- DAY-BY-DAY UPLOAD ---
   if (uploadMode === "daily") {
