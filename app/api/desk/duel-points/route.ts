@@ -74,7 +74,7 @@ export async function GET(req: Request) {
     new Set(
       [...(memberRows || []), ...(allDuelRows || [])]
         .map((r: any) => String(r.player_name || "").trim())
-        .filter(Boolean)
+        .filter((name) => name.length > 0 && !/^\d+$/.test(name))
     )
   ).sort((a, b) => a.localeCompare(b));
 
