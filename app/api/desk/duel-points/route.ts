@@ -505,14 +505,13 @@ export async function PATCH(req: Request) {
     }
 
     const supabase = getSupabase();
-    const { error } = await supabase.from("desk_settings").upsert(
-      {
-        alliance_tag: allianceTag,
+    const { error } = await supabase
+      .from("desk_settings")
+      .update({
         duel_webhook: webhookUrl,
         updated_at: new Date().toISOString(),
-      },
-      { onConflict: "alliance_tag" }
-    );
+      })
+      .eq("alliance_tag", allianceTag);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({
       ok: true,
