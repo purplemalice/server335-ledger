@@ -12,6 +12,12 @@ function getSupabase() {
 const BASELINE_WEEKLY_POINTS = 18_000_000;
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+function getPreviousWeekIso(mondayIso: string): string {
+  const d = new Date(`${mondayIso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 7);
+  return d.toISOString().slice(0, 10);
+}
+
 export async function GET(req: Request) {
   const allianceTag = await getDeskAllianceTag();
   if (!allianceTag) {
@@ -47,6 +53,7 @@ export async function GET(req: Request) {
     { data: memberRows },
     { data: allDuelRows },
     { data: aliasRows },
+    { data: statusRows },
   ] = await Promise.all([
     query,
     dailyQuery,
@@ -59,10 +66,14 @@ export async function GET(req: Request) {
       .from("alliance_duel_contributions")
       .select("week_start_date, player_name, points")
       .eq("alliance_tag", allianceTag)
-      .limit(3000),
+      .limit(5000),
     supabase
       .from("alliance_player_aliases")
       .select("alias_name, canonical_name")
+      .eq("alliance_tag", allianceTag),
+    supabase
+      .from("alliance_member_statuses")
+      .select("player_name, status, note")
       .eq("alliance_tag", allianceTag),
   ]);
 
@@ -87,7 +98,18 @@ export async function GET(req: Request) {
     }
   }
 
-  // Build weekly summary history for clickable week calendar/pills
+  const memberStatuses: Record<string, { status: string; note: string }> = {};
+  for (const row of statusRows || []) {
+    const key = String(row.player_name || "").trim().toLowerCase();
+    if (key) {
+      memberStatuses[key] = {
+        status: String(row.status || "active"),
+        note: String(row.note || ""),
+      };
+    }
+  }
+
+  // Build weekly summary history, previous-week lookup, and multi-week streaks
   const weekMap = new Map<
     string,
     {
@@ -99,10 +121,14 @@ export async function GET(req: Request) {
     }
   >();
 
+  const playerWeeksMap = new Map<string, Map<string, number>>();
+
   for (const row of allDuelRows || []) {
     const wk = String(row.week_start_date || "").trim();
-    if (!wk) continue;
+    const pName = String(row.player_name || "").trim().toLowerCase();
+    if (!wk || !pName) continue;
     const pts = Number(row.points) || 0;
+
     const existing = weekMap.get(wk) || {
       week_start_date: wk,
       total_points: 0,
@@ -118,17 +144,53 @@ export async function GET(req: Request) {
       existing.under_baseline_count += 1;
     }
     weekMap.set(wk, existing);
+
+    if (!playerWeeksMap.has(pName)) {
+      playerWeeksMap.set(pName, new Map());
+    }
+    playerWeeksMap.get(pName)!.set(wk, pts);
   }
 
   const availableWeeks = Array.from(weekMap.values()).sort((a, b) =>
     b.week_start_date.localeCompare(a.week_start_date)
   );
 
+  // Previous week totals for trend arrows
+  const prevWeekIso = weekStart ? getPreviousWeekIso(weekStart) : "";
+  const prevWeekTotals: Record<string, number> = {};
+  if (prevWeekIso) {
+    for (const [pName, wkMap] of playerWeeksMap.entries()) {
+      if (wkMap.has(prevWeekIso)) {
+        prevWeekTotals[pName] = wkMap.get(prevWeekIso)!;
+      }
+    }
+  }
+
+  // Consecutive weeks >= baseline ending at selected week
+  const orderedWeeksDesc = availableWeeks.map((w) => w.week_start_date);
+  const streaks: Record<string, number> = {};
+  for (const [pName, wkMap] of playerWeeksMap.entries()) {
+    let streak = 0;
+    for (const wk of orderedWeeksDesc) {
+      if (weekStart && wk > weekStart) continue;
+      const pts = wkMap.get(wk) || 0;
+      if (pts >= BASELINE_WEEKLY_POINTS) {
+        streak += 1;
+      } else {
+        break;
+      }
+    }
+    if (streak > 0) streaks[pName] = streak;
+  }
+
   return NextResponse.json({
     contributions: data || [],
     dailyContributions: dailyData || [],
     rosterNames,
     aliases,
+    memberStatuses,
+    prevWeekTotals,
+    streaks,
     availableWeeks,
   });
 }
@@ -196,7 +258,10 @@ export async function POST(req: Request) {
   // --- SAVE CONFIRMED PLAYER ALIASES (scoped to this alliance) ---
   const newAliases = Array.isArray(body.aliases) ? body.aliases : [];
   if (newAliases.length > 0) {
-    const aliasDedup = new Map<string, { alliance_tag: string; alias_name: string; canonical_name: string; updated_at: string }>();
+    const aliasDedup = new Map<
+      string,
+      { alliance_tag: string; alias_name: string; canonical_name: string; updated_at: string }
+    >();
     for (const a of newAliases) {
       const aliasName = String(a?.alias_name || "").trim().toLowerCase();
       const canonicalName = String(a?.canonical_name || "").trim();
@@ -362,4 +427,93 @@ export async function POST(req: Request) {
     savedCount: finalRows.length,
     message: `Saved ${finalRows.length} Alliance Duel entries for ${weekStartDate}.`,
   });
+}
+
+// --- PATCH: Save member status/note OR post weekly Discord recap ---
+export async function PATCH(req: Request) {
+  const allianceTag = await getDeskAllianceTag();
+  if (!allianceTag) {
+    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+  }
+
+  const body = await req.json();
+  const action = String(body.action || "");
+
+  if (action === "update-status") {
+    const playerName = String(body.player_name || "").trim();
+    const status = String(body.status || "active").trim();
+    const note = String(body.note || "").trim();
+    if (!playerName) {
+      return NextResponse.json({ error: "player_name is required." }, { status: 400 });
+    }
+    const supabase = getSupabase();
+    const { error } = await supabase.from("alliance_member_statuses").upsert(
+      {
+        alliance_tag: allianceTag,
+        player_name: playerName,
+        status,
+        note,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "alliance_tag,player_name" }
+    );
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true, message: `Updated status for ${playerName}.` });
+  }
+
+  if (action === "discord-recap") {
+    const webhookUrl = process.env.DISCORD_DUEL_WEBHOOK_URL;
+    if (!webhookUrl) {
+      return NextResponse.json(
+        { error: "DISCORD_DUEL_WEBHOOK_URL is not configured in Vercel." },
+        { status: 400 }
+      );
+    }
+
+    const summaryText = String(body.content || "").trim();
+    if (!summaryText) {
+      return NextResponse.json({ error: "Recap content is empty." }, { status: 400 });
+    }
+
+    const hookRes = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: summaryText }),
+    });
+
+    if (!hookRes.ok) {
+      return NextResponse.json(
+        { error: "Discord webhook rejected the recap message." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, message: "Posted weekly duel recap to Discord." });
+  }
+
+  return NextResponse.json({ error: "Unknown PATCH action." }, { status: 400 });
+}
+
+// --- DELETE: Remove a saved alias mapping ---
+export async function DELETE(req: Request) {
+  const allianceTag = await getDeskAllianceTag();
+  if (!allianceTag) {
+    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const aliasName = (searchParams.get("alias") || "").trim().toLowerCase();
+  if (!aliasName) {
+    return NextResponse.json({ error: "alias query param required." }, { status: 400 });
+  }
+
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from("alliance_player_aliases")
+    .delete()
+    .eq("alliance_tag", allianceTag)
+    .eq("alias_name", aliasName);
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true, message: `Deleted alias "${aliasName}".` });
 }
