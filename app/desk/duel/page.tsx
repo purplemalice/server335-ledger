@@ -523,6 +523,44 @@ export default function AllianceDuelPage() {
     }
   }
 
+  async function handleDeletePlayerRow(playerName: string) {
+    if (!window.confirm(`Delete all ${weekStart} duel entries for "${playerName}"?`)) {
+      return;
+    }
+    const res = await fetch(
+      `/api/desk/duel-points?player=${encodeURIComponent(playerName)}&week=${encodeURIComponent(weekStart)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json();
+    if (res.ok) {
+      setStatus(`✅ ${data.message}`);
+      await loadWeek(weekStart);
+    } else {
+      setStatus(`❌ ${data.error || "Failed to delete row."}`);
+    }
+  }
+
+  async function handleClearWeek() {
+    if (
+      !window.confirm(
+        `Clear ALL ${savedRows.length} duel entries (weekly & daily) for ${formatWeekRangeLabel(weekStart)} (${weekStart})? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(
+      `/api/desk/duel-points?clearWeek=1&week=${encodeURIComponent(weekStart)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json();
+    if (res.ok) {
+      setStatus(`✅ ${data.message}`);
+      await loadWeek(weekStart);
+    } else {
+      setStatus(`❌ ${data.error || "Failed to clear week."}`);
+    }
+  }
+
   async function handleUpdateMemberStatus(playerName: string, nextStatus: string) {
     const res = await fetch("/api/desk/duel-points", {
       method: "PATCH",
@@ -1227,6 +1265,15 @@ export default function AllianceDuelPage() {
             >
               Aliases ({Object.keys(aliasMap).length})
             </button>
+            {savedRows.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearWeek}
+                className="px-2.5 py-1 rounded-lg bg-rose-950/60 border border-rose-400/60 text-rose-200 font-bold text-[11px] hover:bg-rose-900/70"
+              >
+                Clear Week
+              </button>
+            )}
 
             <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#220d1c] border border-[#6b305b] p-0.5">
               <select
@@ -1423,6 +1470,14 @@ export default function AllianceDuelPage() {
                             <option value="alt">Alt</option>
                             <option value="warning">Warning</option>
                           </select>
+                          <button
+                            type="button"
+                            title={`Delete ${row.player_name} from this week`}
+                            onClick={() => handleDeletePlayerRow(row.player_name)}
+                            className="ml-1 px-1.5 py-0.5 rounded bg-[#190814] border border-[#5c274e] text-rose-300 hover:bg-rose-950/50 hover:border-rose-400 text-[10px] font-bold"
+                          >
+                            ✕
+                          </button>
                         </div>
                       </td>
                       <td
@@ -1506,7 +1561,17 @@ export default function AllianceDuelPage() {
                       <td
                         className={`py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap sticky left-9 z-10 ${rowBg}`}
                       >
-                        <PlayerLink playerName={row.player_name} />
+                        <div className="flex items-center justify-between gap-2">
+                          <PlayerLink playerName={row.player_name} />
+                          <button
+                            type="button"
+                            title={`Delete ${row.player_name} from this week`}
+                            onClick={() => handleDeletePlayerRow(row.player_name)}
+                            className="px-1.5 py-0.5 rounded bg-[#190814] border border-[#5c274e] text-rose-300 hover:bg-rose-950/50 hover:border-rose-400 text-[10px] font-bold"
+                          >
+                            ✕
+                          </button>
+                        </div>
                       </td>
                       {row.days.map((pts, i) => (
                         <td
