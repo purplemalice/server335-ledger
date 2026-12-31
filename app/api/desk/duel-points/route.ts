@@ -564,7 +564,7 @@ export async function PATCH(req: Request) {
   return NextResponse.json({ error: "Unknown PATCH action." }, { status: 400 });
 }
 
-// --- DELETE: Remove a saved alias mapping OR delete a player's rows for a week ---
+// --- DELETE: Remove a saved alias, delete a single player's row, OR clear a whole week ---
 export async function DELETE(req: Request) {
   const allianceTag = await getDeskAllianceTag();
   if (!allianceTag) {
@@ -575,9 +575,39 @@ export async function DELETE(req: Request) {
   const aliasName = (searchParams.get("alias") || "").trim().toLowerCase();
   const playerName = (searchParams.get("player") || "").trim();
   const weekStart = (searchParams.get("week") || "").trim();
+  const clearWeek = searchParams.get("clearWeek") === "1";
 
   const supabase = getSupabase();
 
+  // Clear the entire selected week
+  if (clearWeek && weekStart) {
+    const [{ error: dailyErr }, { error: weeklyErr }] = await Promise.all([
+      supabase
+        .from("alliance_duel_daily_contributions")
+        .delete()
+        .eq("alliance_tag", allianceTag)
+        .eq("week_start_date", weekStart),
+      supabase
+        .from("alliance_duel_contributions")
+        .delete()
+        .eq("alliance_tag", allianceTag)
+        .eq("week_start_date", weekStart),
+    ]);
+
+    if (dailyErr || weeklyErr) {
+      return NextResponse.json(
+        { error: dailyErr?.message || weeklyErr?.message || "Clear week failed." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      message: `Cleared all duel entries for week of ${weekStart}.`,
+    });
+  }
+
+  // Delete a single player's duel rows for a specific week
   if (playerName && weekStart) {
     const [{ error: dailyErr }, { error: weeklyErr }] = await Promise.all([
       supabase
@@ -609,7 +639,7 @@ export async function DELETE(req: Request) {
 
   if (!aliasName) {
     return NextResponse.json(
-      { error: "alias OR (player + week) query params required." },
+      { error: "alias, (player + week), or (clearWeek=1 + week) query params required." },
       { status: 400 }
     );
   }
