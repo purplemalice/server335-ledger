@@ -60,8 +60,9 @@ export async function GET(req: Request) {
     dailyQuery,
     supabase
       .from("member_readings")
-      .select("player_name")
+      .select("player_name, created_at")
       .ilike("alliance_id", `%${allianceTag}%`)
+      .order("created_at", { ascending: false })
       .limit(500),
     supabase
       .from("alliance_duel_contributions")
@@ -87,11 +88,34 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  // Full historical roster (for past weeks and alias matching)
   const rosterNames = Array.from(
     new Set(
       [...(memberRows || []), ...(allDuelRows || [])]
         .map((r: any) => String(r.player_name || "").trim())
         .filter((name) => name.length > 0 && !/^\d+$/.test(name))
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  // Current active roster (only players seen in the latest snapshot window)
+  const validReadings = (memberRows || []).filter((r: any) => {
+    const name = String(r.player_name || "").trim();
+    return name.length > 0 && !/^\d+$/.test(name);
+  });
+
+  const newestTime = validReadings[0]?.created_at
+    ? new Date(validReadings[0].created_at).getTime()
+    : 0;
+  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+  const currentRosterNames = Array.from(
+    new Set(
+      validReadings
+        .filter((r: any) => {
+          if (!newestTime || !r.created_at) return true;
+          return newestTime - new Date(r.created_at).getTime() <= ONE_DAY_MS;
+        })
+        .map((r: any) => String(r.player_name).trim())
     )
   ).sort((a, b) => a.localeCompare(b));
 
@@ -193,6 +217,7 @@ export async function GET(req: Request) {
     contributions: data || [],
     dailyContributions: dailyData || [],
     rosterNames,
+    currentRosterNames,
     aliases,
     memberStatuses,
     prevWeekTotals,
@@ -493,75 +518,4 @@ export async function PATCH(req: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({
       ok: true,
-      hasWebhook: Boolean(webhookUrl),
-      message: webhookUrl
-        ? `Saved Discord webhook for [${allianceTag}].`
-        : `Cleared Discord webhook for [${allianceTag}].`,
-    });
-  }
-
-  if (action === "discord-recap") {
-    const supabase = getSupabase();
-    const { data: settingsRow } = await supabase
-      .from("desk_settings")
-      .select("duel_webhook")
-      .eq("alliance_tag", allianceTag)
-      .maybeSingle();
-
-    const webhookUrl = settingsRow?.duel_webhook?.trim();
-    if (!webhookUrl) {
-      return NextResponse.json(
-        {
-          error: `No Discord webhook configured for [${allianceTag}] yet. Add duel_webhook in Settings.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    const summaryText = String(body.content || "").trim();
-    if (!summaryText) {
-      return NextResponse.json({ error: "Recap content is empty." }, { status: 400 });
-    }
-
-    const hookRes = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: summaryText }),
-    });
-
-    if (!hookRes.ok) {
-      return NextResponse.json(
-        { error: "Discord webhook rejected the recap message." },
-        { status: 502 }
-      );
-    }
-
-    return NextResponse.json({ ok: true, message: "Posted weekly duel recap to Discord." });
-  }
-
-  return NextResponse.json({ error: "Unknown PATCH action." }, { status: 400 });
-}
-
-// --- DELETE: Remove a saved alias mapping ---
-export async function DELETE(req: Request) {
-  const allianceTag = await getDeskAllianceTag();
-  if (!allianceTag) {
-    return NextResponse.json({ error: "Desk is locked" }, { status: 401 });
-  }
-
-  const { searchParams } = new URL(req.url);
-  const aliasName = (searchParams.get("alias") || "").trim().toLowerCase();
-  if (!aliasName) {
-    return NextResponse.json({ error: "alias query param required." }, { status: 400 });
-  }
-
-  const supabase = getSupabase();
-  const { error } = await supabase
-    .from("alliance_player_aliases")
-    .delete()
-    .eq("alliance_tag", allianceTag)
-    .eq("alias_name", aliasName);
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, message: `Deleted alias "${aliasName}".` });
-}
+      hasWebhook: Boolean(webhookUrl
