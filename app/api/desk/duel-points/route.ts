@@ -10,6 +10,7 @@ function getSupabase() {
 }
 
 const BASELINE_WEEKLY_POINTS = 18_000_000;
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export async function GET(req: Request) {
   const allianceTag = await getDeskAllianceTag();
@@ -27,26 +28,38 @@ export async function GET(req: Request) {
     .eq("alliance_tag", allianceTag)
     .order("points", { ascending: false });
 
+  let dailyQuery = supabase
+    .from("alliance_duel_daily_contributions")
+    .select("player_name, day_index, points, week_start_date")
+    .eq("alliance_tag", allianceTag);
+
   if (weekStart) {
     query = query.eq("week_start_date", weekStart);
+    dailyQuery = dailyQuery.eq("week_start_date", weekStart);
   } else {
     query = query.order("week_start_date", { ascending: false }).limit(200);
+    dailyQuery = dailyQuery.order("week_start_date", { ascending: false }).limit(1200);
   }
 
-  const [{ data, error }, { data: memberRows }, { data: allDuelRows }] =
-    await Promise.all([
-      query,
-      supabase
-        .from("member_readings")
-        .select("player_name")
-        .ilike("alliance_id", `%${allianceTag}%`)
-        .limit(500),
-      supabase
-        .from("alliance_duel_contributions")
-        .select("week_start_date, player_name, points")
-        .eq("alliance_tag", allianceTag)
-        .limit(3000),
-    ]);
+  const [
+    { data, error },
+    { data: dailyData },
+    { data: memberRows },
+    { data: allDuelRows },
+  ] = await Promise.all([
+    query,
+    dailyQuery,
+    supabase
+      .from("member_readings")
+      .select("player_name")
+      .ilike("alliance_id", `%${allianceTag}%`)
+      .limit(500),
+    supabase
+      .from("alliance_duel_contributions")
+      .select("week_start_date, player_name, points")
+      .eq("alliance_tag", allianceTag)
+      .limit(3000),
+  ]);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -99,6 +112,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     contributions: data || [],
+    dailyContributions: dailyData || [],
     rosterNames,
     availableWeeks,
   });
@@ -113,13 +127,23 @@ export async function POST(req: Request) {
   const body = await req.json();
   const weekStartDate = String(body.week_start_date || "").trim();
   const mode = body.mode === "add" ? "add" : "set";
+  const uploadMode = body.upload_mode === "daily" ? "daily" : "weekly";
+  const dayIndex =
+    uploadMode === "daily" ? Number(body.day_index) : -1;
   const entries = Array.isArray(body.entries) ? body.entries : [];
 
   if (!weekStartDate) {
     return NextResponse.json({ error: "Week start date is required." }, { status: 400 });
   }
 
-  const cleaned = entries
+  if (uploadMode === "daily" && (Number.isNaN(dayIndex) || dayIndex < 0 || dayIndex > 5)) {
+    return NextResponse.json(
+      { error: "Valid day_index (0 = Mon through 5 = Sat) is required for daily uploads." },
+      { status: 400 }
+    );
+  }
+
+  const rawCleaned = entries
     .map((item: any) => ({
       player_name: String(item.player_name || "").trim(),
       player_uid: String(item.player_uid || "").trim(),
@@ -128,27 +152,147 @@ export async function POST(req: Request) {
     }))
     .filter((item: any) => item.player_name.length > 0);
 
-  if (cleaned.length === 0) {
+  if (rawCleaned.length === 0) {
     return NextResponse.json(
       { error: "Provide at least one player name and point total." },
       { status: 400 }
     );
   }
 
-  const supabase = getSupabase();
+  // Deduplicate by player_name (case-insensitive) to prevent Postgres ON CONFLICT DO UPDATE errors
+  const dedupMap = new Map<string, (typeof rawCleaned)[number]>();
+  for (const item of rawCleaned) {
+    const key = item.player_name.toLowerCase();
+    const existing = dedupMap.get(key);
+    if (existing) {
+      dedupMap.set(key, {
+        ...existing,
+        points: mode === "add" ? existing.points + item.points : item.points,
+        source_note: item.source_note || existing.source_note,
+      });
+    } else {
+      dedupMap.set(key, item);
+    }
+  }
+  const cleaned = Array.from(dedupMap.values());
 
-  let finalRows = cleaned.map((item: any) => ({
+  const supabase = getSupabase();
+  const nowIso = new Date().toISOString();
+
+  // --- DAY-BY-DAY UPLOAD ---
+  if (uploadMode === "daily") {
+    let dailyRows = cleaned.map((item) => ({
+      alliance_tag: allianceTag,
+      week_start_date: weekStartDate,
+      day_index: dayIndex,
+      player_uid: item.player_uid,
+      player_name: item.player_name,
+      points: item.points,
+      source_note: item.source_note,
+      updated_at: nowIso,
+    }));
+
+    if (mode === "add") {
+      const names = cleaned.map((c) => c.player_name);
+      const { data: existingDaily } = await supabase
+        .from("alliance_duel_daily_contributions")
+        .select("player_name, points")
+        .eq("alliance_tag", allianceTag)
+        .eq("week_start_date", weekStartDate)
+        .eq("day_index", dayIndex)
+        .in("player_name", names);
+
+      const existingMap = new Map<string, number>();
+      for (const row of existingDaily || []) {
+        existingMap.set(String(row.player_name), Number(row.points) || 0);
+      }
+
+      dailyRows = dailyRows.map((row) => ({
+        ...row,
+        points: (existingMap.get(row.player_name) || 0) + row.points,
+      }));
+    }
+
+    const { error: dailyErr } = await supabase
+      .from("alliance_duel_daily_contributions")
+      .upsert(dailyRows, {
+        onConflict: "alliance_tag,week_start_date,day_index,player_name",
+      });
+
+    if (dailyErr) {
+      return NextResponse.json({ error: dailyErr.message }, { status: 500 });
+    }
+
+    // Recompute weekly totals from all daily entries for these players
+    const affectedNames = cleaned.map((c) => c.player_name);
+    const { data: allDaysForPlayers, error: fetchDaysErr } = await supabase
+      .from("alliance_duel_daily_contributions")
+      .select("player_name, player_uid, points")
+      .eq("alliance_tag", allianceTag)
+      .eq("week_start_date", weekStartDate)
+      .in("player_name", affectedNames);
+
+    if (fetchDaysErr) {
+      return NextResponse.json({ error: fetchDaysErr.message }, { status: 500 });
+    }
+
+    const weeklySumMap = new Map<string, { player_name: string; player_uid: string; points: number }>();
+    for (const row of allDaysForPlayers || []) {
+      const key = String(row.player_name).toLowerCase();
+      const existing = weeklySumMap.get(key);
+      if (existing) {
+        existing.points += Number(row.points) || 0;
+      } else {
+        weeklySumMap.set(key, {
+          player_name: String(row.player_name),
+          player_uid: String(row.player_uid || ""),
+          points: Number(row.points) || 0,
+        });
+      }
+    }
+
+    const weeklyRollupRows = Array.from(weeklySumMap.values()).map((item) => ({
+      alliance_tag: allianceTag,
+      week_start_date: weekStartDate,
+      player_uid: item.player_uid,
+      player_name: item.player_name,
+      points: item.points,
+      source_note: "daily-rollup",
+      updated_at: nowIso,
+    }));
+
+    if (weeklyRollupRows.length > 0) {
+      const { error: rollupErr } = await supabase
+        .from("alliance_duel_contributions")
+        .upsert(weeklyRollupRows, {
+          onConflict: "alliance_tag,week_start_date,player_name",
+        });
+
+      if (rollupErr) {
+        return NextResponse.json({ error: rollupErr.message }, { status: 500 });
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      savedCount: dailyRows.length,
+      message: `Saved ${dailyRows.length} ${DAY_LABELS[dayIndex]} entries and updated weekly totals for ${weekStartDate}.`,
+    });
+  }
+
+  // --- WEEKLY TOTAL UPLOAD ---
+  let finalRows = cleaned.map((item) => ({
     alliance_tag: allianceTag,
     week_start_date: weekStartDate,
     player_uid: item.player_uid,
     player_name: item.player_name,
     points: item.points,
     source_note: item.source_note,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   }));
 
   if (mode === "add") {
-    const names = cleaned.map((c: any) => c.player_name);
+    const names = cleaned.map((c) => c.player_name);
     const { data: existingRows } = await supabase
       .from("alliance_duel_contributions")
       .select("player_name, points")
@@ -161,7 +305,7 @@ export async function POST(req: Request) {
       existingMap.set(String(row.player_name), Number(row.points) || 0);
     }
 
-    finalRows = finalRows.map((row: any) => ({
+    finalRows = finalRows.map((row) => ({
       ...row,
       points: (existingMap.get(row.player_name) || 0) + row.points,
     }));
