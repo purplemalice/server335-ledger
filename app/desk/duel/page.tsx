@@ -121,6 +121,14 @@ export default function AllianceDuelPage() {
 
   const [knownRoster, setKnownRoster] = useState<string[]>([]);
   const [aliasMap, setAliasMap] = useState<Record<string, string>>({});
+  const [memberStatuses, setMemberStatuses] = useState<
+    Record<string, { status: string; note: string }>
+  >({});
+  const [prevWeekTotals, setPrevWeekTotals] = useState<Record<string, number>>({});
+  const [streaks, setStreaks] = useState<Record<string, number>>({});
+  const [showAliasManager, setShowAliasManager] = useState(false);
+  const [postingDiscord, setPostingDiscord] = useState(false);
+
   const [availableWeeks, setAvailableWeeks] = useState<WeekSummary[]>([]);
   const [draftRows, setDraftRows] = useState<ParsedDraftRow[]>([]);
   const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
@@ -141,6 +149,11 @@ export default function AllianceDuelPage() {
       ? Math.round(clean * 6 * 1_000_000)
       : Math.round(clean * 1_000_000);
   }, [baselineMode, baselineMillions]);
+
+  const dailyMinPts = useMemo(
+    () => Math.round(activeBaselinePts / 6),
+    [activeBaselinePts]
+  );
 
   async function loadWeek(targetWeek: string) {
     const res = await fetch(
@@ -165,6 +178,9 @@ export default function AllianceDuelPage() {
       if (data.aliases && typeof data.aliases === "object") {
         setAliasMap(data.aliases);
       }
+      if (data.memberStatuses) setMemberStatuses(data.memberStatuses);
+      if (data.prevWeekTotals) setPrevWeekTotals(data.prevWeekTotals);
+      if (data.streaks) setStreaks(data.streaks);
 
       const rosterFromApi: string[] = Array.isArray(data.rosterNames)
         ? data.rosterNames
@@ -357,12 +373,32 @@ export default function AllianceDuelPage() {
     const metCount = savedRows.filter(
       (r) => Number(r.points || 0) >= activeBaselinePts
     ).length;
-    const underCount = savedRows.filter(
-      (r) => Number(r.points || 0) < activeBaselinePts
-    ).length;
+    const underCount = savedRows.filter((r) => {
+      const st = memberStatuses[r.player_name.toLowerCase()]?.status;
+      return (
+        Number(r.points || 0) < activeBaselinePts &&
+        st !== "excused" &&
+        st !== "alt"
+      );
+    }).length;
     const topPlayer = savedRows[0] || null;
     return { total, metCount, underCount, topPlayer };
-  }, [savedRows, activeBaselinePts]);
+  }, [savedRows, activeBaselinePts, memberStatuses]);
+
+  const biggestJump = useMemo(() => {
+    let bestName = "";
+    let bestDelta = 0;
+    for (const r of savedRows) {
+      const prev = prevWeekTotals[r.player_name.toLowerCase()];
+      if (prev === undefined) continue;
+      const delta = Number(r.points || 0) - prev;
+      if (delta > bestDelta) {
+        bestDelta = delta;
+        bestName = r.player_name;
+      }
+    }
+    return bestDelta > 0 ? { name: bestName, delta: bestDelta } : null;
+  }, [savedRows, prevWeekTotals]);
 
   // Matrix rows for Daily Breakdown view
   const dailyMatrix = useMemo(() => {
@@ -444,6 +480,101 @@ export default function AllianceDuelPage() {
     URL.revokeObjectURL(url);
   }
 
+  async function handleDeleteAlias(aliasKey: string) {
+    const res = await fetch(
+      `/api/desk/duel-points?alias=${encodeURIComponent(aliasKey)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      setStatus(`Removed alias "${aliasKey}".`);
+      await loadWeek(weekStart);
+    }
+  }
+
+  async function handleUpdateMemberStatus(playerName: string, nextStatus: string) {
+    const res = await fetch("/api/desk/duel-points", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update-status",
+        player_name: playerName,
+        status: nextStatus,
+      }),
+    });
+    if (res.ok) {
+      setMemberStatuses((prev) => ({
+        ...prev,
+        [playerName.toLowerCase()]: {
+          status: nextStatus,
+          note: prev[playerName.toLowerCase()]?.note || "",
+        },
+      }));
+      setStatus(`Set ${playerName} status to ${nextStatus}.`);
+    }
+  }
+
+  async function handlePostDiscordRecap() {
+    setPostingDiscord(true);
+    setStatus(null);
+    const top5 = savedRows
+      .slice(0, 5)
+      .map(
+        (r, i) =>
+          `${i + 1}. **${r.player_name}** — ${formatPts(Number(r.points))}`
+      )
+      .join("\n");
+    const content = [
+      `📊 **Weekly Alliance Duel Recap (${formatWeekRangeLabel(weekStart)})**`,
+      `• Total: **${formatPts(weekStats.total)}**`,
+      `• Met ${formatPts(activeBaselinePts)}+: **${weekStats.metCount}** | Under (active): **${weekStats.underCount}**`,
+      biggestJump
+        ? `• Biggest Jump: **${biggestJump.name}** (+${formatPts(biggestJump.delta)})`
+        : "",
+      "",
+      "**Top 5 Scorers:**",
+      top5,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    try {
+      const res = await fetch("/api/desk/duel-points", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "discord-recap", content }),
+      });
+      const data = await res.json();
+      setStatus(res.ok ? `✅ ${data.message}` : `❌ ${data.error}`);
+    } catch {
+      setStatus("❌ Network error posting Discord recap.");
+    } finally {
+      setPostingDiscord(false);
+    }
+  }
+
+  function handleCopyMissingDayPings() {
+    const logged = new Set(
+      dailyRows
+        .filter((d) => d.day_index === selectedDay && Number(d.points) > 0)
+        .map((d) => d.player_name.toLowerCase())
+    );
+    const missing = knownRoster.filter((name) => {
+      const st = memberStatuses[name.toLowerCase()]?.status;
+      return !logged.has(name.toLowerCase()) && st !== "excused" && st !== "alt";
+    });
+    if (missing.length === 0) {
+      setStatus(
+        `Everyone active has points logged for ${DAYS[selectedDay].label}!`
+      );
+      return;
+    }
+    const text = `Friendly reminder for ${DAYS[selectedDay].label} Duel points:\n${missing.join(", ")}`;
+    navigator.clipboard.writeText(text).catch(() => {});
+    setStatus(
+      `Copied ${missing.length} missing ${DAYS[selectedDay].short} player(s) to clipboard.`
+    );
+  }
+
   return (
     <div className="space-y-6 text-xs text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -456,8 +587,8 @@ export default function AllianceDuelPage() {
             <strong className="text-white">
               {formatPts(activeBaselinePts)} / week
             </strong>{" "}
-            ({formatPts(Math.round(activeBaselinePts / 6))} / day). Click any
-            week below to inspect standings.
+            ({formatPts(dailyMinPts)} / day). Click any week below to inspect
+            standings.
           </p>
         </div>
 
@@ -975,7 +1106,7 @@ export default function AllianceDuelPage() {
 
         <div className="p-3.5 rounded-xl bg-[#33142b] border border-[#5c274e]">
           <div className="text-[10px] font-bold uppercase text-[#f9a8d4]">
-            Under {formatPts(activeBaselinePts)} Target
+            Under {formatPts(activeBaselinePts)} Target (Active)
           </div>
           <div className="text-lg font-bold text-amber-300 mt-1">
             {weekStats.underCount} member{weekStats.underCount === 1 ? "" : "s"}
@@ -993,6 +1124,11 @@ export default function AllianceDuelPage() {
                 )})`
               : "—"}
           </div>
+          {biggestJump && (
+            <div className="text-[10px] text-sky-300 mt-0.5 truncate">
+              ↑ Jump: {biggestJump.name} (+{formatPts(biggestJump.delta)})
+            </div>
+          )}
         </div>
       </div>
 
@@ -1011,6 +1147,28 @@ export default function AllianceDuelPage() {
               className="px-2.5 py-1 rounded-lg bg-[#10b981] text-[#062419] font-bold text-[11px] hover:bg-[#34d399]"
             >
               ⬇ Export CSV (Excel)
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAliasManager((prev) => !prev)}
+              className="px-2.5 py-1 rounded-lg bg-[#471d3c] border border-[#6b305b] text-[#f9a8d4] font-bold text-[11px] hover:bg-[#5c274e]"
+            >
+              Aliases ({Object.keys(aliasMap).length})
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyMissingDayPings}
+              className="px-2.5 py-1 rounded-lg bg-[#471d3c] border border-[#6b305b] text-[#f9a8d4] font-bold text-[11px] hover:bg-[#5c274e]"
+            >
+              Copy Missing {DAYS[selectedDay].short}
+            </button>
+            <button
+              type="button"
+              disabled={postingDiscord || savedRows.length === 0}
+              onClick={handlePostDiscordRecap}
+              className="px-2.5 py-1 rounded-lg bg-[#5865F2] text-white font-bold text-[11px] hover:bg-[#4752C4] disabled:opacity-50"
+            >
+              {postingDiscord ? "Posting..." : "Post Discord Recap"}
             </button>
 
             <div className="flex rounded-lg overflow-hidden border border-[#6b305b] bg-[#220d1c]">
@@ -1040,15 +1198,48 @@ export default function AllianceDuelPage() {
           </div>
         </div>
 
+        {/* Collapsible Saved Aliases Manager */}
+        {showAliasManager && (
+          <div className="p-3 rounded-lg bg-[#220d1c] border border-[#6b305b] space-y-2">
+            <div className="font-bold text-[#f9a8d4] uppercase text-[11px]">
+              Saved Player Aliases
+            </div>
+            {Object.keys(aliasMap).length === 0 ? (
+              <div className="text-[#e4c7dc]">No saved aliases yet.</div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(aliasMap).map(([alias, canonical]) => (
+                  <div
+                    key={alias}
+                    className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#33142b] border border-[#5c274e] text-[11px]"
+                  >
+                    <span>
+                      <strong className="text-amber-300">{alias}</strong> →{" "}
+                      <strong className="text-emerald-300">{canonical}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAlias(alias)}
+                      className="text-rose-300 hover:text-rose-200 font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="overflow-x-auto -mx-2 px-2">
           {viewMode === "weekly" ? (
-            <table className="w-full min-w-[540px] border-collapse text-left border border-[#5c274e]">
+            <table className="w-full min-w-[640px] border-collapse text-left border border-[#5c274e]">
               <thead>
                 <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px] bg-[#220d1c]">
-                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap sticky left-0 z-20 bg-[#220d1c] w-9">
                     #
                   </th>
-                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap sticky left-9 z-20 bg-[#220d1c]">
                     Member
                   </th>
                   <th className="py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap">
@@ -1074,16 +1265,59 @@ export default function AllianceDuelPage() {
                     weekStats.total > 0
                       ? ((pts / weekStats.total) * 100).toFixed(1)
                       : "0.0";
+                  const lowerName = row.player_name.toLowerCase();
+                  const prevPts = prevWeekTotals[lowerName];
+                  const delta = prevPts !== undefined ? pts - prevPts : null;
+                  const streak = streaks[lowerName] || 0;
+                  const rowBg = !metTarget
+                    ? "bg-[#3d1c2e]"
+                    : idx % 2 === 0
+                    ? "bg-[#2b1024]"
+                    : "bg-[#33142b]";
+
                   return (
-                    <tr
-                      key={`${row.player_name}-${idx}`}
-                      className={!metTarget ? "bg-amber-500/5" : idx % 2 === 0 ? "bg-[#2b1024]/40" : ""}
-                    >
-                      <td className="py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums">
+                    <tr key={`${row.player_name}-${idx}`} className={rowBg}>
+                      <td
+                        className={`py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums sticky left-0 z-10 w-9 ${rowBg}`}
+                      >
                         {idx + 1}
                       </td>
-                      <td className="py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap">
-                        <PlayerLink playerName={row.player_name} />
+                      <td
+                        className={`py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap sticky left-9 z-10 ${rowBg}`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <PlayerLink playerName={row.player_name} />
+                          {idx === 0 && (
+                            <span className="px-1 py-0.5 rounded bg-yellow-400/20 text-yellow-300 text-[9px] font-bold">
+                              MVP
+                            </span>
+                          )}
+                          {biggestJump?.name === row.player_name && (
+                            <span className="px-1 py-0.5 rounded bg-sky-400/20 text-sky-300 text-[9px] font-bold">
+                              ↑ JUMP
+                            </span>
+                          )}
+                          {streak >= 2 && (
+                            <span className="px-1 py-0.5 rounded bg-emerald-400/20 text-emerald-300 text-[9px] font-bold">
+                              🔥{streak}w
+                            </span>
+                          )}
+                          <select
+                            value={memberStatuses[lowerName]?.status || "active"}
+                            onChange={(e) =>
+                              handleUpdateMemberStatus(
+                                row.player_name,
+                                e.target.value
+                              )
+                            }
+                            className="ml-1 rounded bg-[#190814] border border-[#5c274e] px-1 py-0.5 text-[9px] text-[#e4c7dc]"
+                          >
+                            <option value="active">Active</option>
+                            <option value="excused">Excused</option>
+                            <option value="alt">Alt</option>
+                            <option value="warning">Warning</option>
+                          </select>
+                        </div>
                       </td>
                       <td
                         className={`py-2 px-2.5 border-r border-[#471d3c] text-right font-bold whitespace-nowrap tabular-nums ${
@@ -1091,6 +1325,15 @@ export default function AllianceDuelPage() {
                         }`}
                       >
                         {formatPts(pts)}
+                        {delta !== null && delta !== 0 && (
+                          <span
+                            className={`ml-1 text-[10px] ${
+                              delta > 0 ? "text-emerald-400" : "text-rose-400"
+                            }`}
+                          >
+                            {delta > 0 ? "▲" : "▼"}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 px-2.5 border-r border-[#471d3c] text-right text-[#e4c7dc] whitespace-nowrap tabular-nums">
                         {formatPts(dailyAvg)}/d
@@ -1122,13 +1365,13 @@ export default function AllianceDuelPage() {
               </tbody>
             </table>
           ) : (
-            <table className="w-full min-w-[680px] border-collapse text-left border border-[#5c274e]">
+            <table className="w-full min-w-[700px] border-collapse text-left border border-[#5c274e]">
               <thead>
                 <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px] bg-[#220d1c]">
-                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap sticky left-0 z-20 bg-[#220d1c] w-9">
                     #
                   </th>
-                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap">
+                  <th className="py-2 px-2.5 border-r border-[#471d3c] whitespace-nowrap sticky left-9 z-20 bg-[#220d1c]">
                     Member
                   </th>
                   {DAYS.map((d) => (
@@ -1145,32 +1388,40 @@ export default function AllianceDuelPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#471d3c]">
-                {dailyMatrix.map((row, idx) => (
-                  <tr
-                    key={row.player_name}
-                    className={idx % 2 === 0 ? "bg-[#2b1024]/40" : ""}
-                  >
-                    <td className="py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums">
-                      {idx + 1}
-                    </td>
-                    <td className="py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap">
-                      <PlayerLink playerName={row.player_name} />
-                    </td>
-                    {row.days.map((pts, i) => (
+                {dailyMatrix.map((row, idx) => {
+                  const rowBg = idx % 2 === 0 ? "bg-[#2b1024]" : "bg-[#33142b]";
+                  return (
+                    <tr key={row.player_name} className={rowBg}>
                       <td
-                        key={i}
-                        className={`py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap tabular-nums ${
-                          pts > 0 ? "text-emerald-300" : "text-[#9d6e8f]"
-                        }`}
+                        className={`py-2 px-2.5 border-r border-[#471d3c] text-[#f9a8d4] whitespace-nowrap tabular-nums sticky left-0 z-10 w-9 ${rowBg}`}
                       >
-                        {pts > 0 ? formatPts(pts) : "—"}
+                        {idx + 1}
                       </td>
-                    ))}
-                    <td className="py-2 px-2.5 text-right font-bold text-white whitespace-nowrap tabular-nums">
-                      {formatPts(row.total)}
-                    </td>
-                  </tr>
-                ))}
+                      <td
+                        className={`py-2 px-2.5 border-r border-[#471d3c] font-semibold whitespace-nowrap sticky left-9 z-10 ${rowBg}`}
+                      >
+                        <PlayerLink playerName={row.player_name} />
+                      </td>
+                      {row.days.map((pts, i) => (
+                        <td
+                          key={i}
+                          className={`py-2 px-2.5 border-r border-[#471d3c] text-right whitespace-nowrap tabular-nums ${
+                            pts >= dailyMinPts
+                              ? "text-emerald-300"
+                              : pts > 0
+                              ? "text-amber-300"
+                              : "text-rose-400/70"
+                          }`}
+                        >
+                          {pts > 0 ? formatPts(pts) : "—"}
+                        </td>
+                      ))}
+                      <td className="py-2 px-2.5 text-right font-bold text-white whitespace-nowrap tabular-nums">
+                        {formatPts(row.total)}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {dailyMatrix.length === 0 && (
                   <tr>
                     <td colSpan={9} className="py-4 text-center text-[#e4c7dc]">
