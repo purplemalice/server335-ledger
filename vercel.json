@@ -11,6 +11,10 @@
     {
       "path": "/api/desk/cron?job=week-ahead",
       "schedule": "0 1 * * 1"
+    },
+    {
+      "path": "/api/kvk/sync",
+      "schedule": "0 4 * * 0"
     }
   ]
 }
