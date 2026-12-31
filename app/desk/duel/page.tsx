@@ -111,102 +111,6 @@ function formatPts(n: number) {
   return n.toLocaleString();
 }
 
-const INITIAL_NODC_ROSTER = [
-  "HamPanties",
-  "Ksenie",
-  "DrSicAmego",
-  "summergrace93",
-  "Msdubs",
-  "12shadow0",
-  "DrKohakuStone",
-  "DrBubonicBouncer",
-  "DrCinnamonBuns",
-  "CJ412",
-  "Señor-SnowbaLL",
-  "Mollyb19",
-  "Jannylbl",
-  "Dunstable",
-  "areeo",
-  "Pablo-111",
-  "DaGrinch",
-  "Fullánk",
-  "SaintMeliora",
-  "azul-azul",
-  "HelloClitty",
-  "limoman",
-  "Truckman",
-  "WolframPlague",
-  "GeneralDSolo",
-  "HamBoxers",
-  "nakiris",
-  "Mewzu",
-  "Clumsyhippo",
-  "DrDoomfenshmirtzy",
-  "JoMass",
-  "WarriorM26",
-  "DraCandle",
-  "R€D•R€AP€R",
-  "DenverDeeMarie",
-  "SevoSays",
-  "CanadianMom",
-  "Pice",
-  "Belze2678",
-  "Fizzgig96",
-  "clrprsntdngr",
-  "Audimc",
-  "TheGrayHawk",
-  "Leviticor",
-  "StealthRat",
-  "Darkrider317",
-  "CoffeeFerret",
-  "Greensmoke",
-  "NardthegiantDoctor",
-  "DrRuriStone",
-  "FlimFlam",
-  "sinir",
-  "Dru-15",
-  "DrKlopek",
-  "Dark8Angel8",
-  "TheDuchessDoom",
-  "ClassClown",
-  "nilf",
-  "TacticalDoom",
-  "Winhobbes",
-  "GobbleFreak",
-  "Thalgaren",
-  "RemiLee",
-  "Krillerkruller",
-  "SalvageDoctor",
-  "PlaugeDoctorDude",
-  "VOLKEYY",
-  "DoctorEDM",
-  "MzKellz",
-  "Marremelad",
-  "thorncherry",
-  "GatDan",
-  "DrKellyx",
-  "6cTCUOjg",
-  "HazelGreene",
-  "WillMaFingaDo",
-  "~Emrys",
-  "coyotefreepile",
-  "meathouse",
-  "Jaffa58",
-  "ChildStoneSpy27",
-  "Anarazell",
-  "DazzaC",
-  "HekateHekate",
-  "moon1990-2",
-  "angelichellfire",
-  "DrAbery",
-  "StarChild77",
-  "Win1102",
-  "AFC1903",
-  "krystalmoonstar",
-  "breezy44801",
-  "DoctorNix25",
-];
-
 export default function AllianceDuelPage() {
   const currentMonday = useMemo(() => getCurrentWeekMondayUtc(), []);
   const [weekStart, setWeekStart] = useState(currentMonday);
@@ -215,7 +119,8 @@ export default function AllianceDuelPage() {
   const [saveMode, setSaveMode] = useState<"set" | "add">("set");
   const [viewMode, setViewMode] = useState<"weekly" | "daily">("weekly");
 
-  const [knownRoster, setKnownRoster] = useState<string[]>(INITIAL_NODC_ROSTER);
+  const [knownRoster, setKnownRoster] = useState<string[]>([]);
+  const [aliasMap, setAliasMap] = useState<Record<string, string>>({});
   const [availableWeeks, setAvailableWeeks] = useState<WeekSummary[]>([]);
   const [draftRows, setDraftRows] = useState<ParsedDraftRow[]>([]);
   const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
@@ -257,19 +162,24 @@ export default function AllianceDuelPage() {
         setAvailableWeeks(data.availableWeeks);
       }
 
+      if (data.aliases && typeof data.aliases === "object") {
+        setAliasMap(data.aliases);
+      }
+
       const rosterFromApi: string[] = Array.isArray(data.rosterNames)
         ? data.rosterNames
         : Array.isArray(data.roster)
         ? data.roster
         : [];
-      setKnownRoster((prev) =>
+
+      // Replace roster strictly with the logged-in alliance's members
+      setKnownRoster(
         Array.from(
           new Set([
-            ...prev,
             ...rosterFromApi,
             ...contribs.map((c) => c.player_name).filter(Boolean),
           ])
-        )
+        ).sort((a, b) => a.localeCompare(b))
       );
     }
   }
@@ -299,11 +209,18 @@ export default function AllianceDuelPage() {
   }, [draftRows]);
 
   function addParsedRowsToDraft(rawExtracted: RawDuelRow[], sourceLabel: string) {
+    // Apply saved alliance aliases before running fuzzy roster matching
+    const resolvedExtracted = rawExtracted.map((row) => {
+      const key = row.player_name.trim().toLowerCase();
+      const mapped = aliasMap[key];
+      return mapped ? { ...row, player_name: mapped } : row;
+    });
+
     const existingPoints = new Set<number>([
       ...draftRows.map((r) => Number(r.points) || 0),
     ]);
     const matched = matchExtractedDuelRows(
-      rawExtracted,
+      resolvedExtracted,
       knownRoster,
       existingPoints,
       0.45
@@ -330,9 +247,7 @@ export default function AllianceDuelPage() {
       return;
     }
     const modeLabel =
-      uploadMode === "daily"
-        ? `${DAYS[selectedDay].label}`
-        : "Weekly Total";
+      uploadMode === "daily" ? `${DAYS[selectedDay].label}` : "Weekly Total";
     addParsedRowsToDraft(
       parsed,
       `Quick-pasted ${parsed.length} ${modeLabel} row(s)`
@@ -365,6 +280,20 @@ export default function AllianceDuelPage() {
 
     const payloadEntries = Array.from(dedupMap.values());
 
+    // Capture any confirmed rename mappings to persist for this alliance
+    const confirmedAliases = draftRows
+      .filter(
+        (r) =>
+          r.raw_extracted_name &&
+          r.player_name.trim() &&
+          r.raw_extracted_name.trim().toLowerCase() !==
+            r.player_name.trim().toLowerCase()
+      )
+      .map((r) => ({
+        alias_name: r.raw_extracted_name!.trim(),
+        canonical_name: r.player_name.trim(),
+      }));
+
     try {
       const res = await fetch("/api/desk/duel-points", {
         method: "POST",
@@ -375,20 +304,13 @@ export default function AllianceDuelPage() {
           upload_mode: uploadMode,
           day_index: uploadMode === "daily" ? selectedDay : undefined,
           entries: payloadEntries,
+          aliases: confirmedAliases,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setStatus(`Error: ${data.error || "Save failed"}`);
       } else {
-        setKnownRoster((prev) =>
-          Array.from(
-            new Set([
-              ...prev,
-              ...payloadEntries.map((e) => e.player_name).filter(Boolean),
-            ])
-          )
-        );
         setDraftRows([]);
         setStatus(data.message);
         await loadWeek(weekStart);
@@ -441,7 +363,10 @@ export default function AllianceDuelPage() {
 
   // Matrix rows for Daily Breakdown view
   const dailyMatrix = useMemo(() => {
-    const map = new Map<string, { player_name: string; days: number[]; total: number }>();
+    const map = new Map<
+      string,
+      { player_name: string; days: number[]; total: number }
+    >();
     for (const r of savedRows) {
       map.set(r.player_name.toLowerCase(), {
         player_name: r.player_name,
@@ -492,8 +417,11 @@ export default function AllianceDuelPage() {
           </h1>
           <p className="text-[#e4c7dc] mt-1">
             Current baseline goal:{" "}
-            <strong className="text-white">{formatPts(activeBaselinePts)} / week</strong>{" "}
-            ({formatPts(Math.round(activeBaselinePts / 6))} / day). Click any week below to inspect standings.
+            <strong className="text-white">
+              {formatPts(activeBaselinePts)} / week
+            </strong>{" "}
+            ({formatPts(Math.round(activeBaselinePts / 6))} / day). Click any
+            week below to inspect standings.
           </p>
         </div>
 
@@ -567,7 +495,8 @@ export default function AllianceDuelPage() {
                       isSelected ? "text-[#180713]/80" : "text-[#e4c7dc]"
                     }`}
                   >
-                    ✓ {wk.met_baseline_count} met 18M · ⚠ {wk.under_baseline_count} under
+                    ✓ {wk.met_baseline_count} met 18M · ⚠{" "}
+                    {wk.under_baseline_count} under
                   </div>
                 )}
               </button>
@@ -872,6 +801,7 @@ export default function AllianceDuelPage() {
                         row.raw_extracted_name !== row.player_name && (
                           <div className="text-[10px] text-[#c79bbd]">
                             Matched &ldquo;{row.raw_extracted_name}&rdquo; to roster
+                            (will remember this alias on save)
                           </div>
                         )
                       )}
@@ -940,7 +870,8 @@ export default function AllianceDuelPage() {
             <option value="weekly">Per Week Total</option>
           </select>
           <span className="text-[#e4c7dc]">
-            = <strong className="text-white">{formatPts(activeBaselinePts)}</strong> weekly target
+            = <strong className="text-white">{formatPts(activeBaselinePts)}</strong>{" "}
+            weekly target
           </span>
         </div>
 
