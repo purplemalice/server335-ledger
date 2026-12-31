@@ -116,10 +116,13 @@ export default function AllianceDuelPage() {
   const [weekStart, setWeekStart] = useState(currentMonday);
   const [uploadMode, setUploadMode] = useState<"weekly" | "daily">("weekly");
   const [selectedDay, setSelectedDay] = useState<number>(0); // 0 = Mon
+  const [pingScope, setPingScope] = useState<"weekly" | number>(0); // "weekly" or 0=Mon..5=Sat
+  const [pingRule, setPingRule] = useState<"zero" | "under">("under");
   const [saveMode, setSaveMode] = useState<"set" | "add">("set");
   const [viewMode, setViewMode] = useState<"weekly" | "daily">("weekly");
 
   const [knownRoster, setKnownRoster] = useState<string[]>([]);
+  const [currentRoster, setCurrentRoster] = useState<string[]>([]);
   const [aliasMap, setAliasMap] = useState<Record<string, string>>({});
   const [memberStatuses, setMemberStatuses] = useState<
     Record<string, { status: string; note: string }>
@@ -196,6 +199,16 @@ export default function AllianceDuelPage() {
             ...contribs.map((c) => c.player_name).filter(Boolean),
           ])
         )
+          .map((name) => name.trim())
+          .filter((name) => name.length > 0 && !/^\d+$/.test(name))
+          .sort((a, b) => a.localeCompare(b))
+      );
+
+      const currentFromApi: string[] = Array.isArray(data.currentRosterNames)
+        ? data.currentRosterNames
+        : rosterFromApi;
+      setCurrentRoster(
+        currentFromApi
           .map((name) => name.trim())
           .filter((name) => name.length > 0 && !/^\d+$/.test(name))
           .sort((a, b) => a.localeCompare(b))
@@ -552,26 +565,55 @@ export default function AllianceDuelPage() {
     }
   }
 
-  function handleCopyMissingDayPings() {
-    const logged = new Set(
-      dailyRows
-        .filter((d) => d.day_index === selectedDay && Number(d.points) > 0)
-        .map((d) => d.player_name.toLowerCase())
-    );
-    const missing = knownRoster.filter((name) => {
-      const st = memberStatuses[name.toLowerCase()]?.status;
-      return !logged.has(name.toLowerCase()) && st !== "excused" && st !== "alt";
+  function handleCopyMissingPings() {
+    const baseRoster = currentRoster.length > 0 ? currentRoster : knownRoster;
+    const isWeekly = pingScope === "weekly";
+    const threshold = isWeekly ? activeBaselinePts : dailyMinPts;
+    const scopeLabel = isWeekly ? "Weekly" : DAYS[pingScope].label;
+
+    const pointsMap = new Map<string, number>();
+    if (isWeekly) {
+      for (const r of savedRows) {
+        pointsMap.set(r.player_name.toLowerCase(), Number(r.points) || 0);
+      }
+    } else {
+      for (const d of dailyRows) {
+        if (d.day_index === pingScope) {
+          const key = d.player_name.toLowerCase();
+          pointsMap.set(key, (pointsMap.get(key) || 0) + (Number(d.points) || 0));
+        }
+      }
+    }
+
+    const flagged = baseRoster.filter((name) => {
+      const lower = name.toLowerCase();
+      const st = memberStatuses[lower]?.status;
+      if (st === "excused" || st === "alt") return false;
+
+      const pts = pointsMap.get(lower) || 0;
+      return pingRule === "zero" ? pts <= 0 : pts < threshold;
     });
-    if (missing.length === 0) {
-      setStatus(
-        `Everyone active has points logged for ${DAYS[selectedDay].label}!`
-      );
+
+    if (flagged.length === 0) {
+      const ruleText =
+        pingRule === "zero"
+          ? "has 0 points"
+          : `is under ${formatPts(threshold)}`;
+      setStatus(`No active current members matched (${scopeLabel} · ${ruleText}).`);
       return;
     }
-    const text = `Friendly reminder for ${DAYS[selectedDay].label} Duel points:\n${missing.join(", ")}`;
+
+    const heading =
+      pingRule === "zero"
+        ? `Friendly reminder for ${scopeLabel} Duel points (0 logged):`
+        : `Friendly reminder for ${scopeLabel} Duel points (under ${formatPts(threshold)}):`;
+
+    const text = `${heading}\n${flagged.join(", ")}`;
     navigator.clipboard.writeText(text).catch(() => {});
     setStatus(
-      `Copied ${missing.length} missing ${DAYS[selectedDay].short} player(s) to clipboard.`
+      `Copied ${flagged.length} member(s) for ${scopeLabel} (${
+        pingRule === "zero" ? "0 pts" : `< ${formatPts(threshold)}`
+      }).`
     );
   }
 
@@ -1155,13 +1197,47 @@ export default function AllianceDuelPage() {
             >
               Aliases ({Object.keys(aliasMap).length})
             </button>
-            <button
-              type="button"
-              onClick={handleCopyMissingDayPings}
-              className="px-2.5 py-1 rounded-lg bg-[#471d3c] border border-[#6b305b] text-[#f9a8d4] font-bold text-[11px] hover:bg-[#5c274e]"
-            >
-              Copy Missing {DAYS[selectedDay].short}
-            </button>
+
+            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#220d1c] border border-[#6b305b] p-0.5">
+              <select
+                value={pingScope}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPingScope(val === "weekly" ? "weekly" : Number(val));
+                }}
+                className="rounded bg-[#190814] px-2 py-1 text-[11px] text-white"
+              >
+                <option value="weekly">Weekly</option>
+                {DAYS.map((d) => (
+                  <option key={d.index} value={d.index}>
+                    {d.short}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={pingRule}
+                onChange={(e) => setPingRule(e.target.value as "zero" | "under")}
+                className="rounded bg-[#190814] px-2 py-1 text-[11px] text-white"
+              >
+                <option value="zero">0 pts</option>
+                <option value="under">
+                  Under{" "}
+                  {formatPts(
+                    pingScope === "weekly" ? activeBaselinePts : dailyMinPts
+                  )}
+                </option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleCopyMissingPings}
+                className="px-2.5 py-1 rounded bg-[#471d3c] text-[#f9a8d4] font-bold text-[11px] hover:bg-[#5c274e]"
+              >
+                Copy List
+              </button>
+            </div>
+
             <button
               type="button"
               disabled={postingDiscord || savedRows.length === 0}
