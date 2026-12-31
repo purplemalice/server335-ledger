@@ -11,6 +11,7 @@ export default function DeskSettingsPage() {
   const [shieldWebhook, setShieldWebhook] = useState("");
   const [caravanWebhook, setCaravanWebhook] = useState("");
   const [theftsWebhook, setTheftsWebhook] = useState("");
+  const [duelWebhook, setDuelWebhook] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -26,6 +27,7 @@ export default function DeskSettingsPage() {
         setShieldWebhook(d.shield_webhook || "");
         setCaravanWebhook(d.caravan_webhook || "");
         setTheftsWebhook(d.thefts_webhook || "");
+        setDuelWebhook(d.duel_webhook || "");
       })
       .catch(() => {});
   }, []);
@@ -35,25 +37,36 @@ export default function DeskSettingsPage() {
     setSaving(true);
     setStatus(null);
     try {
-      const res = await fetch("/api/desk/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          alliance_name: allianceName,
-          newPassword: newPassword || undefined,
-          leaders_webhook: leadersWebhook,
-          members_webhook: membersWebhook,
-          shield_webhook: shieldWebhook,
-          caravan_webhook: caravanWebhook,
-          thefts_webhook: theftsWebhook,
+      const [res, duelRes] = await Promise.all([
+        fetch("/api/desk/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            alliance_name: allianceName,
+            newPassword: newPassword || undefined,
+            leaders_webhook: leadersWebhook,
+            members_webhook: membersWebhook,
+            shield_webhook: shieldWebhook,
+            caravan_webhook: caravanWebhook,
+            thefts_webhook: theftsWebhook,
+          }),
         }),
-      });
+        fetch("/api/desk/duel-points", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "save-webhook",
+            webhook_url: duelWebhook,
+          }),
+        }),
+      ]);
       const data = await res.json();
-      if (res.ok) {
+      const duelData = await duelRes.json();
+      if (res.ok && duelRes.ok) {
         setNewPassword("");
         setStatus(`✅ ${data.message}`);
       } else {
-        setStatus(`❌ ${data.error}`);
+        setStatus(`❌ ${!res.ok ? data.error : duelData.error}`);
       }
     } catch {
       setStatus("❌ Network error while saving.");
@@ -122,6 +135,7 @@ export default function DeskSettingsPage() {
             { label: "Raid Shield Channel Webhook", value: shieldWebhook, setter: setShieldWebhook },
             { label: "Caravans Channel Webhook", value: caravanWebhook, setter: setCaravanWebhook },
             { label: "Thefts Channel Webhook", value: theftsWebhook, setter: setTheftsWebhook },
+            { label: "Duel Recap Channel Webhook", value: duelWebhook, setter: setDuelWebhook },
           ].map((item) => (
             <div key={item.label} className="space-y-1">
               <label className="text-xs text-[#e4c7dc] block">{item.label}</label>
