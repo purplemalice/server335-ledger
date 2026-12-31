@@ -677,6 +677,14 @@ export default function AllianceDuelPage() {
                   const isDuplicate = duplicateNames.has(
                     row.player_name.trim().toLowerCase()
                   );
+                  const topCandidates =
+                    row.candidates && row.candidates.length > 0
+                      ? row.candidates
+                      : [];
+                  const remainingRoster = knownRoster.filter(
+                    (name) => !topCandidates.includes(name)
+                  );
+
                   return (
                     <div
                       key={idx}
@@ -688,7 +696,7 @@ export default function AllianceDuelPage() {
                           : "bg-[#220d1c] border-[#6b305b]"
                       }`}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="text"
                           placeholder="Player name"
@@ -707,8 +715,53 @@ export default function AllianceDuelPage() {
                               )
                             );
                           }}
-                          className="flex-1 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white"
+                          className="flex-1 min-w-[140px] rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white"
                         />
+
+                        {/* Always-available full roster dropdown */}
+                        {knownRoster.length > 0 && (
+                          <select
+                            value={
+                              knownRoster.includes(row.player_name)
+                                ? row.player_name
+                                : ""
+                            }
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              setDraftRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? {
+                                        ...r,
+                                        player_name: e.target.value,
+                                        match_status: "confirmed",
+                                      }
+                                    : r
+                                )
+                              );
+                            }}
+                            className="max-w-[180px] rounded-lg border border-[#6b305b] bg-[#190814] px-2 py-1.5 text-[11px] text-white"
+                          >
+                            <option value="">Change / pick member...</option>
+                            {topCandidates.length > 0 && (
+                              <optgroup label="Closest matches">
+                                {topCandidates.map((name) => (
+                                  <option key={`cand-${name}`} value={name}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            <optgroup label="All alliance members">
+                              {remainingRoster.map((name) => (
+                                <option key={name} value={name}>
+                                  {name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          </select>
+                        )}
+
                         <input
                           type="number"
                           placeholder="Points"
@@ -721,12 +774,14 @@ export default function AllianceDuelPage() {
                               )
                             );
                           }}
-                          className="w-36 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white text-right"
+                          className="w-32 rounded-lg border border-[#6b305b] bg-[#190814] px-2.5 py-1.5 text-white text-right"
                         />
                         <button
                           type="button"
                           onClick={() =>
-                            setDraftRows((prev) => prev.filter((_, i) => i !== idx))
+                            setDraftRows((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
                           }
                           className="px-2 py-1.5 rounded bg-[#190814] border border-[#6b305b] text-rose-300"
                         >
@@ -748,59 +803,30 @@ export default function AllianceDuelPage() {
                               &ldquo;{row.raw_extracted_name || row.player_name}&rdquo;
                             </strong>
                           </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {knownRoster.length > 0 && (
-                              <select
-                                defaultValue=""
-                                onChange={(e) => {
-                                  if (!e.target.value) return;
-                                  setDraftRows((prev) =>
-                                    prev.map((r, i) =>
-                                      i === idx
-                                        ? {
-                                            ...r,
-                                            player_name: e.target.value,
-                                            match_status: "confirmed",
-                                          }
-                                        : r
-                                    )
-                                  );
-                                }}
-                                className="rounded border border-[#6b305b] bg-[#220d1c] px-2 py-1 text-[11px] text-white"
-                              >
-                                <option value="">Pick existing member...</option>
-                                {(row.candidates && row.candidates.length > 0
-                                  ? row.candidates
-                                  : knownRoster
-                                ).map((name) => (
-                                  <option key={name} value={name}>
-                                    {name}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDraftRows((prev) =>
-                                  prev.map((r, i) =>
-                                    i === idx
-                                      ? { ...r, match_status: "confirmed" }
-                                      : r
-                                  )
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? { ...r, match_status: "confirmed" }
+                                    : r
                                 )
-                              }
-                              className="px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-semibold"
-                            >
-                              Keep as New Name
-                            </button>
-                          </div>
+                              )
+                            }
+                            className="px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-semibold"
+                          >
+                            Keep as New Name
+                          </button>
                         </div>
                       ) : (
                         row.raw_extracted_name &&
                         row.raw_extracted_name !== row.player_name && (
                           <div className="text-[10px] text-[#c79bbd]">
-                            Matched &ldquo;{row.raw_extracted_name}&rdquo; to roster
+                            Matched &ldquo;{row.raw_extracted_name}&rdquo; to{" "}
+                            <strong className="text-white">
+                              {row.player_name}
+                            </strong>{" "}
                             (will remember this alias on save)
                           </div>
                         )
