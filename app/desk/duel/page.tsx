@@ -140,6 +140,7 @@ export default function AllianceDuelPage() {
   const [flagging, setFlagging] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [quickPasteText, setQuickPasteText] = useState("");
+  const [autoFillZero, setAutoFillZero] = useState(true);
   const [showEntryForm, setShowEntryForm] = useState(false);
 
   // Customizable daily or weekly baseline
@@ -240,9 +241,15 @@ export default function AllianceDuelPage() {
     );
   }, [draftRows]);
 
-  function addParsedRowsToDraft(rawExtracted: RawDuelRow[], sourceLabel: string) {
+  function handleApplyQuickPaste() {
+    const parsed = parseQuickPasteLines(quickPasteText);
+    if (parsed.length === 0) {
+      setStatus("No valid lines found. Format each line as: PlayerName 12,345,678");
+      return;
+    }
+
     // Apply saved alliance aliases before running fuzzy roster matching
-    const resolvedExtracted = rawExtracted.map((row) => {
+    const resolvedExtracted = parsed.map((row) => {
       const key = row.player_name.trim().toLowerCase();
       const mapped = aliasMap[key];
       return mapped ? { ...row, player_name: mapped } : row;
@@ -258,31 +265,42 @@ export default function AllianceDuelPage() {
       0.7 // stricter threshold so unrelated names go to review instead of auto-matching
     );
 
-    setDraftRows((prev) => [...prev, ...matched]);
+    // Optional: auto-fill missing current roster members with 0 pts
+    let missingZeroRows: ParsedDraftRow[] = [];
+    if (autoFillZero) {
+      const coveredNames = new Set<string>([
+        ...draftRows.map((r) => r.player_name.trim().toLowerCase()),
+        ...matched.map((m) => m.player_name.trim().toLowerCase()),
+      ]);
+
+      const baseRoster = currentRoster.length > 0 ? currentRoster : knownRoster;
+      missingZeroRows = baseRoster
+        .filter((name) => !coveredNames.has(name.trim().toLowerCase()))
+        .map((name) => ({
+          player_name: name,
+          points: 0,
+          match_status: "confirmed" as const,
+          candidates: [],
+        }));
+    }
+
+    setDraftRows((prev) => [...prev, ...matched, ...missingZeroRows]);
+
     const needsReview = matched.filter(
       (m) => m.match_status === "needs-review"
     ).length;
 
-    setStatus(
-      needsReview > 0
-        ? `${sourceLabel}: auto-matched ${
-            matched.length - needsReview
-          } rows and flagged ${needsReview} unknown/unclear name(s) below.`
-        : `${sourceLabel}: parsed and auto-matched ${matched.length} rows.`
-    );
-  }
-
-  function handleApplyQuickPaste() {
-    const parsed = parseQuickPasteLines(quickPasteText);
-    if (parsed.length === 0) {
-      setStatus("No valid lines found. Format each line as: PlayerName 12,345,678");
-      return;
-    }
     const modeLabel =
       uploadMode === "daily" ? `${DAYS[selectedDay].label}` : "Weekly Total";
-    addParsedRowsToDraft(
-      parsed,
-      `Quick-pasted ${parsed.length} ${modeLabel} row(s)`
+
+    setStatus(
+      `Quick-pasted ${matched.length} ${modeLabel} row(s)` +
+        (missingZeroRows.length > 0
+          ? `, auto-added ${missingZeroRows.length} missing current member(s) with 0 pts`
+          : "") +
+        (needsReview > 0
+          ? `, and flagged ${needsReview} unknown/unclear name(s) below.`
+          : ".")
     );
     setQuickPasteText("");
   }
@@ -833,21 +851,32 @@ export default function AllianceDuelPage() {
               placeholder={"Msdubs 62,829,784\nKsenie 49,449,763"}
               className="w-full rounded-lg border border-[#6b305b] bg-[#190814] p-2.5 font-mono text-xs text-white placeholder-[#9d6e8f]"
             />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleApplyQuickPaste}
-                className="px-3 py-1.5 rounded-lg bg-[#10b981] text-[#062419] font-bold hover:bg-[#34d399]"
-              >
-                Parse &amp; Match Lines
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickPasteText("")}
-                className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#e4c7dc]"
-              >
-                Clear
-              </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleApplyQuickPaste}
+                  className="px-3 py-1.5 rounded-lg bg-[#10b981] text-[#062419] font-bold hover:bg-[#34d399]"
+                >
+                  Parse &amp; Match Lines
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickPasteText("")}
+                  className="px-3 py-1.5 rounded-lg bg-[#33142b] border border-[#6b305b] text-[#e4c7dc]"
+                >
+                  Clear
+                </button>
+              </div>
+              <label className="flex items-center gap-1.5 text-[11px] text-[#e4c7dc] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={autoFillZero}
+                  onChange={(e) => setAutoFillZero(e.target.checked)}
+                  className="rounded border-[#6b305b] bg-[#190814] accent-[#f472b6]"
+                />
+                <span>Auto-fill missing roster with 0</span>
+              </label>
             </div>
           </div>
 
