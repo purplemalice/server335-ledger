@@ -564,7 +564,7 @@ export async function PATCH(req: Request) {
   return NextResponse.json({ error: "Unknown PATCH action." }, { status: 400 });
 }
 
-// --- DELETE: Remove a saved alias mapping ---
+// --- DELETE: Remove a saved alias mapping OR delete a player's rows for a week ---
 export async function DELETE(req: Request) {
   const allianceTag = await getDeskAllianceTag();
   if (!allianceTag) {
@@ -573,11 +573,47 @@ export async function DELETE(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const aliasName = (searchParams.get("alias") || "").trim().toLowerCase();
-  if (!aliasName) {
-    return NextResponse.json({ error: "alias query param required." }, { status: 400 });
-  }
+  const playerName = (searchParams.get("player") || "").trim();
+  const weekStart = (searchParams.get("week") || "").trim();
 
   const supabase = getSupabase();
+
+  if (playerName && weekStart) {
+    const [{ error: dailyErr }, { error: weeklyErr }] = await Promise.all([
+      supabase
+        .from("alliance_duel_daily_contributions")
+        .delete()
+        .eq("alliance_tag", allianceTag)
+        .eq("week_start_date", weekStart)
+        .eq("player_name", playerName),
+      supabase
+        .from("alliance_duel_contributions")
+        .delete()
+        .eq("alliance_tag", allianceTag)
+        .eq("week_start_date", weekStart)
+        .eq("player_name", playerName),
+    ]);
+
+    if (dailyErr || weeklyErr) {
+      return NextResponse.json(
+        { error: dailyErr?.message || weeklyErr?.message || "Delete failed." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      message: `Deleted "${playerName}" from ${weekStart}.`,
+    });
+  }
+
+  if (!aliasName) {
+    return NextResponse.json(
+      { error: "alias OR (player + week) query params required." },
+      { status: 400 }
+    );
+  }
+
   const { error } = await supabase
     .from("alliance_player_aliases")
     .delete()
