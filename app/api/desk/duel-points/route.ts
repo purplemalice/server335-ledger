@@ -50,7 +50,7 @@ export async function GET(req: Request) {
   const [
     { data, error },
     { data: dailyData },
-    { data: memberRows },
+    { data: memberRows, error: memberErr },
     { data: allDuelRows },
     { data: aliasRows },
     { data: statusRows },
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
     dailyQuery,
     supabase
       .from("member_readings")
-      .select("player_name, snapshot_id, created_at")
+      .select("player_name, snapshot_id")
       .ilike("alliance_id", `%${allianceTag}%`)
       .order("snapshot_id", { ascending: false })
       .limit(500),
@@ -86,6 +86,10 @@ export async function GET(req: Request) {
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  if (memberErr) {
+    console.error("member_readings query error:", memberErr.message);
   }
 
   // Full historical roster (for past weeks and alias matching)
