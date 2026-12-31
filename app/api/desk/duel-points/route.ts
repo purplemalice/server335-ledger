@@ -60,9 +60,9 @@ export async function GET(req: Request) {
     dailyQuery,
     supabase
       .from("member_readings")
-      .select("player_name, created_at")
+      .select("player_name, snapshot_id, created_at")
       .ilike("alliance_id", `%${allianceTag}%`)
-      .order("created_at", { ascending: false })
+      .order("snapshot_id", { ascending: false })
       .limit(500),
     supabase
       .from("alliance_duel_contributions")
@@ -97,24 +97,18 @@ export async function GET(req: Request) {
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  // Current active roster (only players seen in the latest snapshot window)
+  // Current active roster (strictly the single latest snapshot_id)
   const validReadings = (memberRows || []).filter((r: any) => {
     const name = String(r.player_name || "").trim();
     return name.length > 0 && !/^\d+$/.test(name);
   });
 
-  const newestTime = validReadings[0]?.created_at
-    ? new Date(validReadings[0].created_at).getTime()
-    : 0;
-  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+  const latestSnapshotId = validReadings[0]?.snapshot_id;
 
   const currentRosterNames = Array.from(
     new Set(
       validReadings
-        .filter((r: any) => {
-          if (!newestTime || !r.created_at) return true;
-          return newestTime - new Date(r.created_at).getTime() <= ONE_DAY_MS;
-        })
+        .filter((r: any) => r.snapshot_id === latestSnapshotId)
         .map((r: any) => String(r.player_name).trim())
     )
   ).sort((a, b) => a.localeCompare(b));
