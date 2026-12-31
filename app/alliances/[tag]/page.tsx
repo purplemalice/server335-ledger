@@ -1,13 +1,22 @@
 // app/alliances/[tag]/page.tsx
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
+import AllianceTabs from "@/components/AllianceTabs";
 
 export const dynamic = "force-dynamic";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+function cleanUrl(raw?: string): string {
+  if (!raw) return "";
+  const match = raw.match(/https:\/\/[a-zA-Z0-9.-]+\.supabase\.co/);
+  return match ? match[0] : raw.trim();
+}
+
+function formatCompact(n: number): string {
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(Math.round(n));
+}
 
 function formatDuration(sec: number) {
   if (sec <= 0) return "—";
@@ -19,21 +28,14 @@ function formatDuration(sec: number) {
   return `${s}s`;
 }
 
-function formatTag(tag: string) {
-  return !tag || tag === "No alliance" ? "No alliance" : `[${tag}]`;
-}
-
-type PlayerRow = {
-  day: string;
-  uid: number;
-  name: string;
-  alliance_id: number;
-  alliance_tag: string;
-  sanctuary_lv: number;
-  inner_seconds: number;
-  outer_seconds: number;
-  total_seconds: number;
-  entered_inner: boolean;
+type Reading = {
+  playerId: string;
+  playerName: string;
+  allianceId: string;
+  allianceName: string;
+  might: number;
+  kills: number;
+  castleLevel: number | null;
 };
 
 export default async function AlliancePage({
@@ -44,269 +46,252 @@ export default async function AlliancePage({
   const { tag: rawTag } = await params;
   const tag = decodeURIComponent(rawTag);
 
+  const supabase = createClient(
+    cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
+  );
+
+  // 1. Load latest Server 335 event + its snapshots
+  const { data: events } = await supabase
+    .from("events")
+    .select("id, name")
+    .eq("server_id", 335)
+    .order("id", { ascending: false });
+
+  const { data: allSnapshotsRaw } = await supabase
+    .from("snapshots")
+    .select("id, event_id, label, captured_at")
+    .or("label.is.null,label.not.like.officer:%")
+    .order("id", { ascending: true });
+
+  const allSnapshots = allSnapshotsRaw ?? [];
+  const activeEvent =
+    (events ?? []).find((ev) =>
+      allSnapshots.some((s) => s.event_id === ev.id)
+    ) ?? events?.[0];
+
+  const eventSnaps = activeEvent
+    ? allSnapshots.filter((s) => s.event_id === activeEvent.id)
+    : [];
+
+  let startMembers: Reading[] = [];
+  let endMembers: Reading[] = [];
+
+  if (eventSnaps.length > 0) {
+    const snapIds = eventSnaps.map((s) => s.id);
+    const allRows: Record<string, unknown>[] = [];
+    let pageFrom = 0;
+    const pageSize = 1000;
+    while (true) {
+      const { data: pageData, error } = await supabase
+        .from("member_readings")
+        .select("*")
+        .in("snapshot_id", snapIds)
+        .order("id", { ascending: true })
+        .range(pageFrom, pageFrom + pageSize - 1);
+      if (error || !pageData || pageData.length === 0) break;
+      allRows.push(...pageData);
+      if (pageData.length < pageSize) break;
+      pageFrom += pageSize;
+    }
+
+    const rowsBySnap = new Map<number, Reading[]>();
+    for (const r of allRows) {
+      const sid = Number(r.snapshot_id);
+      if (!rowsBySnap.has(sid)) rowsBySnap.set(sid, []);
+      rowsBySnap.get(sid)!.push({
+        playerId: String(r.player_id),
+        playerName: String(r.player_name),
+        allianceId: String(r.alliance_id),
+        allianceName: String(r.alliance_name),
+        might: Number(r.might),
+        kills: Number(r.kills),
+        castleLevel: r.castle_level ? Number(r.castle_level) : null,
+      });
+    }
+
+    const startSnap = eventSnaps.find((s) => s.label === "start") || eventSnaps[0];
+    startMembers = rowsBySnap.get(startSnap.id) ?? [];
+
+    const latestByPlayer = new Map<string, Reading>();
+    for (const s of eventSnaps) {
+      for (const m of rowsBySnap.get(s.id) ?? []) {
+        if (m.might > 0) latestByPlayer.set(m.playerId, m);
+      }
+    }
+    endMembers = Array.from(latestByPlayer.values());
+  }
+
+  // Filter to this alliance
+  const startRoster = startMembers.filter((m) => m.allianceId === tag);
+  const currRoster = endMembers
+    .filter((m) => m.allianceId === tag)
+    .sort((a, b) => b.might - a.might);
+
+  const allianceName =
+    currRoster[0]?.allianceName || startRoster[0]?.allianceName || tag;
+
+  // Compute Joined / Left vs start snapshot (across whole server to show transfers)
+  const startById = new Map<string, Reading>(startMembers.map((m) => [m.playerId, m]));
+  const endById = new Map<string, Reading>(endMembers.map((m) => [m.playerId, m]));
+
+  const gained: {
+    playerId: string;
+    name: string;
+    might: number;
+    castleLevel: number | null;
+    kind: "new" | "from";
+    otherTag?: string;
+  }[] = [];
+
+  const lost: {
+    playerId: string;
+    name: string;
+    might: number;
+    castleLevel: number | null;
+    kind: "left" | "to";
+    otherTag?: string;
+  }[] = [];
+
+  for (const m of currRoster) {
+    const prev = startById.get(m.playerId);
+    if (!prev) {
+      gained.push({
+        playerId: m.playerId,
+        name: m.playerName,
+        might: m.might,
+        castleLevel: m.castleLevel,
+        kind: "new",
+      });
+    } else if (prev.allianceId !== tag) {
+      gained.push({
+        playerId: m.playerId,
+        name: m.playerName,
+        might: m.might,
+        castleLevel: m.castleLevel,
+        kind: "from",
+        otherTag: prev.allianceId,
+      });
+    }
+  }
+
+  for (const prev of startRoster) {
+    const curr = endById.get(prev.playerId);
+    if (!curr) {
+      lost.push({
+        playerId: prev.playerId,
+        name: prev.playerName,
+        might: prev.might,
+        castleLevel: prev.castleLevel,
+        kind: "left",
+      });
+    } else if (curr.allianceId !== tag) {
+      lost.push({
+        playerId: prev.playerId,
+        name: prev.playerName,
+        might: prev.might,
+        castleLevel: prev.castleLevel,
+        kind: "to",
+        otherTag: curr.allianceId,
+      });
+    }
+  }
+
+  const totalMight = currRoster.reduce((s, m) => s + m.might, 0);
+  const totalKills = currRoster.reduce((s, m) => s + m.kills, 0);
+
+  // Also load latest KvK data for this alliance
   const { data: battles } = await supabase
     .from("kvk_battles")
-    .select("*")
-    .order("day", { ascending: false });
+    .select("day")
+    .order("day", { ascending: false })
+    .limit(1);
+  const latestKvkDay = battles?.[0]?.day;
 
-  const battleList = battles ?? [];
-  const latestBattle = battleList[0];
-  const prevBattle = battleList[1];
-
-  if (!latestBattle) {
-    return (
-      <main className="mx-auto max-w-6xl p-6 space-y-4">
-        <Link href="/kvk" className="text-xs text-amber-300 hover:underline">
-          ← Back to KvK
-        </Link>
-        <h1 className="text-2xl font-bold">{formatTag(tag)}</h1>
-        <p className="text-zinc-400">No KvK battles synced yet.</p>
-      </main>
-    );
-  }
-
-  // Latest battle players (whole server, so we can track transfers too)
-  const { data: latestRows } = await supabase
-    .from("kvk_player_contributions")
-    .select("*")
-    .eq("day", latestBattle.day)
-    .order("inner_seconds", { ascending: false })
-    .order("total_seconds", { ascending: false });
-
-  const currAll = ((latestRows ?? []) as PlayerRow[]).filter(
-    (p) => (p.total_seconds ?? 0) > 0
-  );
-  const roster = currAll.filter((p) => (p.alliance_tag || "No alliance") === tag);
-
-  // Previous battle players for gained / lost funnel
-  let prevAll: PlayerRow[] = [];
-  if (prevBattle) {
-    const { data: prevRows } = await supabase
-      .from("kvk_player_contributions")
-      .select("*")
-      .eq("day", prevBattle.day);
-    prevAll = ((prevRows ?? []) as PlayerRow[]).filter(
-      (p) => (p.total_seconds ?? 0) > 0
-    );
-  }
-
-  const prevByUid = new Map<number, PlayerRow>(prevAll.map((p) => [p.uid, p]));
-  const currByUid = new Map<number, PlayerRow>(currAll.map((p) => [p.uid, p]));
-
-  type ChangeEntry = {
+  let kvkRows: {
     uid: number;
     name: string;
     sanctuary_lv: number;
-    kind: "new" | "from" | "left" | "to";
-    otherTag?: string;
-  };
+    inner_seconds: number;
+    outer_seconds: number;
+    total_seconds: number;
+  }[] = [];
 
-  const gained: ChangeEntry[] = [];
-  const lost: ChangeEntry[] = [];
-  const badgeMap = new Map<number, { label: string; tone: "emerald" | "amber" }>();
-
-  if (prevBattle) {
-    for (const p of roster) {
-      const prev = prevByUid.get(p.uid);
-      if (!prev) {
-        gained.push({
-          uid: p.uid,
-          name: p.name,
-          sanctuary_lv: p.sanctuary_lv,
-          kind: "new",
-        });
-        badgeMap.set(p.uid, { label: "NEW", tone: "emerald" });
-      } else {
-        const prevTag = prev.alliance_tag || "No alliance";
-        if (prevTag !== tag) {
-          gained.push({
-            uid: p.uid,
-            name: p.name,
-            sanctuary_lv: p.sanctuary_lv,
-            kind: "from",
-            otherTag: prevTag,
-          });
-          badgeMap.set(p.uid, {
-            label: `from ${formatTag(prevTag)}`,
-            tone: "amber",
-          });
-        }
-      }
-    }
-
-    for (const prev of prevAll) {
-      if ((prev.alliance_tag || "No alliance") === tag) {
-        const curr = currByUid.get(prev.uid);
-        if (!curr) {
-          lost.push({
-            uid: prev.uid,
-            name: prev.name,
-            sanctuary_lv: prev.sanctuary_lv,
-            kind: "left",
-          });
-        } else {
-          const currTag = curr.alliance_tag || "No alliance";
-          if (currTag !== tag) {
-            lost.push({
-              uid: prev.uid,
-              name: prev.name,
-              sanctuary_lv: prev.sanctuary_lv,
-              kind: "to",
-              otherTag: currTag,
-            });
-          }
-        }
-      }
-    }
+  if (latestKvkDay) {
+    const { data } = await supabase
+      .from("kvk_player_contributions")
+      .select("*")
+      .eq("day", latestKvkDay)
+      .eq("alliance_tag", tag)
+      .order("inner_seconds", { ascending: false });
+    kvkRows = (data ?? []).filter((p) => (p.total_seconds ?? 0) > 0);
   }
 
-  const totalInner = roster.reduce((s, p) => s + (p.inner_seconds ?? 0), 0);
-  const totalTime = roster.reduce((s, p) => s + (p.total_seconds ?? 0), 0);
-  const innerCount = roster.filter((p) => p.entered_inner).length;
-  const avgLv =
-    roster.length > 0
-      ? (roster.reduce((s, p) => s + (p.sanctuary_lv ?? 0), 0) / roster.length).toFixed(1)
-      : "—";
+  const kvkByName = new Map(kvkRows.map((p) => [p.name.toLowerCase(), p]));
+
+  const rosterData = currRoster.map((m) => {
+    const prev = startById.get(m.playerId);
+    let badge: { label: string; tone: "emerald" | "amber" } | undefined;
+    if (!prev) {
+      badge = { label: "NEW", tone: "emerald" };
+    } else if (prev.allianceId !== tag) {
+      badge = { label: `from [${prev.allianceId}]`, tone: "amber" };
+    }
+    const kvk = kvkByName.get(m.playerName.toLowerCase());
+    return {
+      playerId: m.playerId,
+      name: m.playerName,
+      might: m.might,
+      kills: m.kills,
+      castleLevel: m.castleLevel,
+      mightDelta: prev ? m.might - prev.might : 0,
+      killsDelta: prev ? m.kills - prev.kills : 0,
+      kvkInnerTime: kvk ? formatDuration(kvk.inner_seconds) : "—",
+      kvkTotalTime: kvk ? formatDuration(kvk.total_seconds) : "—",
+      badge,
+    };
+  });
 
   return (
     <main className="mx-auto max-w-6xl p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link href="/kvk" className="text-xs text-amber-300 hover:underline">
-            ← Back to KvK
-          </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">
-            {formatTag(tag)} · Server 335
-          </h1>
-          <p className="text-sm text-zinc-400">
-            Latest KvK roster &amp; weekly movement ({latestBattle.day}
-            {prevBattle ? ` vs ${prevBattle.day}` : ""})
-          </p>
-        </div>
+      <div>
+        <Link href="/" className="text-xs text-amber-300 hover:underline">
+          ← Back to Home
+        </Link>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight">
+          [{tag}] {allianceName}
+        </h1>
+        <p className="text-sm text-zinc-400">
+          {activeEvent ? `Event: ${activeEvent.name}` : "Server 335 Alliance"}
+          {latestKvkDay ? ` · Latest KvK: ${latestKvkDay}` : ""}
+        </p>
       </div>
 
       {/* Summary Stats */}
       <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 grid gap-4 md:grid-cols-4">
         <div>
-          <p className="text-xs uppercase text-zinc-400">Active Players</p>
-          <p className="text-lg font-semibold">{roster.length}</p>
+          <p className="text-xs uppercase text-zinc-400">Total Might</p>
+          <p className="text-lg font-semibold text-white">{formatCompact(totalMight)}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-zinc-400">Entered Inner Ring</p>
-          <p className="text-lg font-semibold">{innerCount}</p>
+          <p className="text-xs uppercase text-zinc-400">Total Kills</p>
+          <p className="text-lg font-semibold text-amber-300">{formatCompact(totalKills)}</p>
         </div>
         <div>
-          <p className="text-xs uppercase text-zinc-400">Inner / Total Time</p>
-          <p className="text-lg font-semibold text-amber-300">
-            {formatDuration(totalInner)}{" "}
-            <span className="text-zinc-400 font-normal text-sm">
-              / {formatDuration(totalTime)}
-            </span>
+          <p className="text-xs uppercase text-zinc-400">Members</p>
+          <p className="text-lg font-semibold">{currRoster.length}</p>
+        </div>
+        <div>
+          <p className="text-xs uppercase text-zinc-400">Joined / Left</p>
+          <p className="text-lg font-semibold">
+            <span className="text-emerald-400">+{gained.length}</span>
+            <span className="text-zinc-500"> / </span>
+            <span className="text-rose-400">-{lost.length}</span>
           </p>
         </div>
-        <div>
-          <p className="text-xs uppercase text-zinc-400">Avg Sanctuary Lv</p>
-          <p className="text-lg font-semibold">{avgLv}</p>
-        </div>
       </section>
 
-      {/* Weekly Gained / Lost Funnel */}
-      {prevBattle && (
-        <section className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-emerald-500/20 bg-zinc-900/60 p-4 space-y-2">
-            <h2 className="text-sm font-semibold text-emerald-400">
-              Gained vs {prevBattle.day} ({gained.length})
-            </h2>
-            {gained.length === 0 ? (
-              <p className="text-xs text-zinc-500">No players gained this week.</p>
-            ) : (
-              <div className="max-h-60 overflow-y-auto divide-y divide-zinc-800/70 text-xs">
-                {gained.map((p) => (
-                  <div key={p.uid} className="flex justify-between py-1.5">
-                    <span className="font-medium text-zinc-200">{p.name}</span>
-                    <span className="text-zinc-400">
-                      {p.kind === "new" ? "NEW to S335" : `from ${formatTag(p.otherTag ?? "")}`} · Lv {p.sanctuary_lv}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-rose-500/20 bg-zinc-900/60 p-4 space-y-2">
-            <h2 className="text-sm font-semibold text-rose-400">
-              Lost vs {prevBattle.day} ({lost.length})
-            </h2>
-            {lost.length === 0 ? (
-              <p className="text-xs text-zinc-500">No players lost this week.</p>
-            ) : (
-              <div className="max-h-60 overflow-y-auto divide-y divide-zinc-800/70 text-xs">
-                {lost.map((p) => (
-                  <div key={p.uid} className="flex justify-between py-1.5">
-                    <span className="font-medium text-zinc-200">{p.name}</span>
-                    <span className="text-zinc-400">
-                      {p.kind === "left" ? "LEFT S335" : `to ${formatTag(p.otherTag ?? "")}`} · Lv {p.sanctuary_lv}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* Roster Table */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">
-          {formatTag(tag)} Roster ({roster.length})
-        </h2>
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/60">
-          <table className="w-full text-sm">
-            <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
-              <tr>
-                <th className="px-4 py-3 text-left">Player</th>
-                <th className="px-4 py-3 text-right">Lv</th>
-                <th className="px-4 py-3 text-right">Inner Time</th>
-                <th className="px-4 py-3 text-right">Outer Time</th>
-                <th className="px-4 py-3 text-right">Total Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/70">
-              {roster.map((p) => {
-                const badge = badgeMap.get(p.uid);
-                return (
-                  <tr key={p.uid} className="hover:bg-zinc-800/40">
-                    <td className="px-4 py-2.5 font-medium">
-                      <span>{p.name}</span>
-                      {badge && (
-                        <span
-                          className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                            badge.tone === "emerald"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-amber-500/20 text-amber-300"
-                          }`}
-                        >
-                          {badge.label}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">{p.sanctuary_lv}</td>
-                    <td className="px-4 py-2.5 text-right text-amber-300">
-                      {formatDuration(p.inner_seconds)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      {formatDuration(p.outer_seconds)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      {formatDuration(p.total_seconds)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AllianceTabs tag={tag} roster={rosterData} gained={gained} lost={lost} />
     </main>
   );
 }
