@@ -1,8 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import {
-  calculateAllianceEventDelta,
   AllianceDelta,
-  MemberReading,
 } from "@/lib/ledger";
 import LedgerClient, {
   KvkScoreInfo,
@@ -76,9 +74,12 @@ export default async function HomePage({
       );
     }
 
-    const eventList = (events || []) as EventSummaryItem[];
+    const eventList = (events || []) as { id: number; name: string }[];
     const selectedEvent =
-      eventList.find((e) => String(e.id) === eventParam) || eventList[0];
+      eventList.find((e) => String(e.id) === eventParam) || eventList[0] || null;
+    const compareEvent = compareParam
+      ? eventList.find((e) => String(e.id) === compareParam) || null
+      : null;
 
     if (!selectedEvent) {
       return (
@@ -101,18 +102,24 @@ export default async function HomePage({
       .eq("event_id", selectedEvent.id)
       .order("captured_at", { ascending: true });
 
-    const timeline = (snapshots || []) as SnapshotTimelineItem[];
+    const timelineSnapshots: SnapshotTimelineItem[] = (snapshots || []).map(
+      (s: any) => ({
+        ...s,
+        capturedAt: s.captured_at,
+        readings: [],
+      })
+    );
 
     return (
       <LedgerClient
         events={eventList}
+        eventSummaries={[] as EventSummaryItem[]}
         selectedEventId={selectedEvent.id}
-        compareParam={compareParam}
-        timeline={timeline}
+        compareEventId={compareEvent ? compareEvent.id : null}
         alliances={[] as AllianceDelta[]}
-        compareAlliances={[] as AllianceDelta[]}
-        members={[] as MemberReading[]}
-        kvkScores={[] as KvkScoreInfo[]}
+        compareAlliances={null}
+        kvkByAlliance={{} as Record<string, KvkScoreInfo>}
+        timelineSnapshots={timelineSnapshots}
       />
     );
   } catch (err: any) {
