@@ -172,14 +172,17 @@ export default function AllianceDuelPage() {
         ? data.roster
         : [];
 
-      // Replace roster strictly with the logged-in alliance's members
+      // Replace roster strictly with the logged-in alliance's members (no pure numeric IDs)
       setKnownRoster(
         Array.from(
           new Set([
             ...rosterFromApi,
             ...contribs.map((c) => c.player_name).filter(Boolean),
           ])
-        ).sort((a, b) => a.localeCompare(b))
+        )
+          .map((name) => name.trim())
+          .filter((name) => name.length > 0 && !/^\d+$/.test(name))
+          .sort((a, b) => a.localeCompare(b))
       );
     }
   }
@@ -223,7 +226,7 @@ export default function AllianceDuelPage() {
       resolvedExtracted,
       knownRoster,
       existingPoints,
-      0.45
+      0.7 // stricter threshold so unrelated names go to review instead of auto-matching
     );
 
     setDraftRows((prev) => [...prev, ...matched]);
