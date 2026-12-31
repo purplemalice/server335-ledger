@@ -1,237 +1,174 @@
-// app/alliances/[tag]/page.tsx
-import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
-import AllianceTabs from "@/components/AllianceTabs";
+"use client";
 
-export const dynamic = "force-dynamic";
-
-function cleanUrl(raw?: string): string {
-  if (!raw) return "";
-  const match = raw.match(/https:\/\/[a-zA-Z0-9.-]+\.supabase\.co/);
-  return match ? match[0] : raw.trim();
-}
+import { useState } from "react";
 
 function formatCompact(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(Math.round(n));
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(1)}K`;
+  return `${sign}${Math.round(abs)}`;
 }
 
-function formatDuration(sec: number) {
-  if (sec <= 0) return "—";
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
-  return `${s}s`;
-}
-
-type Reading = {
+type RosterItem = {
   playerId: string;
-  playerName: string;
-  allianceId: string;
-  allianceName: string;
+  name: string;
   might: number;
   kills: number;
   castleLevel: number | null;
+  mightDelta: number;
+  killsDelta: number;
+  kvkInnerTime: string;
+  kvkTotalTime: string;
+  badge?: { label: string; tone: "emerald" | "amber" };
 };
 
-export default async function AlliancePage({
-  params,
+type ChangeItem = {
+  playerId: string;
+  name: string;
+  might: number;
+  castleLevel: number | null;
+  kind: "new" | "from" | "left" | "to";
+  otherTag?: string;
+};
+
+export default function AllianceTabs({
+  tag,
+  roster,
+  gained,
+  lost,
 }: {
-  params: Promise<{ tag: string }>;
+  tag: string;
+  roster: RosterItem[];
+  gained: ChangeItem[];
+  lost: ChangeItem[];
 }) {
-  const { tag: rawTag } = await params;
-  const tag = decodeURIComponent(rawTag);
+  const [tab, setTab] = useState<"roster" | "movement">("roster");
 
-  const supabase = createClient(
-    cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
+        <button
+          type="button"
+          onClick={() => setTab("roster")}
+          className={`rounded-lg px-3.5 py-1.5 text-sm font-medium ${
+            tab === "roster"
+              ? "bg-amber-400/15 text-amber-300 border border-amber-400/40"
+              : "bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200"
+          }`}
+        >
+          Roster &amp; Might ({roster.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("movement")}
+          className={`rounded-lg px-3.5 py-1.5 text-sm font-medium ${
+            tab === "movement"
+              ? "bg-amber-400/15 text-amber-300 border border-amber-400/40"
+              : "bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200"
+          }`}
+        >
+          Joined / Left{" "}
+          <span className="ml-1 text-xs">
+            <span className="text-emerald-400">+{gained.length}</span>
+            <span className="text-zinc-500"> / </span>
+            <span className="text-rose-400">-{lost.length}</span>
+          </span>
+        </button>
+      </div>
+
+      {tab === "roster" && (
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/60">
+          <table className="w-full text-sm">
+            <thead className="border-b border-zinc-800 text-xs uppercase text-zinc-400">
+              <tr>
+                <th className="px-4 py-3 text-left">Player</th>
+                <th className="px-4 py-3 text-right">Lv</th>
+                <th className="px-4 py-3 text-right">Might</th>
+                <th className="px-4 py-3 text-right">Kills</th>
+                <th className="px-4 py-3 text-right">KvK Inner</th>
+                <th className="px-4 py-3 text-right">KvK Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/70">
+              {roster.map((p) => (
+                <tr key={p.playerId} className="hover:bg-zinc-800/40">
+                  <td className="px-4 py-2.5 font-medium">
+                    <span>{p.name}</span>
+                    {p.badge && (
+                      <span
+                        className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          p.badge.tone === "emerald"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-amber-500/20 text-amber-300"
+                        }`}
+                      >
+                        {p.badge.label}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right">{p.castleLevel ?? "—"}</td>
+                  <td className="px-4 py-2.5 text-right font-medium text-white">
+                    {formatCompact(p.might)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right text-amber-300">
+                    {formatCompact(p.kills)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right text-zinc-300">{p.kvkInnerTime}</td>
+                  <td className="px-4 py-2.5 text-right text-zinc-400">{p.kvkTotalTime}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === "movement" && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-emerald-500/20 bg-zinc-900/60 p-4 space-y-2">
+            <h2 className="text-sm font-semibold text-emerald-400">
+              Joined [{tag}] ({gained.length})
+            </h2>
+            {gained.length === 0 ? (
+              <p className="text-xs text-zinc-500">No new members this event.</p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto divide-y divide-zinc-800/70 text-xs">
+                {gained.map((p) => (
+                  <div key={p.playerId} className="flex justify-between py-1.5">
+                    <span className="font-medium text-zinc-200">{p.name}</span>
+                    <span className="text-zinc-400">
+                      {p.kind === "new" ? "NEW to S335" : `from [${p.otherTag}]`} ·{" "}
+                      {formatCompact(p.might)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-rose-500/20 bg-zinc-900/60 p-4 space-y-2">
+            <h2 className="text-sm font-semibold text-rose-400">
+              Left [{tag}] ({lost.length})
+            </h2>
+            {lost.length === 0 ? (
+              <p className="text-xs text-zinc-500">No members left this event.</p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto divide-y divide-zinc-800/70 text-xs">
+                {lost.map((p) => (
+                  <div key={p.playerId} className="flex justify-between py-1.5">
+                    <span className="font-medium text-zinc-200">{p.name}</span>
+                    <span className="text-zinc-400">
+                      {p.kind === "left" ? "LEFT S335" : `to [${p.otherTag}]`} ·{" "}
+                      {formatCompact(p.might)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
-
-  // 1. Load latest Server 335 event + its snapshots
-  const { data: events } = await supabase
-    .from("events")
-    .select("id, name")
-    .eq("server_id", 335)
-    .order("id", { ascending: false });
-
-  const { data: allSnapshotsRaw } = await supabase
-    .from("snapshots")
-    .select("id, event_id, label, captured_at")
-    .or("label.is.null,label.not.like.officer:%")
-    .order("id", { ascending: true });
-
-  const allSnapshots = allSnapshotsRaw ?? [];
-  const activeEvent =
-    (events ?? []).find((ev) =>
-      allSnapshots.some((s) => s.event_id === ev.id)
-    ) ?? events?.[0];
-
-  const eventSnaps = activeEvent
-    ? allSnapshots.filter((s) => s.event_id === activeEvent.id)
-    : [];
-
-  let startMembers: Reading[] = [];
-  let endMembers: Reading[] = [];
-
-  if (eventSnaps.length > 0) {
-    const snapIds = eventSnaps.map((s) => s.id);
-    const allRows: Record<string, unknown>[] = [];
-    let pageFrom = 0;
-    const pageSize = 1000;
-    while (true) {
-      const { data: pageData, error } = await supabase
-        .from("member_readings")
-        .select("*")
-        .in("snapshot_id", snapIds)
-        .order("id", { ascending: true })
-        .range(pageFrom, pageFrom + pageSize - 1);
-      if (error || !pageData || pageData.length === 0) break;
-      allRows.push(...pageData);
-      if (pageData.length < pageSize) break;
-      pageFrom += pageSize;
-    }
-
-    const rowsBySnap = new Map<number, Reading[]>();
-    for (const r of allRows) {
-      const sid = Number(r.snapshot_id);
-      if (!rowsBySnap.has(sid)) rowsBySnap.set(sid, []);
-      rowsBySnap.get(sid)!.push({
-        playerId: String(r.player_id),
-        playerName: String(r.player_name),
-        allianceId: String(r.alliance_id),
-        allianceName: String(r.alliance_name),
-        might: Number(r.might),
-        kills: Number(r.kills),
-        castleLevel: r.castle_level ? Number(r.castle_level) : null,
-      });
-    }
-
-    const startSnap = eventSnaps.find((s) => s.label === "start") || eventSnaps[0];
-    startMembers = rowsBySnap.get(startSnap.id) ?? [];
-
-    const latestByPlayer = new Map<string, Reading>();
-    for (const s of eventSnaps) {
-      for (const m of rowsBySnap.get(s.id) ?? []) {
-        if (m.might > 0) latestByPlayer.set(m.playerId, m);
-      }
-    }
-    endMembers = Array.from(latestByPlayer.values());
-  }
-
-  // Filter to this alliance
-  const startRoster = startMembers.filter((m) => m.allianceId === tag);
-  const currRoster = endMembers
-    .filter((m) => m.allianceId === tag)
-    .sort((a, b) => b.might - a.might);
-
-  const allianceName =
-    currRoster[0]?.allianceName || startRoster[0]?.allianceName || tag;
-
-  // Compute Joined / Left vs start snapshot (across whole server to show transfers)
-  const startById = new Map<string, Reading>(startMembers.map((m) => [m.playerId, m]));
-  const endById = new Map<string, Reading>(endMembers.map((m) => [m.playerId, m]));
-
-  const gained: {
-    playerId: string;
-    name: string;
-    might: number;
-    castleLevel: number | null;
-    kind: "new" | "from";
-    otherTag?: string;
-  }[] = [];
-
-  const lost: {
-    playerId: string;
-    name: string;
-    might: number;
-    castleLevel: number | null;
-    kind: "left" | "to";
-    otherTag?: string;
-  }[] = [];
-
-  for (const m of currRoster) {
-    const prev = startById.get(m.playerId);
-    if (!prev) {
-      gained.push({
-        playerId: m.playerId,
-        name: m.playerName,
-        might: m.might,
-        castleLevel: m.castleLevel,
-        kind: "new",
-      });
-    } else if (prev.allianceId !== tag) {
-      gained.push({
-        playerId: m.playerId,
-        name: m.playerName,
-        might: m.might,
-        castleLevel: m.castleLevel,
-        kind: "from",
-        otherTag: prev.allianceId,
-      });
-    }
-  }
-
-  for (const prev of startRoster) {
-    const curr = endById.get(prev.playerId);
-    if (!curr) {
-      lost.push({
-        playerId: prev.playerId,
-        name: prev.playerName,
-        might: prev.might,
-        castleLevel: prev.castleLevel,
-        kind: "left",
-      });
-    } else if (curr.allianceId !== tag) {
-      lost.push({
-        playerId: prev.playerId,
-        name: prev.playerName,
-        might: prev.might,
-        castleLevel: prev.castleLevel,
-        kind: "to",
-        otherTag: curr.allianceId,
-      });
-    }
-  }
-
-  const totalMight = currRoster.reduce((s, m) => s + m.might, 0);
-  const totalKills = currRoster.reduce((s, m) => s + m.kills, 0);
-
-  // Also load latest KvK data for this alliance
-  const { data: battles } = await supabase
-    .from("kvk_battles")
-    .select("day")
-    .order("day", { ascending: false })
-    .limit(1);
-  const latestKvkDay = battles?.[0]?.day;
-
-  let kvkRows: {
-    uid: number;
-    name: string;
-    sanctuary_lv: number;
-    inner_seconds: number;
-    outer_seconds: number;
-    total_seconds: number;
-  }[] = [];
-
-  if (latestKvkDay) {
-    const { data } = await supabase
-      .from("kvk_player_contributions")
-      .select("*")
-      .eq("day", latestKvkDay)
-      .eq("alliance_tag", tag)
-      .order("inner_seconds", { ascending: false });
-    kvkRows = (data ?? []).filter((p) => (p.total_seconds ?? 0) > 0);
-  }
-
-  const kvkByName = new Map(kvkRows.map((p) => [p.name.toLowerCase(), p]));
-
-  const rosterData = currRoster.map((m) => {
-    const prev = startById.get(m.playerId);
-    let badge: { label: string; tone: "emerald" | "amber" } | undefined;
-    if (!prev) {
-      badge = { label: "NEW", tone: "emerald" };
-    } else if
+}
