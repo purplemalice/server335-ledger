@@ -1087,18 +1087,12 @@ export default function LedgerClient({
                       {toText(livePlayerDetail?.name) || selectedPlayerProfile.playerName}
                     </h2>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#e4c7dc]">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const tag = selectedPlayerProfile.allianceTag;
-                          closePlayerPage();
-                          setDirectoryExpandedAlliance(tag);
-                          setActiveTab("alliances");
-                        }}
-                        className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#6b305b] text-[#f9a8d4] font-bold hover:bg-[#522146]"
-                      >
-                        [{selectedPlayerProfile.allianceTag}] {selectedPlayerProfile.allianceName} →
-                      </button>
+                      <Link
+  href={`/alliances/${encodeURIComponent(selectedPlayerProfile.allianceTag)}`}
+  className="px-2.5 py-1 rounded-md bg-[#411a37] border border-[#6b305b] text-[#f9a8d4] font-bold hover:bg-[#522146]"
+>
+  [{selectedPlayerProfile.allianceTag}] {selectedPlayerProfile.allianceName} →
+</Link>
                       <span className="px-2.5 py-1 rounded-md bg-[#220d1c] border border-[#5c274e]">
                         Server Might Rank: <strong>#{selectedPlayerProfile.serverMightRank}</strong>
                       </span>
@@ -1916,16 +1910,12 @@ export default function LedgerClient({
                                   <span className="text-[#f9a8d4] font-sans text-xs mr-2">
                                     #{idx + 1} =
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDirectoryExpandedAlliance(a.allianceId);
-                                      setActiveTab("alliances");
-                                    }}
-                                    className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left text-white"
-                                  >
-                                    [{a.tag}] {a.name}
-                                  </button>
+                                  <Link
+  href={`/alliances/${encodeURIComponent(a.tag)}`}
+  className="underline decoration-[#9d4edd] hover:text-[#f9a8d4] text-left text-white"
+>
+  [{a.tag}] {a.name}
+</Link>
                                 </div>
 
                                 {kvk && (kvk.kvkPoints > 0 || kvk.battlePoints > 0) && (
@@ -2228,16 +2218,12 @@ export default function LedgerClient({
                               <li key={a.allianceId} className="flex items-center justify-between">
                                 <span>
                                   <strong className="text-[#f9a8d4] mr-2">{i + 1}.</strong>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setDirectoryExpandedAlliance(a.allianceId);
-                                      setActiveTab("alliances");
-                                    }}
-                                    className="font-semibold underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
-                                  >
-                                    [{a.tag}] {a.name}
-                                  </button>
+                                  <Link
+  href={`/alliances/${encodeURIComponent(a.tag)}`}
+  className="font-semibold underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
+>
+  [{a.tag}] {a.name}
+</Link>
                                 </span>
                                 <span
                                   className={`font-bold ${
@@ -2561,7 +2547,12 @@ export default function LedgerClient({
                               <span className="text-[#f9a8d4] font-sans text-xs mr-2">
                                 #{idx + 1}
                               </span>
-                              [{a.tag}] {a.name}
+                              <Link
+  href={`/alliances/${encodeURIComponent(a.tag)}`}
+  className="underline decoration-[#9d4edd] hover:text-[#f9a8d4]"
+>
+  [{a.tag}] {a.name}
+</Link>
                             </div>
                             <div className="text-xs text-[#e4c7dc] mt-0.5">
                               Might: <strong className="text-white">{formatCompact(a.endMight, exactNumbers)}</strong> · Kills:{" "}
