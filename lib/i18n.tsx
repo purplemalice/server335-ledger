@@ -23,6 +23,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     warTracker: "War Tracker",
     officersDesk: "Officers' Desk",
     cityMap: "City Map",
+    kvk: "KvK",
     footerText: "Nevermore's 335 Watch • Server 335 Last Asylum: Plague Ledger",
     language: "Language",
     allianceTags: "Alliance Tags",
@@ -33,6 +34,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     warTracker: "Трекер войн",
     officersDesk: "Стол офицеров",
     cityMap: "Карта городов",
+    kvk: "KvK",
     footerText: "Дозор 335 от Nevermore • Журнал сервера 335 Last Asylum: Plague",
     language: "Язык",
     allianceTags: "Теги альянсов",
@@ -43,6 +45,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     warTracker: "戦績トラッカー",
     officersDesk: "士官デスク",
     cityMap: "都市マップ",
+    kvk: "KvK",
     footerText: "Nevermore's 335 Watch • サーバー335 Last Asylum: Plague 台帳",
     language: "言語",
     allianceTags: "同盟タグ",
@@ -53,6 +56,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     warTracker: "Rastreador de Guerra",
     officersDesk: "Escritorio de Oficiales",
     cityMap: "Mapa de Ciudades",
+    kvk: "KvK",
     footerText: "Nevermore's 335 Watch • Registro Last Asylum: Plague Servidor 335",
     language: "Idioma",
     allianceTags: "Etiquetas de Alianza",
@@ -63,6 +67,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     warTracker: "Śledzenie Wojen",
     officersDesk: "Biurko Oficerów",
     cityMap: "Mapa Miast",
+    kvk: "KvK",
     footerText: "Nevermore's 335 Watch • Dziennik Serwera 335 Last Asylum: Plague",
     language: "Język",
     allianceTags: "Tagi Sojuszy",
@@ -73,6 +78,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     warTracker: "Suivi de Guerre",
     officersDesk: "Bureau des Officiers",
     cityMap: "Carte des Villes",
+    kvk: "KvK",
     footerText: "Nevermore's 335 Watch • Journal Serveur 335 Last Asylum: Plague",
     language: "Langue",
     allianceTags: "Tags d'Alliance",
@@ -85,6 +91,7 @@ const DOM_DICT: Record<string, DictEntry> = {
   "War Tracker": { ru: "Трекер войн", ja: "戦績トラッカー", es: "Rastreador de Guerra", pl: "Śledzenie Wojen", fr: "Suivi de Guerre" },
   "Officers' Desk": { ru: "Стол офицеров", ja: "士官デスク", es: "Escritorio de Oficiales", pl: "Biurko Oficerów", fr: "Bureau des Officiers" },
   "City Map": { ru: "Карта городов", ja: "都市マップ", es: "Mapa de Ciudades", pl: "Mapa Miast", fr: "Carte des Villes" },
+  "KvK": { ru: "KvK", ja: "KvK", es: "KvK", pl: "KvK", fr: "KvK" },
   "Back to Watch": { ru: "Назад к дозору", ja: "ウォッチへ戻る", es: "Volver al Monitor", pl: "Powrót do Obserwacji", fr: "Retour à la Veille" },
   "Back to Tracker": { ru: "Назад к трекеру", ja: "トラッカーへ戻る", es: "Volver al Rastreador", pl: "Powrót do Śledzenia", fr: "Retour au Suivi" },
   "Officers' Desk →": { ru: "Стол офицеров →", ja: "士官デスク →", es: "Escritorio de Oficiales →", pl: "Biurko Oficerów →", fr: "Bureau des Officiers →" },
@@ -372,7 +379,7 @@ export function LanguageSwitcher() {
   );
 }
 
-export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk" | "cities" }) {
+export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk" | "cities" | "kvk" }) {
   const pathname = usePathname();
   const active =
     activeProp ??
@@ -380,7 +387,9 @@ export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk"
       ? "desk"
       : pathname?.startsWith("/city-distributor")
         ? "cities"
-        : "tracker");
+        : pathname?.startsWith("/kvk")
+          ? "kvk"
+          : "tracker");
   const { t } = useLanguage();
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-[#120b18]/90 backdrop-blur-md">
@@ -424,6 +433,16 @@ export function SiteHeader({ active: activeProp }: { active?: "tracker" | "desk"
             }`}
           >
             🗺️ {t("cityMap")}
+          </Link>
+          <Link
+            href="/kvk"
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              active === "kvk"
+                ? "border border-amber-400/40 bg-amber-500/20 text-amber-200"
+                : "border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10"
+            }`}
+          >
+            🛡️ {t("kvk")}
           </Link>
           <LanguageSwitcher />
           <RefreshRankingsButton />
