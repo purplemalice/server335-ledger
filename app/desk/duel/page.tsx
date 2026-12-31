@@ -258,9 +258,10 @@ export default function AllianceDuelPage() {
     const existingPoints = new Set<number>([
       ...draftRows.map((r) => Number(r.points) || 0),
     ]);
+    const activeRoster = currentRoster.length > 0 ? currentRoster : knownRoster;
     const matched = matchExtractedDuelRows(
       resolvedExtracted,
-      knownRoster,
+      activeRoster,
       existingPoints,
       0.7 // stricter threshold so unrelated names go to review instead of auto-matching
     );
