@@ -15,6 +15,13 @@ type DuelEntry = {
   week_start_date: string;
 };
 
+type DailyDuelEntry = {
+  player_name: string;
+  day_index: number; // 0 = Mon ... 5 = Sat
+  points: number;
+  week_start_date: string;
+};
+
 type WeekSummary = {
   week_start_date: string;
   total_points: number;
@@ -22,6 +29,15 @@ type WeekSummary = {
   met_baseline_count: number;
   under_baseline_count: number;
 };
+
+const DAYS = [
+  { index: 0, short: "Mon", label: "Monday" },
+  { index: 1, short: "Tue", label: "Tuesday" },
+  { index: 2, short: "Wed", label: "Wednesday" },
+  { index: 3, short: "Thu", label: "Thursday" },
+  { index: 4, short: "Fri", label: "Friday" },
+  { index: 5, short: "Sat", label: "Saturday" },
+];
 
 function getCurrentWeekMondayUtc() {
   const now = new Date();
@@ -73,7 +89,7 @@ function parseQuickPasteLines(rawText: string): RawDuelRow[] {
     const tokenMatch = line.match(/([0-9][0-9,\.]*\s*[kKmMbB]?)\s*$/);
     if (!tokenMatch) continue;
     const points = parsePointsToken(tokenMatch[1]);
-    if (points <= 0) continue;
+    if (points < 0) continue;
 
     const namePart = line
       .slice(0, tokenMatch.index)
@@ -194,11 +210,16 @@ const INITIAL_NODC_ROSTER = [
 export default function AllianceDuelPage() {
   const currentMonday = useMemo(() => getCurrentWeekMondayUtc(), []);
   const [weekStart, setWeekStart] = useState(currentMonday);
+  const [uploadMode, setUploadMode] = useState<"weekly" | "daily">("weekly");
+  const [selectedDay, setSelectedDay] = useState<number>(0); // 0 = Mon
   const [saveMode, setSaveMode] = useState<"set" | "add">("set");
+  const [viewMode, setViewMode] = useState<"weekly" | "daily">("weekly");
+
   const [knownRoster, setKnownRoster] = useState<string[]>(INITIAL_NODC_ROSTER);
   const [availableWeeks, setAvailableWeeks] = useState<WeekSummary[]>([]);
   const [draftRows, setDraftRows] = useState<ParsedDraftRow[]>([]);
   const [savedRows, setSavedRows] = useState<DuelEntry[]>([]);
+  const [dailyRows, setDailyRows] = useState<DailyDuelEntry[]>([]);
   const [saving, setSaving] = useState(false);
   const [flagging, setFlagging] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -226,6 +247,11 @@ export default function AllianceDuelPage() {
         ? data.contributions
         : [];
       setSavedRows(contribs);
+
+      const dailies: DailyDuelEntry[] = Array.isArray(data.dailyContributions)
+        ? data.dailyContributions
+        : [];
+      setDailyRows(dailies);
 
       if (Array.isArray(data.availableWeeks)) {
         setAvailableWeeks(data.availableWeeks);
@@ -256,6 +282,21 @@ export default function AllianceDuelPage() {
     () => draftRows.filter((r) => r.match_status === "needs-review").length,
     [draftRows]
   );
+
+  // Detect duplicate player names in the current draft to prevent Postgres ON CONFLICT errors
+  const duplicateNames = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of draftRows) {
+      const key = r.player_name.trim().toLowerCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return new Set(
+      Array.from(counts.entries())
+        .filter(([, count]) => count > 1)
+        .map(([name]) => name)
+    );
+  }, [draftRows]);
 
   function addParsedRowsToDraft(rawExtracted: RawDuelRow[], sourceLabel: string) {
     const existingPoints = new Set<number>([
@@ -288,7 +329,14 @@ export default function AllianceDuelPage() {
       setStatus("No valid lines found. Format each line as: PlayerName 12,345,678");
       return;
     }
-    addParsedRowsToDraft(parsed, `Quick-pasted ${parsed.length} row(s)`);
+    const modeLabel =
+      uploadMode === "daily"
+        ? `${DAYS[selectedDay].label}`
+        : "Weekly Total";
+    addParsedRowsToDraft(
+      parsed,
+      `Quick-pasted ${parsed.length} ${modeLabel} row(s)`
+    );
     setQuickPasteText("");
   }
 
@@ -297,10 +345,25 @@ export default function AllianceDuelPage() {
     setSaving(true);
     setStatus(null);
 
-    const payloadEntries = draftRows.map(({ player_name, points }) => ({
-      player_name: player_name.trim(),
-      points: Number(points) || 0,
-    }));
+    // Deduplicate entries by lowercase player_name before sending to Postgres
+    const dedupMap = new Map<string, { player_name: string; points: number }>();
+    for (const row of draftRows) {
+      const cleanName = row.player_name.trim();
+      if (!cleanName) continue;
+      const key = cleanName.toLowerCase();
+      const pts = Number(row.points) || 0;
+      const existing = dedupMap.get(key);
+      if (existing) {
+        dedupMap.set(key, {
+          player_name: existing.player_name,
+          points: saveMode === "add" ? existing.points + pts : pts,
+        });
+      } else {
+        dedupMap.set(key, { player_name: cleanName, points: pts });
+      }
+    }
+
+    const payloadEntries = Array.from(dedupMap.values());
 
     try {
       const res = await fetch("/api/desk/duel-points", {
@@ -309,6 +372,8 @@ export default function AllianceDuelPage() {
         body: JSON.stringify({
           week_start_date: weekStart,
           mode: saveMode,
+          upload_mode: uploadMode,
+          day_index: uploadMode === "daily" ? selectedDay : undefined,
           entries: payloadEntries,
         }),
       });
@@ -373,6 +438,33 @@ export default function AllianceDuelPage() {
     const topPlayer = savedRows[0] || null;
     return { total, metCount, underCount, topPlayer };
   }, [savedRows, activeBaselinePts]);
+
+  // Matrix rows for Daily Breakdown view
+  const dailyMatrix = useMemo(() => {
+    const map = new Map<string, { player_name: string; days: number[]; total: number }>();
+    for (const r of savedRows) {
+      map.set(r.player_name.toLowerCase(), {
+        player_name: r.player_name,
+        days: [0, 0, 0, 0, 0, 0],
+        total: Number(r.points) || 0,
+      });
+    }
+    for (const d of dailyRows) {
+      const key = d.player_name.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          player_name: d.player_name,
+          days: [0, 0, 0, 0, 0, 0],
+          total: 0,
+        });
+      }
+      const entry = map.get(key)!;
+      if (d.day_index >= 0 && d.day_index <= 5) {
+        entry.days[d.day_index] = Number(d.points) || 0;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [savedRows, dailyRows]);
 
   const weekOptions = useMemo(() => {
     const map = new Map<string, WeekSummary>();
@@ -487,7 +579,7 @@ export default function AllianceDuelPage() {
       {/* Collapsible Quick Paste / Points Entry Drawer */}
       {showEntryForm && (
         <div className="p-4 rounded-xl bg-[#33142b] border border-[#5c274e] space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-end gap-3">
             <label className="space-y-1">
               <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
                 Target Week (Monday UTC)
@@ -500,6 +592,37 @@ export default function AllianceDuelPage() {
               />
             </label>
 
+            {/* Upload Mode Switcher: Weekly vs Day-by-Day */}
+            <div className="space-y-1">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                Upload Mode
+              </span>
+              <div className="flex rounded-lg overflow-hidden border border-[#6b305b] bg-[#220d1c]">
+                <button
+                  type="button"
+                  onClick={() => setUploadMode("weekly")}
+                  className={`px-3 py-1.5 text-xs font-bold transition ${
+                    uploadMode === "weekly"
+                      ? "bg-[#f472b6] text-[#180713]"
+                      : "text-[#e4c7dc] hover:bg-[#33142b]"
+                  }`}
+                >
+                  Weekly Total
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUploadMode("daily")}
+                  className={`px-3 py-1.5 text-xs font-bold transition ${
+                    uploadMode === "daily"
+                      ? "bg-[#f472b6] text-[#180713]"
+                      : "text-[#e4c7dc] hover:bg-[#33142b]"
+                  }`}
+                >
+                  Day-by-Day
+                </button>
+              </div>
+            </div>
+
             <label className="space-y-1">
               <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
                 On Save Mode
@@ -509,15 +632,55 @@ export default function AllianceDuelPage() {
                 onChange={(e) => setSaveMode(e.target.value as "set" | "add")}
                 className="rounded-lg border border-[#6b305b] bg-[#220d1c] px-3 py-1.5 text-white"
               >
-                <option value="set">Set / Overwrite Week Total</option>
-                <option value="add">Add Points to Existing Week Total</option>
+                <option value="set">
+                  {uploadMode === "daily"
+                    ? `Set / Overwrite ${DAYS[selectedDay].label}`
+                    : "Set / Overwrite Week Total"}
+                </option>
+                <option value="add">
+                  {uploadMode === "daily"
+                    ? `Add Points to ${DAYS[selectedDay].label}`
+                    : "Add Points to Existing Week Total"}
+                </option>
               </select>
             </label>
           </div>
 
+          {/* Day Selector Pills (only visible in Day-by-Day mode) */}
+          {uploadMode === "daily" && (
+            <div className="space-y-1.5">
+              <span className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
+                Select Day to Upload
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {DAYS.map((d) => {
+                  const isActive = selectedDay === d.index;
+                  return (
+                    <button
+                      key={d.index}
+                      type="button"
+                      onClick={() => setSelectedDay(d.index)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
+                        isActive
+                          ? "bg-[#10b981] text-[#062419] border-[#10b981]"
+                          : "bg-[#220d1c] text-[#e4c7dc] border-[#6b305b] hover:border-[#f472b6]"
+                      }`}
+                    >
+                      {d.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="p-3 rounded-lg bg-[#220d1c] border border-[#6b305b] space-y-2">
             <label className="block text-[11px] uppercase font-bold text-[#f9a8d4]">
-              Quick Paste Duel Points (One Player &amp; Points Per Line)
+              Quick Paste{" "}
+              {uploadMode === "daily"
+                ? `${DAYS[selectedDay].label} Points`
+                : "Weekly Duel Points"}{" "}
+              (One Player &amp; Points Per Line)
             </label>
             <div className="text-[11px] text-[#e4c7dc]">
               Supports commas, decimals, or suffixes like{" "}
@@ -556,6 +719,9 @@ export default function AllianceDuelPage() {
                 <span className="font-bold uppercase text-[#f9a8d4]">
                   Review Entries ({draftRows.length})
                   {unreviewedCount > 0 ? ` · ${unreviewedCount} need name check` : ""}
+                  {duplicateNames.size > 0
+                    ? ` · ${duplicateNames.size} duplicate(s) will merge on save`
+                    : ""}
                 </span>
                 <button
                   type="button"
@@ -579,11 +745,16 @@ export default function AllianceDuelPage() {
               <div className="space-y-2 max-h-80 overflow-y-auto">
                 {draftRows.map((row, idx) => {
                   const isUnknown = row.match_status === "needs-review";
+                  const isDuplicate = duplicateNames.has(
+                    row.player_name.trim().toLowerCase()
+                  );
                   return (
                     <div
                       key={idx}
                       className={`p-2 rounded-lg border space-y-1.5 ${
-                        isUnknown
+                        isDuplicate
+                          ? "bg-rose-950/30 border-rose-400/70"
+                          : isUnknown
                           ? "bg-[#2b1024] border-amber-400/70"
                           : "bg-[#220d1c] border-[#6b305b]"
                       }`}
@@ -633,6 +804,12 @@ export default function AllianceDuelPage() {
                           ✕
                         </button>
                       </div>
+
+                      {isDuplicate && (
+                        <div className="text-[10px] text-rose-300">
+                          Duplicate name in draft — will be deduplicated automatically before saving.
+                        </div>
+                      )}
 
                       {isUnknown ? (
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
@@ -712,7 +889,9 @@ export default function AllianceDuelPage() {
                 >
                   {saving
                     ? "Saving..."
-                    : `Save ${draftRows.length} Contributions`}
+                    : `Save ${draftRows.length} ${
+                        uploadMode === "daily" ? `${DAYS[selectedDay].short} ` : ""
+                      }Contributions`}
                 </button>
                 <button
                   type="button"
@@ -831,70 +1010,144 @@ export default function AllianceDuelPage() {
             Week of {formatWeekRangeLabel(weekStart)} ({weekStart}) ·{" "}
             {savedRows.length} members
           </div>
+
+          <div className="flex rounded-lg overflow-hidden border border-[#6b305b] bg-[#220d1c]">
+            <button
+              type="button"
+              onClick={() => setViewMode("weekly")}
+              className={`px-2.5 py-1 text-[11px] font-bold transition ${
+                viewMode === "weekly"
+                  ? "bg-[#f472b6] text-[#180713]"
+                  : "text-[#e4c7dc] hover:bg-[#33142b]"
+              }`}
+            >
+              Weekly Standings
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("daily")}
+              className={`px-2.5 py-1 text-[11px] font-bold transition ${
+                viewMode === "daily"
+                  ? "bg-[#f472b6] text-[#180713]"
+                  : "text-[#e4c7dc] hover:bg-[#33142b]"
+              }`}
+            >
+              Daily Breakdown
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px]">
-                <th className="py-2">#</th>
-                <th className="py-2">Member</th>
-                <th className="py-2 text-right">Weekly Points</th>
-                <th className="py-2 text-right">Daily Avg (6d)</th>
-                <th className="py-2 text-right">Target Status</th>
-                <th className="py-2 text-right">Share</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#471d3c]">
-              {savedRows.map((row, idx) => {
-                const pts = Number(row.points || 0);
-                const dailyAvg = Math.round(pts / 6);
-                const metTarget = pts >= activeBaselinePts;
-                const share =
-                  weekStats.total > 0
-                    ? ((pts / weekStats.total) * 100).toFixed(1)
-                    : "0.0";
-                return (
-                  <tr
-                    key={`${row.player_name}-${idx}`}
-                    className={!metTarget ? "bg-amber-500/5" : ""}
-                  >
-                    <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
-                    <td className="py-2 font-semibold"><PlayerLink playerName={row.player_name} /></td>
-                    <td
-                      className={`py-2 text-right font-bold ${
-                        metTarget ? "text-emerald-300" : "text-amber-300"
-                      }`}
-                    >
-                      {formatPts(pts)}
-                    </td>
-                    <td className="py-2 text-right text-[#e4c7dc]">
-                      {formatPts(dailyAvg)}/d
-                    </td>
-                    <td className="py-2 text-right">
-                      {metTarget ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
-                          ✓ Met
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300">
-                          −{formatPts(activeBaselinePts - pts)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2 text-right text-[#e4c7dc]">{share}%</td>
-                  </tr>
-                );
-              })}
-              {savedRows.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-4 text-center text-[#e4c7dc]">
-                    No Alliance Duel points logged for {weekStart} yet.
-                  </td>
+          {viewMode === "weekly" ? (
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px]">
+                  <th className="py-2">#</th>
+                  <th className="py-2">Member</th>
+                  <th className="py-2 text-right">Weekly Points</th>
+                  <th className="py-2 text-right">Daily Avg (6d)</th>
+                  <th className="py-2 text-right">Target Status</th>
+                  <th className="py-2 text-right">Share</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#471d3c]">
+                {savedRows.map((row, idx) => {
+                  const pts = Number(row.points || 0);
+                  const dailyAvg = Math.round(pts / 6);
+                  const metTarget = pts >= activeBaselinePts;
+                  const share =
+                    weekStats.total > 0
+                      ? ((pts / weekStats.total) * 100).toFixed(1)
+                      : "0.0";
+                  return (
+                    <tr
+                      key={`${row.player_name}-${idx}`}
+                      className={!metTarget ? "bg-amber-500/5" : ""}
+                    >
+                      <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
+                      <td className="py-2 font-semibold">
+                        <PlayerLink playerName={row.player_name} />
+                      </td>
+                      <td
+                        className={`py-2 text-right font-bold ${
+                          metTarget ? "text-emerald-300" : "text-amber-300"
+                        }`}
+                      >
+                        {formatPts(pts)}
+                      </td>
+                      <td className="py-2 text-right text-[#e4c7dc]">
+                        {formatPts(dailyAvg)}/d
+                      </td>
+                      <td className="py-2 text-right">
+                        {metTarget ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
+                            ✓ Met
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300">
+                            −{formatPts(activeBaselinePts - pts)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 text-right text-[#e4c7dc]">{share}%</td>
+                    </tr>
+                  );
+                })}
+                {savedRows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-4 text-center text-[#e4c7dc]">
+                      No Alliance Duel points logged for {weekStart} yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-[#5c274e] text-[#f9a8d4] uppercase text-[11px]">
+                  <th className="py-2">#</th>
+                  <th className="py-2">Member</th>
+                  {DAYS.map((d) => (
+                    <th key={d.index} className="py-2 text-right">
+                      {d.short}
+                    </th>
+                  ))}
+                  <th className="py-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#471d3c]">
+                {dailyMatrix.map((row, idx) => (
+                  <tr key={row.player_name}>
+                    <td className="py-2 text-[#f9a8d4]">{idx + 1}</td>
+                    <td className="py-2 font-semibold">
+                      <PlayerLink playerName={row.player_name} />
+                    </td>
+                    {row.days.map((pts, i) => (
+                      <td
+                        key={i}
+                        className={`py-2 text-right ${
+                          pts > 0 ? "text-emerald-300" : "text-[#9d6e8f]"
+                        }`}
+                      >
+                        {pts > 0 ? formatPts(pts) : "—"}
+                      </td>
+                    ))}
+                    <td className="py-2 text-right font-bold text-white">
+                      {formatPts(row.total)}
+                    </td>
+                  </tr>
+                ))}
+                {dailyMatrix.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="py-4 text-center text-[#e4c7dc]">
+                      No daily or weekly points logged for {weekStart} yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
     </div>
