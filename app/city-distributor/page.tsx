@@ -695,6 +695,7 @@ export default function CityDistributorPage() {
             >
               ← Back to Watch
             </Link>
+            <MapModeToggle />
             <span className="rounded border border-amber-400/40 bg-amber-950/50 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-amber-300">
               Game Cap: 6 Cities / Alliance
             </span>
