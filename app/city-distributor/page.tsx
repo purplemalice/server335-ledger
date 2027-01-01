@@ -53,6 +53,16 @@ const BUFF_META: Record<BuffType, { label: string; icon: string }> = {
   research: { label: 'Research Spd',     icon: '📜' },
 };
 
+const BUFF_ORDER: BuffType[] = [
+  'timber',
+  'grain',
+  'herb',
+  'gather',
+  'building',
+  'training',
+  'research',
+];
+
 // ============================================================================
 // EXACT TRACED POLYGONS & ADJACENCIES FOR ALL 86 IN-GAME CITIES
 // Inventory: Lv.6 = 3 | Lv.5 = 4 | Lv.4 = 7 | Lv.3 = 12 | Lv.2 = 22 | Lv.1 = 38
@@ -276,6 +286,41 @@ export default function CityDistributorPage() {
     }
     return { byRank, contiguous };
   }, [assignments, adjacencyMap]);
+
+  // Live Alliance Buff Calculator
+  const buffTotalsByAlliance = useMemo(() => {
+    const out: Record<
+      number,
+      { cities: number; total: number; buffs: Record<BuffType, number> }
+    > = {};
+
+    alliances.forEach((a) => {
+      out[a.rank] = {
+        cities: 0,
+        total: 0,
+        buffs: {
+          timber: 0,
+          grain: 0,
+          herb: 0,
+          gather: 0,
+          building: 0,
+          training: 0,
+          research: 0,
+        },
+      };
+    });
+
+    REALM_CITIES.forEach((tile) => {
+      const assigned = assignments[tile.id];
+      if (!assigned || !out[assigned.rank]) return;
+      const numericVal = parseFloat(tile.val.replace(/[^0-9.]/g, '')) || 0;
+      out[assigned.rank].cities += 1;
+      out[assigned.rank].buffs[tile.buff] += numericVal;
+      out[assigned.rank].total += numericVal;
+    });
+
+    return out;
+  }, [alliances, assignments]);
 
   // Bulk Paste Top 15 parser
   const handleApplyBulk = () => {
@@ -594,7 +639,30 @@ export default function CityDistributorPage() {
     });
   };
 
-  // High-DPI Crisp PNG export (full 1280x900 viewBox scaled 2x to 2560x1800)
+  const handleCopyBuffSummary = () => {
+    const lines = ["**Nevermore's 335 Watch — City Map Buff Calculator Summary**", ''];
+    alliances.forEach((a) => {
+      const row = buffTotalsByAlliance[a.rank];
+      if (!row || row.cities === 0) return;
+      const parts = BUFF_ORDER.filter((b) => row.buffs[b] > 0).map(
+        (b) => `${BUFF_META[b].label} +${row.buffs[b]}%`
+      );
+      lines.push(
+        `**#${a.rank} [${a.tag}] ${a.name}** (${row.cities}/6 cities, +${row.total}%): ${parts.join(' | ')}`
+      );
+    });
+
+    if (lines.length === 2) {
+      triggerToast('No cities assigned yet');
+      return;
+    }
+
+    navigator.clipboard.writeText(lines.join('\n')).then(() => {
+      triggerToast('Buff summary copied to clipboard');
+    });
+  };
+
+  // High-DPI Crisp 3x PNG export (3840x2700)
   const handleDownloadPNG = () => {
     const svgEl = document.getElementById('s335-kingdom-map');
     if (!svgEl) return;
@@ -602,6 +670,10 @@ export default function CityDistributorPage() {
     const clonedSvg = svgEl.cloneNode(true) as SVGSVGElement;
     clonedSvg.setAttribute('width', '1280');
     clonedSvg.setAttribute('height', '900');
+    clonedSvg.setAttribute(
+      'style',
+      'font-family: system-ui, -apple-system, Arial, sans-serif;'
+    );
 
     const svgStr = new XMLSerializer().serializeToString(clonedSvg);
     const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
@@ -609,7 +681,7 @@ export default function CityDistributorPage() {
     const img = new Image();
 
     img.onload = () => {
-      const scale = 2;
+      const scale = 3;
       const canvas = document.createElement('canvas');
       canvas.width = 1280 * scale;
       canvas.height = 900 * scale;
@@ -626,7 +698,7 @@ export default function CityDistributorPage() {
       link.download = 'nevermore-335-city-distribution.png';
       link.href = canvas.toDataURL('image/png');
       link.click();
-      triggerToast('Full high-res PNG map downloaded');
+      triggerToast('Ultra-crisp 3x PNG map downloaded');
     };
     img.src = url;
   };
@@ -1045,6 +1117,8 @@ export default function CityDistributorPage() {
               height={900}
               viewBox="0 0 1280 900"
               className="block h-auto w-full select-none"
+              style={{ fontFamily: 'system-ui, -apple-system, Arial, sans-serif' }}
+              textRendering="geometricPrecision"
               xmlns="http://www.w3.org/2000/svg"
             >
               <defs>
@@ -1061,10 +1135,42 @@ export default function CityDistributorPage() {
 
               <rect x="0" y="0" width="1280" height="900" fill="#180914" />
 
+              {/* LAYER 1: Seamless Territory Fills (1.5px self-colored bleed closes tiny gaps) */}
+              {REALM_CITIES.map((tile) => {
+                const baseColor = LEVEL_COLORS[tile.lv];
+                return (
+                  <polygon
+                    key={`fill-${tile.id}`}
+                    points={tile.points}
+                    fill={baseColor}
+                    stroke={baseColor}
+                    strokeWidth="1.5"
+                    strokeLinejoin="miter"
+                    shapeRendering="crispEdges"
+                    onClick={() => openModal(tile.id)}
+                    className="cursor-pointer transition-opacity hover:opacity-90"
+                  />
+                );
+              })}
+
+              {/* LAYER 2: Crisp Uniform Dividing Lines (rendered on top of all fills) */}
+              {REALM_CITIES.map((tile) => (
+                <polygon
+                  key={`border-${tile.id}`}
+                  points={tile.points}
+                  fill="none"
+                  stroke="#12050e"
+                  strokeWidth="1.6"
+                  strokeLinejoin="miter"
+                  shapeRendering="geometricPrecision"
+                  pointerEvents="none"
+                />
+              ))}
+
+              {/* LAYER 3: City Names, Buff Icons & Alliance Tag Pills */}
               {REALM_CITIES.map((tile) => {
                 const assigned = assignments[tile.id];
                 const alliance = assigned ? alliances[assigned.rank - 1] : null;
-                const baseColor = LEVEL_COLORS[tile.lv];
                 const buffInfo = BUFF_META[tile.buff];
                 const iconText = `${showIcons ? buffInfo.icon : ''} ${
                   showVals ? tile.val : ''
@@ -1072,62 +1178,26 @@ export default function CityDistributorPage() {
                 const pillW = 60;
 
                 return (
-                  <g
-                    key={tile.id}
-                    onClick={() => openModal(tile.id)}
-                    className="cursor-pointer transition-opacity hover:opacity-90"
-                  >
-                    {/* 1. Base Level Polygon Fill */}
-                    <polygon
-                      points={tile.points}
-                      fill={baseColor}
-                      shapeRendering="geometricPrecision"
-                    />
-
-                    {/* 3. Crisp Territory Border */}
-                    <polygon
-                      points={tile.points}
-                      fill="none"
-                      stroke="#12050e"
-                      strokeWidth="2"
-                      strokeLinejoin="round"
-                      shapeRendering="geometricPrecision"
-                      pointerEvents="none"
-                    />
-
-                    {/* 4. Optional Inner Highlight Ring */}
-                    {showTags && alliance && (
-                      <polygon
-                        points={tile.points}
-                        fill="none"
-                        stroke={baseColor}
-                        strokeOpacity="0.85"
-                        strokeWidth="1"
-                        strokeLinejoin="round"
-                        shapeRendering="geometricPrecision"
-                        pointerEvents="none"
-                      />
-                    )}
-
-                    {/* 5. City Name */}
+                  <g key={`label-${tile.id}`} pointerEvents="none">
+                    {/* City Name */}
                     {showNames && (
                       <text
                         x={tile.cx}
                         y={tile.cy + (showTags && alliance ? -23 : -10)}
                         textAnchor="middle"
                         fill="#ffffff"
-                        fontSize="9.5"
+                        fontSize="10"
                         fontWeight="700"
                         stroke="#140610"
-                        strokeWidth="2.5"
+                        strokeWidth="1.2"
+                        strokeLinejoin="round"
                         paintOrder="stroke"
-                        pointerEvents="none"
                       >
                         {tile.name}
                       </text>
                     )}
 
-                    {/* 6. Buff Symbol & Value */}
+                    {/* Buff Symbol & Value */}
                     {(showIcons || showVals) && (
                       <text
                         x={tile.cx}
@@ -1137,15 +1207,15 @@ export default function CityDistributorPage() {
                         fontSize="13.5"
                         fontWeight="700"
                         stroke="#140610"
-                        strokeWidth="3"
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
                         paintOrder="stroke"
-                        pointerEvents="none"
                       >
                         {iconText}
                       </text>
                     )}
 
-                    {/* 7. Assigned Alliance Tag Pill */}
+                    {/* Assigned Alliance Tag Pill */}
                     {showTags && alliance && (
                       <>
                         <rect
@@ -1155,19 +1225,26 @@ export default function CityDistributorPage() {
                           height="19"
                           rx="4"
                           fill={alliance.color}
-                      fillOpacity="1"
-                      stroke="#090d16"
+                          fillOpacity="1"
+                          stroke="#090d16"
                           strokeWidth="1.5"
-                          pointerEvents="none"
                         />
                         <text
                           x={tile.cx}
                           y={tile.cy + 16}
                           textAnchor="middle"
-                          fill={(() => { const h = alliance.color.replace('#', ''); if (h.length !== 6) return '#ffffff'; const lum = (0.299 * parseInt(h.slice(0, 2), 16) + 0.587 * parseInt(h.slice(2, 4), 16) + 0.114 * parseInt(h.slice(4, 6), 16)) / 255; return lum > 0.55 ? '#090d16' : '#ffffff'; })()}
+                          fill={(() => {
+                            const h = alliance.color.replace('#', '');
+                            if (h.length !== 6) return '#ffffff';
+                            const lum =
+                              (0.299 * parseInt(h.slice(0, 2), 16) +
+                                0.587 * parseInt(h.slice(2, 4), 16) +
+                                0.114 * parseInt(h.slice(4, 6), 16)) /
+                              255;
+                            return lum > 0.55 ? '#090d16' : '#ffffff';
+                          })()}
                           fontSize="11"
                           fontWeight="800"
-                          pointerEvents="none"
                         >
                           {assigned.locked ? '🔒' : ''}
                           {alliance.tag}
@@ -1175,7 +1252,7 @@ export default function CityDistributorPage() {
                       </>
                     )}
 
-                    {/* 8. Optional Tile ID */}
+                    {/* Optional Tile ID */}
                     {showIds && (
                       <text
                         x={tile.cx}
@@ -1185,7 +1262,6 @@ export default function CityDistributorPage() {
                         fillOpacity="0.9"
                         fontSize="8.5"
                         fontWeight="700"
-                        pointerEvents="none"
                       >
                         {tile.id}
                       </text>
@@ -1307,6 +1383,70 @@ export default function CityDistributorPage() {
             </svg>
           </div>
         </div>
+      </div>
+
+      {/* 3. Alliance Buff Calculator */}
+      <div className="mx-auto max-w-[1600px] px-4 pb-6">
+        <section className="overflow-x-auto rounded-xl border border-[#4a1d3d] bg-[#2b1024] p-4 shadow-lg">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#4a1d3d] pb-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+              3. Alliance Buff Calculator (Normal City Map)
+            </h2>
+            <button
+              onClick={handleCopyBuffSummary}
+              className="rounded-lg bg-amber-400 px-3 py-1 text-xs font-bold text-[#1d0a18] hover:bg-amber-300"
+            >
+              Copy Buff Summary
+            </button>
+          </div>
+
+          <table className="w-full min-w-[780px] border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[#4a1d3d] text-pink-200/75">
+                <th className="py-2 px-2 text-left">Alliance</th>
+                <th className="py-2 px-1 text-center">Cities</th>
+                {BUFF_ORDER.map((b) => (
+                  <th key={b} className="py-2 px-1 text-center" title={BUFF_META[b].label}>
+                    {BUFF_META[b].icon} {BUFF_META[b].label.replace(' Output', '').replace(' Spd', '')}
+                  </th>
+                ))}
+                <th className="py-2 px-2 text-center text-amber-300">Total %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alliances.map((a) => {
+                const row = buffTotalsByAlliance[a.rank];
+                return (
+                  <tr key={a.rank} className="border-b border-[#3d1733]">
+                    <td className="py-1.5 px-2 font-semibold whitespace-nowrap">
+                      <span
+                        className="mr-2 inline-block h-2.5 w-2.5 rounded-sm"
+                        style={{ backgroundColor: a.color }}
+                      />
+                      #{a.rank} [{a.tag}]
+                    </td>
+                    <td className="py-1.5 px-1 text-center">{row?.cities || 0}/6</td>
+                    {BUFF_ORDER.map((b) => (
+                      <td
+                        key={b}
+                        className={`py-1.5 px-1 text-center ${
+                          row && row.buffs[b] > 0
+                            ? 'font-semibold text-amber-200'
+                            : 'text-pink-200/35'
+                        }`}
+                      >
+                        {row && row.buffs[b] > 0 ? `+${row.buffs[b]}%` : '—'}
+                      </td>
+                    ))}
+                    <td className="py-1.5 px-2 text-center font-bold text-amber-300">
+                      +{row?.total || 0}%
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
       </div>
 
       {/* Tile Assignment Modal */}
