@@ -590,7 +590,8 @@ export default function FrozenMapPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <MapModeToggle />
             <button
               onClick={autoAssignByQuota}
               className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#120b10] text-xs font-bold cursor-pointer"
