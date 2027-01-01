@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import MapModeToggle from "@/components/MapModeToggle";
 
 type BuffType = 'timber' | 'grain' | 'herb' | 'gather' | 'building' | 'training' | 'research';
 
