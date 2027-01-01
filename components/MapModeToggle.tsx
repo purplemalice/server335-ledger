@@ -10,7 +10,7 @@ export default function MapModeToggle() {
   return (
     <div className="inline-flex items-center p-1 rounded-full bg-[#120b10] border border-[#4a2e3e] shadow-inner">
       <Link
-        href="/citydistrubtor"
+        href="/city-distributor"
         className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
           !isFrozen
             ? "bg-amber-500 text-[#120b10] shadow"
