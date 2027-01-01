@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import MapModeToggle from "@/components/MapModeToggle";
 
 type BuildingType =
   | "frc"
