@@ -609,10 +609,10 @@ export default function CityDistributorPage() {
     triggerToast(includeLocked ? 'All assignments reset' : 'Unlocked cities cleared');
   };
 
-  // Discord export
+  // Discord export (alliance, city names, and levels only — no buffs)
   const handleCopyDiscord = () => {
     const lines = [
-      "**Nevermore's 335 Watch — Royal City Territory Distribution (Max 6 Cities/Alliance)**",
+      "**Nevermore's 335 Watch — Royal City Territory Distribution**",
       '',
     ];
     alliances.forEach((a) => {
@@ -620,13 +620,10 @@ export default function CityDistributorPage() {
         (x, y) => y.lv - x.lv
       );
       if (!owned.length) return;
-      const touchingLabel = allianceStats.contiguous[a.rank] ? '🔗 Touching' : '⚠️ Split';
       const list = owned
-        .map((t) => `${t.name} [Lv.${t.lv} ${BUFF_META[t.buff].label} ${t.val}]`)
+        .map((t) => `${t.name} (Lv.${t.lv})`)
         .join(', ');
-      lines.push(
-        `**#${a.rank} [${a.tag}] ${a.name}** (${owned.length}/6 • ${touchingLabel}): ${list}`
-      );
+      lines.push(`**#${a.rank} [${a.tag}] ${a.name}** (${owned.length}/6): ${list}`);
     });
 
     if (lines.length === 2) {
