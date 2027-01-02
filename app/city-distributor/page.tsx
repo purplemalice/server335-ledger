@@ -63,6 +63,35 @@ const BUFF_ORDER: BuffType[] = [
   'research',
 ];
 
+// Fine-tuned label centers, optional 2-line wrapping, and smaller font sizes
+// so names, icons, and tags sit cleanly inside irregular or edge territories
+const LABEL_OVERRIDES: Record<
+  string,
+  { cx?: number; cy?: number; fontSize?: number; lines?: string[] }
+> = {
+  // Right-edge cities clipping into the Legend sidebar (x = 1024)
+  C10: { cx: 974, cy: 62, fontSize: 9, lines: ['Stonebrook', 'Town'] },
+  C21: { cx: 980, cy: 176, fontSize: 9.5 },
+  C32: { cx: 986, cy: 306, fontSize: 9, lines: ['Pinewood', 'Grove'] },
+  C40: { cx: 976, cy: 416, fontSize: 9.5 },
+  C52: { cx: 982, cy: 548, fontSize: 9.5 },
+  C63: { cx: 986, cy: 658, fontSize: 9, lines: ['Redbrick', 'House'] },
+  C76: { cx: 978, cy: 746, fontSize: 9, lines: ['Pinecone', 'Market'] },
+  C81: { cx: 982, cy: 840, fontSize: 9.5 },
+
+  // Irregular / wide-name cities that clipped or hugged a border
+  C29: { cx: 696, cy: 302, fontSize: 9, lines: ['Temple of', 'Nature'] },
+  C31: { cx: 902, cy: 326, fontSize: 9, lines: ['Wind Whisper', 'Market'] },
+  C43: { cx: 438, cy: 458, fontSize: 9.5, lines: ['Sky', 'Fortress'] },
+  C58: { cx: 344, cy: 676, fontSize: 9, lines: ['Cloudtop', 'Highlands'] },
+  C36: { cx: 590, cy: 382, fontSize: 9.5 },
+  C50: { cx: 582, cy: 548, fontSize: 9.5 },
+  C28: { cx: 540, cy: 288, fontSize: 9.5 },
+  C39: { cx: 874, cy: 406, fontSize: 9, lines: ['Holy Spring', 'City'] },
+  C45: { cx: 904, cy: 478, fontSize: 9, lines: ['Silver Leaf', 'Grove'] },
+  C53: { cx: 138, cy: 620, fontSize: 9, lines: ['Sailshadow', 'Harbor'] },
+};
+
 // ============================================================================
 // EXACT TRACED POLYGONS & ADJACENCIES FOR ALL 86 IN-GAME CITIES
 // Inventory: Lv.6 = 3 | Lv.5 = 4 | Lv.4 = 7 | Lv.3 = 12 | Lv.2 = 22 | Lv.1 = 38
@@ -237,6 +266,7 @@ export default function CityDistributorPage() {
   const [showIcons, setShowIcons] = useState(true);
   const [showVals, setShowVals] = useState(true);
   const [showIds, setShowIds] = useState(false);
+  const [showLegend, setShowLegend] = useState(true);
 
   // Tile Inspector Modal
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
@@ -659,14 +689,18 @@ export default function CityDistributorPage() {
     });
   };
 
-  // High-DPI Crisp 3x PNG export (3840x2700)
+  // High-DPI Crisp 3x PNG export (crops to 1024x900 when Legend is hidden)
   const handleDownloadPNG = () => {
     const svgEl = document.getElementById('s335-kingdom-map');
     if (!svgEl) return;
 
+    const exportW = showLegend ? 1280 : 1024;
+    const exportH = 900;
+
     const clonedSvg = svgEl.cloneNode(true) as SVGSVGElement;
-    clonedSvg.setAttribute('width', '1280');
-    clonedSvg.setAttribute('height', '900');
+    clonedSvg.setAttribute('width', String(exportW));
+    clonedSvg.setAttribute('height', String(exportH));
+    clonedSvg.setAttribute('viewBox', `0 0 ${exportW} ${exportH}`);
     clonedSvg.setAttribute(
       'style',
       'font-family: system-ui, -apple-system, Arial, sans-serif;'
@@ -680,22 +714,28 @@ export default function CityDistributorPage() {
     img.onload = () => {
       const scale = 3;
       const canvas = document.createElement('canvas');
-      canvas.width = 1280 * scale;
-      canvas.height = 900 * scale;
+      canvas.width = exportW * scale;
+      canvas.height = exportH * scale;
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0, 1280, 900);
+        ctx.drawImage(img, 0, 0, exportW, exportH);
       }
       URL.revokeObjectURL(url);
 
       const link = document.createElement('a');
-      link.download = 'nevermore-335-city-distribution.png';
+      link.download = showLegend
+        ? 'nevermore-335-city-distribution.png'
+        : 'nevermore-335-city-distribution-map-only.png';
       link.href = canvas.toDataURL('image/png');
       link.click();
-      triggerToast('Ultra-crisp 3x PNG map downloaded');
+      triggerToast(
+        showLegend
+          ? 'Ultra-crisp 3x PNG map downloaded (with legend)'
+          : 'Ultra-crisp 3x PNG map downloaded (map only)'
+      );
     };
     img.src = url;
   };
@@ -1101,6 +1141,15 @@ export default function CityDistributorPage() {
                 />
                 Tile IDs
               </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={showLegend}
+                  onChange={(e) => setShowLegend(e.target.checked)}
+                  className="accent-amber-400"
+                />
+                Legend (Cities &amp; Buffs)
+              </label>
             </div>
             <span className="text-xs text-pink-200/65">
               Click any city tile to manually assign or lock 🔒
@@ -1110,9 +1159,9 @@ export default function CityDistributorPage() {
           <div className="overflow-hidden rounded-lg border border-[#4a1d3d] bg-[#160812]">
             <svg
               id="s335-kingdom-map"
-              width={1280}
+              width={showLegend ? 1280 : 1024}
               height={900}
-              viewBox="0 0 1280 900"
+              viewBox={`0 0 ${showLegend ? 1280 : 1024} 900`}
               className="block h-auto w-full select-none"
               style={{ fontFamily: 'system-ui, -apple-system, Arial, sans-serif' }}
               textRendering="geometricPrecision"
@@ -1130,7 +1179,7 @@ export default function CityDistributorPage() {
                 </filter>
               </defs>
 
-              <rect x="0" y="0" width="1280" height="900" fill="#180914" />
+              <rect x="0" y="0" width={showLegend ? 1280 : 1024} height="900" fill="#180914" />
 
               {/* LAYER 1: Seamless Territory Fills (1.5px self-colored bleed closes tiny gaps) */}
               {REALM_CITIES.map((tile) => {
@@ -1172,36 +1221,56 @@ export default function CityDistributorPage() {
                 const iconText = `${showIcons ? buffInfo.icon : ''} ${
                   showVals ? tile.val : ''
                 }`.trim();
-                const pillW = 60;
+                const pillW = 58;
+
+                const ov = LABEL_OVERRIDES[tile.id];
+                const lx = ov?.cx ?? tile.cx;
+                const ly = ov?.cy ?? tile.cy;
+                const nameSize = ov?.fontSize ?? 9.5;
+                const nameLines = ov?.lines ?? [tile.name];
+                const isTwoLine = nameLines.length > 1;
+                const nameBaseY =
+                  ly +
+                  (showTags && alliance
+                    ? isTwoLine
+                      ? -30
+                      : -22
+                    : isTwoLine
+                    ? -16
+                    : -9);
 
                 return (
                   <g key={`label-${tile.id}`} pointerEvents="none">
-                    {/* City Name */}
+                    {/* City Name (supports clean 2-line wrap on tight tiles) */}
                     {showNames && (
                       <text
-                        x={tile.cx}
-                        y={tile.cy + (showTags && alliance ? -23 : -10)}
+                        x={lx}
+                        y={nameBaseY}
                         textAnchor="middle"
                         fill="#ffffff"
-                        fontSize="10"
+                        fontSize={nameSize}
                         fontWeight="700"
                         stroke="#140610"
                         strokeWidth="1.2"
                         strokeLinejoin="round"
                         paintOrder="stroke"
                       >
-                        {tile.name}
+                        {nameLines.map((line, i) => (
+                          <tspan key={i} x={lx} dy={i === 0 ? 0 : 9.5}>
+                            {line}
+                          </tspan>
+                        ))}
                       </text>
                     )}
 
                     {/* Buff Symbol & Value */}
                     {(showIcons || showVals) && (
                       <text
-                        x={tile.cx}
-                        y={tile.cy + (showTags && alliance ? -10 : 5)}
+                        x={lx}
+                        y={ly + (showTags && alliance ? -9 : 5)}
                         textAnchor="middle"
                         fill="#ffffff"
-                        fontSize="13.5"
+                        fontSize="13"
                         fontWeight="700"
                         stroke="#140610"
                         strokeWidth="1.5"
@@ -1216,10 +1285,10 @@ export default function CityDistributorPage() {
                     {showTags && alliance && (
                       <>
                         <rect
-                          x={tile.cx - pillW / 2}
-                          y={tile.cy + 3}
+                          x={lx - pillW / 2}
+                          y={ly + 3}
                           width={pillW}
-                          height="19"
+                          height="18"
                           rx="4"
                           fill={alliance.color}
                           fillOpacity="1"
@@ -1227,8 +1296,8 @@ export default function CityDistributorPage() {
                           strokeWidth="1.5"
                         />
                         <text
-                          x={tile.cx}
-                          y={tile.cy + 16}
+                          x={lx}
+                          y={ly + 15.5}
                           textAnchor="middle"
                           fill={(() => {
                             const h = alliance.color.replace('#', '');
@@ -1240,7 +1309,7 @@ export default function CityDistributorPage() {
                               255;
                             return lum > 0.55 ? '#090d16' : '#ffffff';
                           })()}
-                          fontSize="11"
+                          fontSize="10.5"
                           fontWeight="800"
                         >
                           {assigned.locked ? '🔒' : ''}
@@ -1252,8 +1321,8 @@ export default function CityDistributorPage() {
                     {/* Optional Tile ID */}
                     {showIds && (
                       <text
-                        x={tile.cx}
-                        y={tile.cy + (showNames ? (showTags && alliance ? -34 : -21) : -23)}
+                        x={lx}
+                        y={nameBaseY - 10}
                         textAnchor="middle"
                         fill="#f9a8d4"
                         fillOpacity="0.9"
@@ -1302,81 +1371,85 @@ export default function CityDistributorPage() {
               </g>
 
               {/* Right Legend Sidebar */}
-              <rect
-                x="1024"
-                y="0"
-                width="256"
-                height="900"
-                fill="#1d0b18"
-                stroke="#4a1d3d"
-                strokeWidth="2"
-              />
-              <text x="1046" y="42" fill="#ffffff" fontSize="21" fontWeight="800">
-                LEGEND:
-              </text>
+              {showLegend && (
+                <>
+                  <rect
+                    x="1024"
+                    y="0"
+                    width="256"
+                    height="900"
+                    fill="#1d0b18"
+                    stroke="#4a1d3d"
+                    strokeWidth="2"
+                  />
+                  <text x="1046" y="42" fill="#ffffff" fontSize="21" fontWeight="800">
+                    LEGEND:
+                  </text>
 
-              {([1, 2, 3, 4, 5, 6] as const).map((lv, i) => {
-                const ly = 64 + i * 48;
-                return (
-                  <g key={lv}>
-                    <rect
-                      x="1046"
-                      y={ly}
-                      width="210"
-                      height="36"
-                      rx="7"
-                      fill={LEVEL_COLORS[lv]}
-                      stroke="#ffffff"
-                      strokeOpacity="0.35"
-                      strokeWidth="1.5"
-                    />
-                    <text
-                      x="1151"
-                      y={ly + 24}
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize="17"
-                      fontWeight="800"
-                    >
-                      Lv. {lv} ({inventoryStats.avail[lv]})
-                    </text>
-                  </g>
-                );
-              })}
+                  {([1, 2, 3, 4, 5, 6] as const).map((lv, i) => {
+                    const ly = 64 + i * 48;
+                    return (
+                      <g key={lv}>
+                        <rect
+                          x="1046"
+                          y={ly}
+                          width="210"
+                          height="36"
+                          rx="7"
+                          fill={LEVEL_COLORS[lv]}
+                          stroke="#ffffff"
+                          strokeOpacity="0.35"
+                          strokeWidth="1.5"
+                        />
+                        <text
+                          x="1151"
+                          y={ly + 24}
+                          textAnchor="middle"
+                          fill="#ffffff"
+                          fontSize="17"
+                          fontWeight="800"
+                        >
+                          Lv. {lv} ({inventoryStats.avail[lv]})
+                        </text>
+                      </g>
+                    );
+                  })}
 
-              <text x="1046" y="392" fill="#ffffff" fontSize="16" fontWeight="800">
-                BUFF SYMBOLS:
-              </text>
+                  <text x="1046" y="392" fill="#ffffff" fontSize="16" fontWeight="800">
+                    BUFF SYMBOLS:
+                  </text>
 
-              {[
-                { icon: '🪵', label: 'Timber Output' },
-                { icon: '🌾', label: 'Grain Output' },
-                { icon: '🌿', label: 'Herb Output' },
-                { icon: '⚡', label: 'Grain Gather Spd' },
-                { icon: '🔨', label: 'Building Spd' },
-                { icon: '⚔️', label: 'Training Spd' },
-                { icon: '📜', label: 'Research Spd' },
-                { icon: '👑', label: 'Royal City' },
-              ].map((b, i) => {
-                const by = 428 + i * 46;
-                return (
-                  <g key={b.label}>
-                    <text x="1056" y={by} fontSize="20">
-                      {b.icon}
-                    </text>
-                    <text x="1093" y={by - 2} fill="#fce7f3" fontSize="15" fontWeight="600">
-                      {b.label}
-                    </text>
-                  </g>
-                );
-              })}
+                  {[
+                    { icon: '🪵', label: 'Timber Output' },
+                    { icon: '🌾', label: 'Grain Output' },
+                    { icon: '🌿', label: 'Herb Output' },
+                    { icon: '⚡', label: 'Grain Gather Spd' },
+                    { icon: '🔨', label: 'Building Spd' },
+                    { icon: '⚔️', label: 'Training Spd' },
+                    { icon: '📜', label: 'Research Spd' },
+                    { icon: '👑', label: 'Royal City' },
+                  ].map((b, i) => {
+                    const by = 428 + i * 46;
+                    return (
+                      <g key={b.label}>
+                        <text x="1056" y={by} fontSize="20">
+                          {b.icon}
+                        </text>
+                        <text x="1093" y={by - 2} fill="#fce7f3" fontSize="15" fontWeight="600">
+                          {b.label}
+                        </text>
+                      </g>
+                    );
+                  })}
 
-              <text x="1046" y="852" fill="#ffffff" fontSize="16" fontWeight="800">
-                Nevermore&apos;s 335 Watch
-              </text>
-              <text x="1046" y="874" fill="#f9a8d4" fontSize="12.5" fontWeight="600">
-                Server 335 &bull; Last Asylum: Plague
-              </text>
+                  <text x="1046" y="852" fill="#ffffff" fontSize="16" fontWeight="800">
+                    Nevermore&apos;s 335 Watch
+                  </text>
+                  <text x="1046" y="874" fill="#f9a8d4" fontSize="12.5" fontWeight="600">
+                    Server 335 &bull; Last Asylum: Plague
+                  </text>
+                </>
+              )}
             </svg>
           </div>
         </div>
